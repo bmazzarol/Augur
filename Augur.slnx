@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Augur.Docs/Augur.Docs.csproj" />
+  <Project Path="Augur.Sample/Augur.Sample.csproj" />
+  <Project Path="Augur.Tests/Augur.Tests.csproj" />
+  <Project Path="Augur/Augur.csproj" />
+</Solution>
