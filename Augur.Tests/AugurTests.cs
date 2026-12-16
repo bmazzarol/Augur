@@ -70,7 +70,9 @@ public class AugurTests
             ? "<ProjectReference Include=\""
                 + AugurE2ePaths.FirebreakProject
                 + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
-            : "<PackageReference Include=\"Firebreak\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
+            : "<PackageReference Include=\"Firebreak\" Version=\""
+                + AugurE2ePaths.FirebreakVersion
+                + "\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
 
         File.WriteAllText(
             Path.Combine(tempDirectory, "consumer.csproj"),
