@@ -4,7 +4,7 @@
 
 **Run C# at compile time, ship the frozen result.**
 
-A Roslyn source generator that executes `[Augur]` methods during the build and rewrites every call site with the value they returned, so the method never runs at runtime.
+A source generator that executes [Augur] methods during the build and rewrites every call site with the value they returned, using C# 12 interceptors, so the work happens once in the compiler instead of at runtime.
 
 [![Nuget](https://img.shields.io/nuget/v/Augur)](https://www.nuget.org/packages/Augur/)
 
