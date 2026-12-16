@@ -1,0 +1,10 @@
+### YamlMime:TableOfContent
+items:
+- uid: Augur
+  name: Augur
+  type: Namespace
+  items:
+  - uid: Augur.AugurSourceGenerator
+    name: AugurSourceGenerator
+    type: Class
+memberLayout: SeparatePages

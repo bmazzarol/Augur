@@ -42,19 +42,23 @@ internal static class AugurSerializer
         var definition = type.GetGenericTypeDefinition();
         var arguments = type.GetGenericArguments();
 
-        if (definition == typeof(List<>)
+        if (
+            definition == typeof(List<>)
             || definition == typeof(IList<>)
             || definition == typeof(IReadOnlyList<>)
             || definition == typeof(IEnumerable<>)
             || definition == typeof(ICollection<>)
-            || definition == typeof(IReadOnlyCollection<>))
+            || definition == typeof(IReadOnlyCollection<>)
+        )
         {
             return CanSerialize(arguments[0]);
         }
 
-        if (definition == typeof(Dictionary<,>)
+        if (
+            definition == typeof(Dictionary<,>)
             || definition == typeof(IDictionary<,>)
-            || definition == typeof(IReadOnlyDictionary<,>))
+            || definition == typeof(IReadOnlyDictionary<,>)
+        )
         {
             return CanSerialize(arguments[0]) && CanSerialize(arguments[1]);
         }
@@ -77,7 +81,9 @@ internal static class AugurSerializer
         }
         catch (NotSupportedException ex)
         {
-            return FirebreakPipeline.Err<string>(GenerationError.Unlocated(AugurDescriptors.SerializationFailed, ex.Message));
+            return FirebreakPipeline.Err<string>(
+                GenerationError.Unlocated(AugurDescriptors.SerializationFailed, ex.Message)
+            );
         }
     }
 
@@ -105,25 +111,31 @@ internal static class AugurSerializer
             var definition = type.GetGenericTypeDefinition();
             var arguments = type.GetGenericArguments();
 
-            if (definition == typeof(List<>)
+            if (
+                definition == typeof(List<>)
                 || definition == typeof(IList<>)
                 || definition == typeof(IReadOnlyList<>)
                 || definition == typeof(IEnumerable<>)
                 || definition == typeof(ICollection<>)
-                || definition == typeof(IReadOnlyCollection<>))
+                || definition == typeof(IReadOnlyCollection<>)
+            )
             {
                 return SerializeEnumerable((IEnumerable)value, arguments[0]);
             }
 
-            if (definition == typeof(Dictionary<,>)
+            if (
+                definition == typeof(Dictionary<,>)
                 || definition == typeof(IDictionary<,>)
-                || definition == typeof(IReadOnlyDictionary<,>))
+                || definition == typeof(IReadOnlyDictionary<,>)
+            )
             {
                 return SerializeDictionary((IDictionary)value, arguments[0], arguments[1]);
             }
         }
 
-        throw new NotSupportedException($"Cannot serialize a value of type '{TypeName(type)}' into C# source");
+        throw new NotSupportedException(
+            $"Cannot serialize a value of type '{TypeName(type)}' into C# source"
+        );
     }
 
     private static string SerializePrimitive(object value, Type type)
@@ -302,21 +314,36 @@ internal static class AugurSerializer
 
     private static string TypeName(Type type)
     {
-        if (type == typeof(bool)) return "bool";
-        if (type == typeof(byte)) return "byte";
-        if (type == typeof(sbyte)) return "sbyte";
-        if (type == typeof(short)) return "short";
-        if (type == typeof(ushort)) return "ushort";
-        if (type == typeof(int)) return "int";
-        if (type == typeof(uint)) return "uint";
-        if (type == typeof(long)) return "long";
-        if (type == typeof(ulong)) return "ulong";
-        if (type == typeof(float)) return "float";
-        if (type == typeof(double)) return "double";
-        if (type == typeof(decimal)) return "decimal";
-        if (type == typeof(char)) return "char";
-        if (type == typeof(string)) return "string";
-        if (type == typeof(object)) return "object";
+        if (type == typeof(bool))
+            return "bool";
+        if (type == typeof(byte))
+            return "byte";
+        if (type == typeof(sbyte))
+            return "sbyte";
+        if (type == typeof(short))
+            return "short";
+        if (type == typeof(ushort))
+            return "ushort";
+        if (type == typeof(int))
+            return "int";
+        if (type == typeof(uint))
+            return "uint";
+        if (type == typeof(long))
+            return "long";
+        if (type == typeof(ulong))
+            return "ulong";
+        if (type == typeof(float))
+            return "float";
+        if (type == typeof(double))
+            return "double";
+        if (type == typeof(decimal))
+            return "decimal";
+        if (type == typeof(char))
+            return "char";
+        if (type == typeof(string))
+            return "string";
+        if (type == typeof(object))
+            return "object";
 
         if (type.IsArray)
         {

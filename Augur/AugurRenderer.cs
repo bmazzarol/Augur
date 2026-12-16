@@ -75,7 +75,9 @@ internal static class AugurRenderer
         builder.AppendLine("namespace " + InterceptorNamespace);
         builder.AppendLine("{");
 
-        builder.AppendLine("    file static class " + SafeName(target.TypeName) + "_" + SafeName(target.MethodName));
+        builder.AppendLine(
+            "    file static class " + SafeName(target.TypeName) + "_" + SafeName(target.MethodName)
+        );
         builder.AppendLine("    {");
 
         for (var i = 0; i < values.Length; i++)
@@ -84,7 +86,9 @@ internal static class AugurRenderer
             var fieldName = $"_augur_{i}";
             var interceptorName = target.MethodName + "_Augur" + i;
 
-            builder.AppendLine($"        private static readonly {target.ReturnTypeDisplay} {fieldName} = {value.Serialized};");
+            builder.AppendLine(
+                $"        private static readonly {target.ReturnTypeDisplay} {fieldName} = {value.Serialized};"
+            );
             builder.AppendLine();
 
             foreach (var attribute in value.InterceptsAttributes)
@@ -93,7 +97,14 @@ internal static class AugurRenderer
             }
 
             builder.AppendLine(
-                "        public static " + target.ReturnTypeDisplay + " " + interceptorName + "(" + RenderParameters(target.Parameters) + ")");
+                "        public static "
+                    + target.ReturnTypeDisplay
+                    + " "
+                    + interceptorName
+                    + "("
+                    + RenderParameters(target.Parameters)
+                    + ")"
+            );
             builder.AppendLine("        {");
             builder.AppendLine("            return " + fieldName + ";");
             builder.AppendLine("        }");
@@ -109,10 +120,16 @@ internal static class AugurRenderer
         // pattern the compiler's own generated attribute syntax expects.
         builder.AppendLine("namespace System.Runtime.CompilerServices");
         builder.AppendLine("{");
-        builder.AppendLine("    [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]");
-        builder.AppendLine("    file sealed class InterceptsLocationAttribute : global::System.Attribute");
+        builder.AppendLine(
+            "    [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]"
+        );
+        builder.AppendLine(
+            "    file sealed class InterceptsLocationAttribute : global::System.Attribute"
+        );
         builder.AppendLine("    {");
-        builder.AppendLine("        public InterceptsLocationAttribute(int version, string data) { }");
+        builder.AppendLine(
+            "        public InterceptsLocationAttribute(int version, string data) { }"
+        );
         builder.AppendLine("    }");
         builder.AppendLine("}");
 

@@ -25,15 +25,16 @@ internal static class AugurDescriptors
     /// Generic [Augur] methods are not supported in the first release because
     /// the frozen result has to be one concrete value per argument set.
     /// </summary>
-    public static readonly DiagnosticDescriptor GenericMethodsNotSupported = new DiagnosticDescriptor(
-        "AUGUR002",
-        "Generic methods are not supported",
-        "[Augur] method '{0}' is generic; Augur supports only non-generic methods in this release",
-        "Augur",
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "Augur freezes the result of each call into a static field. Generic methods would need a frozen value per type argument, which Tier 1 does not support."
-    );
+    public static readonly DiagnosticDescriptor GenericMethodsNotSupported =
+        new DiagnosticDescriptor(
+            "AUGUR002",
+            "Generic methods are not supported",
+            "[Augur] method '{0}' is generic; Augur supports only non-generic methods in this release",
+            "Augur",
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Augur freezes the result of each call into a static field. Generic methods would need a frozen value per type argument, which Tier 1 does not support."
+        );
 
     /// <summary>
     /// The return value of an [Augur] method must be serializable back into C#
@@ -53,15 +54,16 @@ internal static class AugurDescriptors
     /// Arrays are mutable, so handing out a frozen array would let a caller
     /// corrupt the compile-time result.
     /// </summary>
-    public static readonly DiagnosticDescriptor ArrayReturnTypeNotAllowed = new DiagnosticDescriptor(
-        "AUGUR004",
-        "Array return type not allowed",
-        "[Augur] method '{0}' returns an array '{1}'. Arrays are mutable; return IReadOnlyList<T> instead.",
-        "Augur",
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "The frozen value is stored in a shared static field. Returning a mutable array would allow every caller to change the compile-time result."
-    );
+    public static readonly DiagnosticDescriptor ArrayReturnTypeNotAllowed =
+        new DiagnosticDescriptor(
+            "AUGUR004",
+            "Array return type not allowed",
+            "[Augur] method '{0}' returns an array '{1}'. Arrays are mutable; return IReadOnlyList<T> instead.",
+            "Augur",
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "The frozen value is stored in a shared static field. Returning a mutable array would allow every caller to change the compile-time result."
+        );
 
     /// <summary>
     /// Arguments must be constant expressions, because Augur has to be able to
@@ -120,15 +122,16 @@ internal static class AugurDescriptors
     /// Interceptors are a C# 12 feature; without them the frozen value has no
     /// way to replace the call.
     /// </summary>
-    public static readonly DiagnosticDescriptor InterceptorsRequireCSharp12 = new DiagnosticDescriptor(
-        "AUGUR009",
-        "Interceptors require C# 12 or later",
-        "Augur replaces calls to [Augur] method '{0}' with an interceptor, which requires LangVersion 12 or later",
-        "Augur",
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "Augur uses interceptors to substitute the frozen result at each call site. Interceptors are available from C# 12."
-    );
+    public static readonly DiagnosticDescriptor InterceptorsRequireCSharp12 =
+        new DiagnosticDescriptor(
+            "AUGUR009",
+            "Interceptors require C# 12 or later",
+            "Augur replaces calls to [Augur] method '{0}' with an interceptor, which requires LangVersion 12 or later",
+            "Augur",
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Augur uses interceptors to substitute the frozen result at each call site. Interceptors are available from C# 12."
+        );
 
     /// <summary>
     /// Roslyn could not turn a call site into an interceptable location.

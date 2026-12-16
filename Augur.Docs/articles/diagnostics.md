@@ -4,7 +4,7 @@ Augur reports every problem against the code that caused it instead of
 crashing with `AD0001`.
 
 | ID | Severity | Meaning |
-|----|----------|---------|
+| --- | --- | --- |
 | AUGUR001 | Error | The method is not static. |
 | AUGUR002 | Error | Generic methods are not supported. |
 | AUGUR003 | Error | The return type cannot be serialized to source. |

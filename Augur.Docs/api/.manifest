@@ -1,0 +1,5 @@
+{
+  "Augur": "Augur.yml",
+  "Augur.AugurSourceGenerator": "Augur.AugurSourceGenerator.yml",
+  "Augur.AugurSourceGenerator.Initialize(Microsoft.CodeAnalysis.IncrementalGeneratorInitializationContext)": "Augur.AugurSourceGenerator.yml"
+}

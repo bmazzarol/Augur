@@ -5,10 +5,9 @@ replace their calls.
 
 ## 1. Find the methods
 
-The generator collects every static method carrying the
-<xref:Augur.AugurAttribute> attribute. Invalid declarations are reported as
-diagnostics instead of crashing the compiler, so one bad method does not stop
-the rest from generating.
+The generator collects every static method carrying the `[Augur]` attribute.
+Invalid declarations are reported as diagnostics instead of crashing the
+compiler, so one bad method does not stop the rest from generating.
 
 ## 2. Run them in the compiler
 

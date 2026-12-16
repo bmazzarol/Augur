@@ -63,7 +63,8 @@ namespace Augur
     }
 }
 ",
-        Encoding.UTF8);
+        Encoding.UTF8
+    );
 
     /// <summary>
     /// Registers the stages of the Augur pipeline.
@@ -74,46 +75,50 @@ namespace Augur
         // The attribute itself is injected, so the generator package never
         // needs to ship a runtime dependency for it.
         context.RegisterPostInitializationOutput(static ctx =>
-            ctx.AddSource("AugurAttribute.g.cs", AttributeSource));
+            ctx.AddSource("AugurAttribute.g.cs", AttributeSource)
+        );
 
         // 1. Find the annotated methods. The filter runs on every node, so it
         //    stays cheap and the real work happens in the transform.
-        var targets = context.SyntaxProvider
-            .ForAttributeWithMetadataName(
+        var targets = context
+            .SyntaxProvider.ForAttributeWithMetadataName(
                 AttributeFullName,
                 static (node, _) => node is MethodDeclarationSyntax,
-                static (ctx, _) => ToTarget(ctx))
+                static (ctx, _) => ToTarget(ctx)
+            )
             .Where(static target => target.HasValue)
             .Collect();
 
         // 2. Find every invocation, including its interceptable location.
-        var invocations = context.SyntaxProvider
-            .CreateSyntaxProvider(
+        var invocations = context
+            .SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is InvocationExpressionSyntax,
-                static (ctx, ct) => ToInvocation(ctx, ct))
+                static (ctx, ct) => ToInvocation(ctx, ct)
+            )
             .Where(static invocation => invocation.HasValue)
             .Collect();
 
         // 3. Everything meets in the source output stage.
-        var combined = context.CompilationProvider
-            .Combine(targets)
-            .Combine(invocations);
+        var combined = context.CompilationProvider.Combine(targets).Combine(invocations);
 
-        context.RegisterSourceOutput(combined, static (spc, data) =>
-        {
-            var compilation = data.Item1.Item1;
-            var targetList = data.Item1.Item2;
-            var invocationList = data.Item2;
-            var hintNames = new HintNameRegistry();
-
-            for (var index = 0; index < targetList.Length; index++)
+        context.RegisterSourceOutput(
+            combined,
+            static (spc, data) =>
             {
-                if (targetList[index] is AugurTarget target)
+                var compilation = data.Item1.Item1;
+                var targetList = data.Item1.Item2;
+                var invocationList = data.Item2;
+                var hintNames = new HintNameRegistry();
+
+                for (var index = 0; index < targetList.Length; index++)
                 {
-                    ProcessTarget(spc, compilation, target, invocationList, hintNames, index);
+                    if (targetList[index] is AugurTarget target)
+                    {
+                        ProcessTarget(spc, compilation, target, invocationList, hintNames, index);
+                    }
                 }
             }
-        });
+        );
     }
 
     private static AugurTarget? ToTarget(GeneratorAttributeSyntaxContext context)
@@ -125,12 +130,16 @@ namespace Augur
             return null;
         }
 
-        var attributeSyntax = method.AttributeLists
-            .SelectMany(attributeList => attributeList.Attributes)
-            .FirstOrDefault(attribute => attribute.Name.ToString().StartsWith("Augur", StringComparison.Ordinal));
+        var attributeSyntax = method
+            .AttributeLists.SelectMany(attributeList => attributeList.Attributes)
+            .FirstOrDefault(attribute =>
+                attribute.Name.ToString().StartsWith("Augur", StringComparison.Ordinal)
+            );
 
         var containingType = symbol.ContainingType;
-        var fullyQualifiedType = containingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var fullyQualifiedType = containingType.ToDisplayString(
+            SymbolDisplayFormat.FullyQualifiedFormat
+        );
 
         var parameterSyntax = method.ParameterList.Parameters;
         var parameters = new List<ParameterInfo>(symbol.Parameters.Length);
@@ -146,15 +155,19 @@ namespace Augur
             };
 
             var syntaxParameter = i < parameterSyntax.Count ? parameterSyntax[i] : null;
-            var defaultValue = syntaxParameter is not null && syntaxParameter.Default is not null
-                ? syntaxParameter.Default.Value.ToString()
-                : string.Empty;
+            var defaultValue =
+                syntaxParameter is not null && syntaxParameter.Default is not null
+                    ? syntaxParameter.Default.Value.ToString()
+                    : string.Empty;
 
-            parameters.Add(new ParameterInfo(
-                parameter.Name,
-                parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                refKeyword,
-                defaultValue));
+            parameters.Add(
+                new ParameterInfo(
+                    parameter.Name,
+                    parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                    refKeyword,
+                    defaultValue
+                )
+            );
         }
 
         return new AugurTarget(
@@ -168,13 +181,19 @@ namespace Augur
             parameters.ToImmutableArray(),
             method.SyntaxTree,
             attributeSyntax is not null ? attributeSyntax.Span : method.Span,
-            method.Span);
+            method.Span
+        );
     }
 
-    private static AugurInvocation? ToInvocation(GeneratorSyntaxContext context, CancellationToken cancellationToken)
+    private static AugurInvocation? ToInvocation(
+        GeneratorSyntaxContext context,
+        CancellationToken cancellationToken
+    )
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
-        var method = context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol as IMethodSymbol;
+        var method =
+            context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol
+            as IMethodSymbol;
         if (method is null || !HasAugurAttribute(method))
         {
             return null;
@@ -186,7 +205,11 @@ namespace Augur
         var arguments = invocation.ArgumentList.Arguments;
         for (var i = 0; i < arguments.Count; i++)
         {
-            invalidArgument = FindVariableReference(arguments[i].Expression, context.SemanticModel, cancellationToken);
+            invalidArgument = FindVariableReference(
+                arguments[i].Expression,
+                context.SemanticModel,
+                cancellationToken
+            );
             if (invalidArgument is not null)
             {
                 break;
@@ -202,7 +225,10 @@ namespace Augur
         {
             try
             {
-                var location = context.SemanticModel.GetInterceptableLocation(invocation, cancellationToken);
+                var location = context.SemanticModel.GetInterceptableLocation(
+                    invocation,
+                    cancellationToken
+                );
                 if (location is null)
                 {
                     notInterceptable = true;
@@ -212,7 +238,9 @@ namespace Augur
                     // The attribute is fully qualified; the renderer emits a
                     // file-local InterceptsLocationAttribute declaration that
                     // this name resolves to.
-                    intercepts = ImmutableArray.Create(location.GetInterceptsLocationAttributeSyntax());
+                    intercepts = ImmutableArray.Create(
+                        location.GetInterceptsLocationAttributeSyntax()
+                    );
                 }
             }
             catch (Exception)
@@ -231,7 +259,8 @@ namespace Augur
             invocation.SyntaxTree,
             invocation.Span,
             invalidArgument,
-            notInterceptable);
+            notInterceptable
+        );
     }
 
     private static void ProcessTarget(
@@ -240,7 +269,8 @@ namespace Augur
         AugurTarget target,
         ImmutableArray<AugurInvocation?> invocations,
         HintNameRegistry hintNames,
-        int targetIndex)
+        int targetIndex
+    )
     {
         var validation = ValidateTarget(target);
         if (validation.IsErr)
@@ -252,7 +282,10 @@ namespace Augur
         var methodInvocations = new List<AugurInvocation>();
         foreach (var invocation in invocations)
         {
-            if (invocation is AugurInvocation value && string.Equals(value.MethodKey, target.MethodKey, StringComparison.Ordinal))
+            if (
+                invocation is AugurInvocation value
+                && string.Equals(value.MethodKey, target.MethodKey, StringComparison.Ordinal)
+            )
             {
                 methodInvocations.Add(value);
             }
@@ -263,7 +296,12 @@ namespace Augur
             return;
         }
 
-        var interceptable = CollectInterceptableInvocations(context, compilation, target, methodInvocations);
+        var interceptable = CollectInterceptableInvocations(
+            context,
+            compilation,
+            target,
+            methodInvocations
+        );
         if (interceptable.IsEmpty)
         {
             return;
@@ -278,7 +316,12 @@ namespace Augur
 
         var hintName = $"{target.TypeName}.{target.MethodName}.Augur.g.cs";
         var source = FirebreakPipeline.Ok(AugurRenderer.Render(target, execution.Unwrap()));
-        context.AddSourceOrReport(hintNames, hintName, source, target.Tree.GetRoot().FindNode(target.AttributeSpan));
+        context.AddSourceOrReport(
+            hintNames,
+            hintName,
+            source,
+            target.Tree.GetRoot().FindNode(target.AttributeSpan)
+        );
     }
 
     private static Result<AugurTarget> ValidateTarget(AugurTarget target)
@@ -288,22 +331,33 @@ namespace Augur
 
         if (!target.IsStatic)
         {
-            errors.Add(GenerationError.AtFormat(AugurDescriptors.MethodNotStatic, node, target.MethodName));
+            errors.Add(
+                GenerationError.AtFormat(AugurDescriptors.MethodNotStatic, node, target.MethodName)
+            );
         }
 
         if (target.IsGeneric)
         {
-            errors.Add(GenerationError.AtFormat(AugurDescriptors.GenericMethodsNotSupported, node, target.MethodName));
+            errors.Add(
+                GenerationError.AtFormat(
+                    AugurDescriptors.GenericMethodsNotSupported,
+                    node,
+                    target.MethodName
+                )
+            );
         }
 
-        return errors.Count == 0 ? FirebreakPipeline.Ok(target) : FirebreakPipeline.Err<AugurTarget>(errors);
+        return errors.Count == 0
+            ? FirebreakPipeline.Ok(target)
+            : FirebreakPipeline.Err<AugurTarget>(errors);
     }
 
     private static ImmutableArray<AugurInvocation> CollectInterceptableInvocations(
         SourceProductionContext context,
         Compilation compilation,
         AugurTarget target,
-        List<AugurInvocation> invocations)
+        List<AugurInvocation> invocations
+    )
     {
         var result = new List<AugurInvocation>();
         foreach (var invocation in invocations)
@@ -313,8 +367,15 @@ namespace Augur
             if (invocation.InvalidArgument is not null)
             {
                 context.ReportDiagnostic(
-                    GenerationError.AtFormat(AugurDescriptors.ArgumentNotConstant, node, invocation.InvalidArgument, target.MethodName)
-                        .ToDiagnostic());
+                    GenerationError
+                        .AtFormat(
+                            AugurDescriptors.ArgumentNotConstant,
+                            node,
+                            invocation.InvalidArgument,
+                            target.MethodName
+                        )
+                        .ToDiagnostic()
+                );
                 continue;
             }
 
@@ -323,7 +384,9 @@ namespace Augur
                 var descriptor = SupportsInterceptors(compilation)
                     ? AugurDescriptors.CallNotInterceptable
                     : AugurDescriptors.InterceptorsRequireCSharp12;
-                context.ReportDiagnostic(GenerationError.AtFormat(descriptor, node, target.MethodName).ToDiagnostic());
+                context.ReportDiagnostic(
+                    GenerationError.AtFormat(descriptor, node, target.MethodName).ToDiagnostic()
+                );
                 continue;
             }
 
@@ -337,7 +400,8 @@ namespace Augur
         AugurTarget target,
         Compilation compilation,
         ImmutableArray<AugurInvocation> invocations,
-        int targetIndex)
+        int targetIndex
+    )
     {
         var groups = GroupByArguments(invocations);
         var attributeNode = target.Tree.GetRoot().FindNode(target.AttributeSpan);
@@ -358,8 +422,8 @@ namespace Augur
 
         if (!emitResult.Success)
         {
-            var messages = emitResult.Diagnostics
-                .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            var messages = emitResult
+                .Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
                 .Take(5)
                 .Select(diagnostic => diagnostic.ToString());
 
@@ -368,7 +432,9 @@ namespace Augur
                     AugurDescriptors.ExecutionEmitFailed,
                     attributeNode,
                     target.MethodName,
-                    Concatenate(messages, "; ")));
+                    Concatenate(messages, "; ")
+                )
+            );
         }
 
         // AssemblyResolve handlers are process wide, so the resolver is
@@ -386,7 +452,13 @@ namespace Augur
             if (wrapperType is null)
             {
                 return FirebreakPipeline.Err<ImmutableArray<ComputedValue>>(
-                    GenerationError.AtFormat(AugurDescriptors.ExecutionEmitFailed, attributeNode, target.MethodName, "the execution wrapper was missing from the emitted assembly"));
+                    GenerationError.AtFormat(
+                        AugurDescriptors.ExecutionEmitFailed,
+                        attributeNode,
+                        target.MethodName,
+                        "the execution wrapper was missing from the emitted assembly"
+                    )
+                );
             }
 
             var values = new List<ComputedValue>();
@@ -408,40 +480,52 @@ namespace Augur
                 }
                 catch (TargetInvocationException ex)
                 {
-                    errors.Add(GenerationError.AtFormat(
-                        AugurDescriptors.ExecutionFailed,
-                        group.First.Tree.GetRoot().FindNode(group.First.Span),
-                        target.MethodName,
-                        ex.InnerException?.Message ?? ex.Message));
+                    errors.Add(
+                        GenerationError.AtFormat(
+                            AugurDescriptors.ExecutionFailed,
+                            group.First.Tree.GetRoot().FindNode(group.First.Span),
+                            target.MethodName,
+                            ex.InnerException?.Message ?? ex.Message
+                        )
+                    );
                     continue;
                 }
                 catch (Exception ex)
                 {
-                    errors.Add(GenerationError.AtFormat(
-                        AugurDescriptors.ExecutionFailed,
-                        group.First.Tree.GetRoot().FindNode(group.First.Span),
-                        target.MethodName,
-                        ex.Message));
+                    errors.Add(
+                        GenerationError.AtFormat(
+                            AugurDescriptors.ExecutionFailed,
+                            group.First.Tree.GetRoot().FindNode(group.First.Span),
+                            target.MethodName,
+                            ex.Message
+                        )
+                    );
                     continue;
                 }
 
                 if (value is not null && value.GetType().IsArray)
                 {
-                    errors.Add(GenerationError.AtFormat(
-                        AugurDescriptors.ArrayReturnTypeNotAllowed,
-                        attributeNode,
-                        target.MethodName,
-                        value.GetType().FullName ?? value.GetType().Name));
+                    errors.Add(
+                        GenerationError.AtFormat(
+                            AugurDescriptors.ArrayReturnTypeNotAllowed,
+                            attributeNode,
+                            target.MethodName,
+                            value.GetType().FullName ?? value.GetType().Name
+                        )
+                    );
                     continue;
                 }
 
                 if (value is not null && !AugurSerializer.CanSerialize(value.GetType()))
                 {
-                    errors.Add(GenerationError.AtFormat(
-                        AugurDescriptors.UnsupportedReturnType,
-                        attributeNode,
-                        target.MethodName,
-                        value.GetType().FullName ?? value.GetType().Name));
+                    errors.Add(
+                        GenerationError.AtFormat(
+                            AugurDescriptors.UnsupportedReturnType,
+                            attributeNode,
+                            target.MethodName,
+                            value.GetType().FullName ?? value.GetType().Name
+                        )
+                    );
                     continue;
                 }
 
@@ -456,8 +540,8 @@ namespace Augur
                     continue;
                 }
 
-                var intercepts = group.Invocations
-                    .SelectMany(invocation => invocation.InterceptsAttributes)
+                var intercepts = group
+                    .Invocations.SelectMany(invocation => invocation.InterceptsAttributes)
                     .ToImmutableArray();
 
                 values.Add(new ComputedValue(text, intercepts));
@@ -523,42 +607,50 @@ namespace Augur
         return builder.ToString();
     }
 
-    private static string BuildWrapper(AugurTarget target, List<ArgumentGroup> groups, int targetIndex)
+    private static string BuildWrapper(
+        AugurTarget target,
+        List<ArgumentGroup> groups,
+        int targetIndex
+    )
     {
         var calls = new StringBuilder();
         for (var i = 0; i < groups.Count; i++)
         {
             var arguments = Concatenate(groups[i].Invocations[0].ArgumentExpressions, ", ");
             calls.AppendLine(
-                $"    public static object Call{i.ToString(CultureInfo.InvariantCulture)}() => {target.FullyQualifiedName}({arguments});");
+                $"    public static object Call{i.ToString(CultureInfo.InvariantCulture)}() => {target.FullyQualifiedName}({arguments});"
+            );
         }
 
-        return "// <auto-generated />\n" +
+        return "// <auto-generated />\n"
+            +
             // Global usings so the host source still compiles in the throwaway
             // compilation: the implicit usings the SDK normally injects are not
             // part of the compilation options Roslyn hands the generator.
-            "global using System;\n" +
-            "global using System.Collections.Generic;\n" +
-            "global using System.Linq;\n" +
-            "\n" +
-            $"namespace {WrapperNamespace}\n" +
-            "{\n" +
-            $"    internal static class Wrapper_{targetIndex}\n" +
-            "    {\n" +
-            calls +
-            "    }\n" +
-            "}\n";
+            "global using System;\n"
+            + "global using System.Collections.Generic;\n"
+            + "global using System.Linq;\n"
+            + "\n"
+            + $"namespace {WrapperNamespace}\n"
+            + "{\n"
+            + $"    internal static class Wrapper_{targetIndex}\n"
+            + "    {\n"
+            + calls
+            + "    }\n"
+            + "}\n";
     }
 
     private static Dictionary<string, string> ReferencePaths(Compilation compilation)
     {
         var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var path in compilation.References
-            .Where(r => r is PortableExecutableReference)
-            .Cast<PortableExecutableReference>()
-            .Select(peReference => peReference.FilePath)
-            .Where(path => path is not null))
+        foreach (
+            var path in compilation
+                .References.Where(r => r is PortableExecutableReference)
+                .Cast<PortableExecutableReference>()
+                .Select(peReference => peReference.FilePath)
+                .Where(path => path is not null)
+        )
         {
             var name = Path.GetFileNameWithoutExtension(path);
             if (!paths.ContainsKey(name))
@@ -597,7 +689,10 @@ namespace Augur
     {
         foreach (var tree in compilation.SyntaxTrees)
         {
-            if (tree.Options is CSharpParseOptions parseOptions && parseOptions.LanguageVersion >= LanguageVersion.CSharp12)
+            if (
+                tree.Options is CSharpParseOptions parseOptions
+                && parseOptions.LanguageVersion >= LanguageVersion.CSharp12
+            )
             {
                 return true;
             }
@@ -608,15 +703,31 @@ namespace Augur
 
     private static bool HasAugurAttribute(IMethodSymbol method)
     {
-        return method.GetAttributes().Any(attribute =>
-            attribute.AttributeClass is not null
-            && string.Equals(attribute.AttributeClass.Name, AttributeName, StringComparison.Ordinal)
-            && string.Equals(attribute.AttributeClass.ContainingNamespace?.ToDisplayString(), AttributeNamespace, StringComparison.Ordinal));
+        return method
+            .GetAttributes()
+            .Any(attribute =>
+                attribute.AttributeClass is not null
+                && string.Equals(
+                    attribute.AttributeClass.Name,
+                    AttributeName,
+                    StringComparison.Ordinal
+                )
+                && string.Equals(
+                    attribute.AttributeClass.ContainingNamespace?.ToDisplayString(),
+                    AttributeNamespace,
+                    StringComparison.Ordinal
+                )
+            );
     }
 
     private static string MethodKey(IMethodSymbol method)
     {
-        var signature = Concatenate(method.Parameters.Select(p => p.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)), ", ");
+        var signature = Concatenate(
+            method.Parameters.Select(p =>
+                p.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+            ),
+            ", "
+        );
         return method.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
             + "."
             + method.Name
@@ -625,12 +736,18 @@ namespace Augur
             + ")";
     }
 
-    private static string? FindVariableReference(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    private static string? FindVariableReference(
+        ExpressionSyntax expression,
+        SemanticModel semanticModel,
+        CancellationToken cancellationToken
+    )
     {
         return expression
             .DescendantNodesAndSelf()
             .OfType<IdentifierNameSyntax>()
-            .Where(identifier => IsVariable(semanticModel.GetSymbolInfo(identifier, cancellationToken).Symbol))
+            .Where(identifier =>
+                IsVariable(semanticModel.GetSymbolInfo(identifier, cancellationToken).Symbol)
+            )
             .Select(identifier => identifier.Identifier.Text)
             .FirstOrDefault();
     }
@@ -648,5 +765,6 @@ namespace Augur
     private readonly record struct ArgumentGroup(
         string Key,
         AugurInvocation First,
-        ImmutableArray<AugurInvocation> Invocations);
+        ImmutableArray<AugurInvocation> Invocations
+    );
 }

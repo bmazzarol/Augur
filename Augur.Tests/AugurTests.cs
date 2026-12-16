@@ -24,7 +24,8 @@ public class AugurTests
 {
     private static MetadataReference[] FrameworkReferences()
     {
-        return AppDomain.CurrentDomain.GetAssemblies()
+        return AppDomain
+            .CurrentDomain.GetAssemblies()
             .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
             .Select(a => (MetadataReference)MetadataReference.CreateFromFile(a.Location))
             .ToArray();
@@ -34,8 +35,12 @@ public class AugurTests
     {
         return CSharpCompilation.Create(
             "Consumer",
-            new[] { CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)) },
-            FrameworkReferences());
+            new[]
+            {
+                CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)),
+            },
+            FrameworkReferences()
+        );
     }
 
     private static GeneratorDriverRunResult RunGenerator(string source)
@@ -46,7 +51,6 @@ public class AugurTests
             .GetRunResult();
     }
 
-
     /// <summary>
     /// Builds a real console application with the Augur generator attached and
     /// the interceptor namespaces enabled, then runs it. Interceptors only
@@ -55,37 +59,59 @@ public class AugurTests
     /// </summary>
     private static string RunConsumer(string source)
     {
-        var tempDirectory = Path.Combine(Path.GetTempPath(), "augur-e2e-" + Guid.NewGuid().ToString("N"));
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "augur-e2e-" + Guid.NewGuid().ToString("N")
+        );
         Directory.CreateDirectory(tempDirectory);
 
         File.WriteAllText(Path.Combine(tempDirectory, "Program.cs"), source);
         var firebreakReference = File.Exists(AugurE2ePaths.FirebreakProject)
-            ? "<ProjectReference Include=\"" + AugurE2ePaths.FirebreakProject + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
+            ? "<ProjectReference Include=\""
+                + AugurE2ePaths.FirebreakProject
+                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
             : "<PackageReference Include=\"Firebreak\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
 
         File.WriteAllText(
             Path.Combine(tempDirectory, "consumer.csproj"),
-            "<Project Sdk=\"Microsoft.NET.Sdk\">" + Environment.NewLine +
-            "  <PropertyGroup>" + Environment.NewLine +
-            "    <OutputType>Exe</OutputType>" + Environment.NewLine +
-            "    <TargetFramework>net10.0</TargetFramework>" + Environment.NewLine +
-            "    <ImplicitUsings>enable</ImplicitUsings>" + Environment.NewLine +
-            "    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>" + Environment.NewLine +
-            "  </PropertyGroup>" + Environment.NewLine +
-            "  <ItemGroup>" + Environment.NewLine +
-            "    <ProjectReference Include=\"" + AugurE2ePaths.AugurProject + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />" + Environment.NewLine +
-            "    " + firebreakReference + Environment.NewLine +
-            "  </ItemGroup>" + Environment.NewLine +
-            "</Project>");
+            "<Project Sdk=\"Microsoft.NET.Sdk\">"
+                + Environment.NewLine
+                + "  <PropertyGroup>"
+                + Environment.NewLine
+                + "    <OutputType>Exe</OutputType>"
+                + Environment.NewLine
+                + "    <TargetFramework>net10.0</TargetFramework>"
+                + Environment.NewLine
+                + "    <ImplicitUsings>enable</ImplicitUsings>"
+                + Environment.NewLine
+                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>"
+                + Environment.NewLine
+                + "  </PropertyGroup>"
+                + Environment.NewLine
+                + "  <ItemGroup>"
+                + Environment.NewLine
+                + "    <ProjectReference Include=\""
+                + AugurE2ePaths.AugurProject
+                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
+                + Environment.NewLine
+                + "    "
+                + firebreakReference
+                + Environment.NewLine
+                + "  </ItemGroup>"
+                + Environment.NewLine
+                + "</Project>"
+        );
 
-        var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-        {
-            FileName = "dotnet",
-            Arguments = "run --project " + tempDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        });
+        var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments = "run --project " + tempDirectory,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            }
+        );
 
         if (process is null)
         {
@@ -99,7 +125,13 @@ public class AugurTests
         if (process.ExitCode != 0)
         {
             throw new InvalidOperationException(
-                "The Augur consumer project failed to run (exit " + process.ExitCode + "): " + error + " | " + output);
+                "The Augur consumer project failed to run (exit "
+                    + process.ExitCode
+                    + "): "
+                    + error
+                    + " | "
+                    + output
+            );
         }
 
         return output;
