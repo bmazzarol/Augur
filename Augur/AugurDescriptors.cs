@@ -1,0 +1,145 @@
+using Microsoft.CodeAnalysis;
+
+namespace Augur;
+
+/// <summary>
+/// Every diagnostic Augur can report, so a broken declaration points at the
+/// code that caused it instead of crashing the compiler with AD0001.
+/// </summary>
+internal static class AugurDescriptors
+{
+    /// <summary>
+    /// Only static methods can be executed at compile time.
+    /// </summary>
+    public static readonly DiagnosticDescriptor MethodNotStatic = new DiagnosticDescriptor(
+        "AUGUR001",
+        "Method must be static",
+        "[Augur] method '{0}' must be static because there is no instance to construct at compile time",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur runs the annotated method in the compiler process. Instance methods need an object, and Augur will not invent one."
+    );
+
+    /// <summary>
+    /// Generic [Augur] methods are not supported in the first release because
+    /// the frozen result has to be one concrete value per argument set.
+    /// </summary>
+    public static readonly DiagnosticDescriptor GenericMethodsNotSupported = new DiagnosticDescriptor(
+        "AUGUR002",
+        "Generic methods are not supported",
+        "[Augur] method '{0}' is generic; Augur supports only non-generic methods in this release",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur freezes the result of each call into a static field. Generic methods would need a frozen value per type argument, which Tier 1 does not support."
+    );
+
+    /// <summary>
+    /// The return value of an [Augur] method must be serializable back into C#
+    /// source, otherwise there is nothing to intercept the call with.
+    /// </summary>
+    public static readonly DiagnosticDescriptor UnsupportedReturnType = new DiagnosticDescriptor(
+        "AUGUR003",
+        "Unsupported return type",
+        "[Augur] method '{0}' returns '{1}' which cannot be serialized to C# source. Supported types are the primitives, string, char and collections of them.",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur embeds the result of the method in the generated source. Only primitive types, strings and collections of primitives can be written back as literals."
+    );
+
+    /// <summary>
+    /// Arrays are mutable, so handing out a frozen array would let a caller
+    /// corrupt the compile-time result.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ArrayReturnTypeNotAllowed = new DiagnosticDescriptor(
+        "AUGUR004",
+        "Array return type not allowed",
+        "[Augur] method '{0}' returns an array '{1}'. Arrays are mutable; return IReadOnlyList<T> instead.",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The frozen value is stored in a shared static field. Returning a mutable array would allow every caller to change the compile-time result."
+    );
+
+    /// <summary>
+    /// Arguments must be constant expressions, because Augur has to be able to
+    /// evaluate them in the compiler process.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ArgumentNotConstant = new DiagnosticDescriptor(
+        "AUGUR005",
+        "Argument must be a constant expression",
+        "Argument '{0}' of [Augur] method '{1}' is not a constant expression. Augur can only evaluate literals and expressions of literals, consts and enum members.",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur executes the method at compile time, so every argument must be evaluable without any runtime state."
+    );
+
+    /// <summary>
+    /// The temporary compilation used to run the method did not emit.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ExecutionEmitFailed = new DiagnosticDescriptor(
+        "AUGUR006",
+        "Compile-time execution failed to compile",
+        "Augur could not compile the host project to execute [Augur] method '{0}': {1}",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur emits the compilation in memory to run the annotated method. If the project does not compile, the method cannot run."
+    );
+
+    /// <summary>
+    /// The method ran but threw.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ExecutionFailed = new DiagnosticDescriptor(
+        "AUGUR007",
+        "Compile-time execution threw",
+        "[Augur] method '{0}' threw during compile-time execution: {1}",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "An [Augur] method should be a pure function of its arguments. Exceptions during execution are reported as diagnostics."
+    );
+
+    /// <summary>
+    /// The method returned a value Augur could not write back as source.
+    /// </summary>
+    public static readonly DiagnosticDescriptor SerializationFailed = new DiagnosticDescriptor(
+        "AUGUR008",
+        "Result serialization failed",
+        "Augur could not serialize the result of [Augur] method '{0}': {1}",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The method ran at compile time, but the returned value could not be turned into a C# literal."
+    );
+
+    /// <summary>
+    /// Interceptors are a C# 12 feature; without them the frozen value has no
+    /// way to replace the call.
+    /// </summary>
+    public static readonly DiagnosticDescriptor InterceptorsRequireCSharp12 = new DiagnosticDescriptor(
+        "AUGUR009",
+        "Interceptors require C# 12 or later",
+        "Augur replaces calls to [Augur] method '{0}' with an interceptor, which requires LangVersion 12 or later",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur uses interceptors to substitute the frozen result at each call site. Interceptors are available from C# 12."
+    );
+
+    /// <summary>
+    /// Roslyn could not turn a call site into an interceptable location.
+    /// </summary>
+    public static readonly DiagnosticDescriptor CallNotInterceptable = new DiagnosticDescriptor(
+        "AUGUR010",
+        "Call site could not be intercepted",
+        "Augur could not intercept this call to [Augur] method '{0}', so it will run at runtime instead",
+        "Augur",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "Some calls cannot be intercepted by Roslyn. The frozen value is not used for that call site."
+    );
+}

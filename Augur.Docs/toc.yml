@@ -1,0 +1,16 @@
+items:
+  - name: About
+    href: index.md
+  - name: Getting Started
+    href: articles/getting-started.md
+  - name: How It Works
+    href: articles/how-it-works.md
+  - name: Interceptors
+    href: articles/interceptors.md
+  - name: Diagnostics
+    href: articles/diagnostics.md
+  - name: Limitations
+    href: articles/limitations.md
+  - name: .NET API Docs
+    href: api/toc.yml
+    expanded: true

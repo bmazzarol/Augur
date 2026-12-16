@@ -1,0 +1,85 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Common.Release.props', '$(MSBuildThisFileDirectory)'))" />
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Title>Augur</Title>
+    <Description>A source generator that executes annotated methods at compile time and intercepts the calls with the frozen results</Description>
+    <PackageTags>source-generator;roslyn;compile-time;interceptors;metaprogramming</PackageTags>
+    <PackageProjectUrl>https://bmazzarol.github.io/Augur</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/bmazzarol/Augur</RepositoryUrl>
+    <PackageIcon>augur-icon.png</PackageIcon>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!--
+      RS1035: Augur must emit and load an assembly to run the annotated methods,
+      which is exactly what the rule is warning about.
+      MA0037: noise in generator code.
+      RSEXPERIMENTAL002: GetInterceptableLocation is still experimental in Roslyn.
+    -->
+    <NoWarn>$(NoWarn);RS1035;MA0037;RSEXPERIMENTAL002</NoWarn>
+  </PropertyGroup>
+  <!-- This ensures the library will be packaged as a source generator when we use `dotnet pack` -->
+  <ItemGroup>
+    <None
+      Include="$(OutputPath)\$(AssemblyName).dll"
+      Pack="true"
+      PackagePath="analyzers/dotnet/cs"
+      Visible="false"
+    />
+  </ItemGroup>
+  <!--
+    Roslyn loads the generator inside the compiler process, and the CLR can only
+    find assemblies that process has already loaded. Every assembly the generator
+    code touches has to travel in this package's analyzer folder next to the
+    generator itself, otherwise the generator fails to initialise (CS8784).
+  -->
+  <Target
+    Name="PackGeneratorDependencies"
+    AfterTargets="Compile"
+    Condition="'$(IsPackable)' == 'true'"
+  >
+    <ItemGroup>
+      <None
+        Include="@(Analyzer)"
+        Condition="'%(Filename)%(Extension)' == 'Firebreak.dll'"
+        Pack="true"
+        PackagePath="analyzers/dotnet/cs"
+        Visible="false"
+      />
+    </ItemGroup>
+  </Target>
+  <Target
+    Name="GuardGeneratorDependencies"
+    BeforeTargets="Pack"
+    Condition="'$(IsPackable)' == 'true' AND '@(Analyzer)' == ''"
+  >
+    <Error Text="Augur packs the generator's private dependency, Firebreak.dll, from the analyzer references a compile produces. Run dotnet pack without --no-build." />
+  </Target>
+  <ItemGroup>
+    <None Include="..\augur-icon.png" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      Firebreak is the Result pipeline the generator runs on. It is a normal
+      library package when the repo is built on its own, and the submodule when
+      it is built inside bmazzarol/bmazzarol.
+    -->
+    <PackageReference
+      Include="Firebreak"
+      PrivateAssets="all"
+      Condition="$(BuiltInMonoRepo) != 'true'"
+    />
+    <ProjectReference
+      Include="..\..\Firebreak\src\Firebreak\Firebreak.csproj"
+      OutputItemType="Analyzer"
+      PrivateAssets="all"
+      Condition="$(BuiltInMonoRepo) == 'true'"
+    />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,59 @@
+![Augur](https://raw.githubusercontent.com/bmazzarol/Augur/main/augur-icon-small.png)
+
+# Augur
+
+**Run C# at compile time, ship the frozen result.**
+
+A Roslyn source generator that executes `[Augur]` methods during the build and rewrites every call site with the value they returned, so the method never runs at runtime.
+
+[![Nuget](https://img.shields.io/nuget/v/Augur)](https://www.nuget.org/packages/Augur/)
+
+```shell
+dotnet add package Augur
+```
+
+[Getting started](https://bmazzarol.github.io/Augur/articles/getting-started.html) - [Full documentation](https://bmazzarol.github.io/Augur/)
+
+## How it works
+
+1. The generator finds every static method marked with `[Augur]`.
+2. Each call with constant arguments is executed in the compiler process.
+3. The results are serialized back into C# source as literals and stored in
+   generated fields.
+4. Interceptor methods in the `Augur.Interceptors` namespace carry
+   `InterceptsLocationAttribute` entries pointing at each call site, so the
+   compiler routes the call to the frozen value.
+
+The original method stays in your source; no intercepted call invokes it at
+runtime.
+
+## Installation
+
+The NuGet package ships a `build/Augur.props` file that enables the
+`Augur.Interceptors` namespace automatically. When the generator is attached
+with a `ProjectReference` instead, add the property yourself:
+
+```xml
+<PropertyGroup>
+  <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+</PropertyGroup>
+```
+
+C# 12 or later is required.
+
+## Scope
+
+Supported:
+
+- `[Augur]` on static methods.
+- Constant arguments: literals, `const` values, enum members and expressions
+  of those.
+- Return types: primitives, `string`, `char`, and collections of those.
+
+Not supported yet:
+
+- Instance methods (`AUGUR001`).
+- Generic methods (`AUGUR002`).
+- Custom or struct return types (`AUGUR003`).
+- Array results, which are mutable (`AUGUR004`).
+- Call arguments computed at runtime (`AUGUR005`).

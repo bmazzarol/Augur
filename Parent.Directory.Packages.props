@@ -1,0 +1,49 @@
+<Project>
+  <PropertyGroup>
+    <BuiltInMonoRepo>false</BuiltInMonoRepo>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <!-- Project packages -->
+  <ItemGroup>
+    <PackageVersion Include="Augur" Version="0.1.0-beta.1" Condition="$(BuiltInMonoRepo) != 'true'" />
+    <PackageVersion Include="Firebreak" Version="1.0.5" Condition="$(BuiltInMonoRepo) != 'true'" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.403" />
+    <PackageVersion Include="Microsoft.Build.Tasks.Git" Version="10.0.403" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <PackageVersion Include="Docfx.Common" Version="2.78.4" />
+    <PackageVersion Include="Docfx.Plugins" Version="2.78.4" />
+    <PackageVersion Include="Docfx.DataContracts.Common" Version="2.78.4" />
+  </ItemGroup>
+  <!-- Test packages -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.4.1" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.3" />
+    <PackageVersion Include="Verify.SourceGenerators" Version="2.5.0" />
+    <PackageVersion Include="Verify.XunitV3" Version="31.13.2" />
+    <PackageVersion Include="xunit.v3.mtp-v2" Version="3.2.2" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.3" />
+  </ItemGroup>
+  <!-- Benchmark packages -->
+  <ItemGroup>
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+  <!-- Shared analysers -->
+  <ItemGroup>
+    <GlobalPackageReference Include="Meziantou.Analyzer" Version="2.0.210">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </GlobalPackageReference>
+    <GlobalPackageReference Include="SonarAnalyzer.CSharp" Version="10.15.0.120848">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </GlobalPackageReference>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,45 @@
+![Augur](augur-icon.png)
+
+# Augur
+
+**Run C# at compile time, ship the frozen result.**
+
+A Roslyn source generator that executes `[Augur]` methods during the build and rewrites every call site with the value they returned, so the method never runs at runtime.
+
+[![Nuget](https://img.shields.io/nuget/v/Augur)](https://www.nuget.org/packages/Augur/) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=bmazzarol_Augur&metric=coverage)](https://sonarcloud.io/summary/new_code?id=bmazzarol_Augur) [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=bmazzarol_Augur&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=bmazzarol_Augur) [![CD Build](https://github.com/bmazzarol/Augur/actions/workflows/cd-build.yml/badge.svg)](https://github.com/bmazzarol/Augur/actions/workflows/cd-build.yml) [![Check Markdown](https://github.com/bmazzarol/Augur/actions/workflows/check-markdown.yml/badge.svg)](https://github.com/bmazzarol/Augur/actions/workflows/check-markdown.yml)
+
+[:running: **_Getting Started_**](https://bmazzarol.github.io/Augur/articles/getting-started.html) | [:books: **_Documentation_**](https://bmazzarol.github.io/Augur/)
+
+## Why?
+
+Some values are known before a program ever runs: lookup tables, generated
+strings, fixed configuration. Computing them at startup costs time in every
+process, and pasting them into source by hand is error prone.
+
+Augur computes them once, at compile time, and bakes the answers into the
+binary. The `[Augur]` method stays in your source; C# 12 interceptors replace
+the calls with the frozen values.
+
+## Quick example
+
+```csharp
+using Augur;
+
+[Augur]
+static int Add(int a, int b) => a + b;
+
+Console.WriteLine(Add(2, 3)); // prints 5; Add never runs
+```
+
+The package enables the required interceptor namespace automatically. With a
+`ProjectReference` instead of the package, add:
+
+```xml
+<InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+```
+
+## Documentation
+
+The full docs live at [bmazzarol.github.io/Augur](https://bmazzarol.github.io/Augur/):
+how the generator works, which types it can freeze, every diagnostic, and the
+limits of the current release.

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Augur.Sample</RootNamespace>
+    <!--
+      Interceptors only apply inside namespaces the compiler has opted into.
+      The NuGet package ships build/Augur.props that sets this automatically;
+      a ProjectReference needs it written out.
+    -->
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference
+      Include="..\Augur\Augur.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
+    <!--
+      The generator loads Firebreak in the compiler process, so the compiler
+      needs that assembly alongside the generator.
+    -->
+    <ProjectReference
+      Include="..\..\Firebreak\src\Firebreak\Firebreak.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+      Condition="$(BuiltInMonoRepo) == 'true'"
+    />
+  </ItemGroup>
+</Project>

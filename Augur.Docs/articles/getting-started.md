@@ -1,0 +1,88 @@
+# Getting Started
+
+Add the package, then mark a static method with `[Augur]`.
+
+```shell
+dotnet add package Augur
+```
+
+The package ships a `build/Augur.props` file that opts your project in to
+Augur interceptors. If you attach the generator with a `ProjectReference`
+instead of the package, enable the namespace yourself:
+
+```xml
+<PropertyGroup>
+  <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+</PropertyGroup>
+```
+
+Interceptors need C# 12, which ships with the .NET 8 SDK and later.
+
+## Your first frozen method
+
+```csharp
+using Augur;
+
+[Augur]
+static int Add(int a, int b) => a + b;
+
+Console.WriteLine(Add(2, 3)); // prints 5
+```
+
+The compiler runs `Add` while building the project. At runtime, `Add(2, 3)` is
+answered by a generated interceptor that returns `5`. `Add` itself is never
+called.
+
+Each call site is frozen separately, so arguments can differ per call:
+
+```csharp
+Console.WriteLine(Add(2, 3)); // 5
+Console.WriteLine(Add(10, 20)); // 30
+```
+
+## Methods with no arguments
+
+Nullary methods are the most common fit: tables, strings and settings that are
+fixed at build time.
+
+```csharp
+[Augur]
+static string BuildBanner()
+{
+    var lines = new List<string>();
+    for (var i = 0; i < 3; i++)
+    {
+        lines.Add(new string('*', 10));
+    }
+
+    return string.Join("\n", lines);
+}
+
+Console.WriteLine(BuildBanner());
+```
+
+```text
+**********
+**********
+**********
+```
+
+## Supported return types
+
+Return values must be writable back into C# source as literals:
+
+- primitives: `bool`, `char`, `byte`, `short`, `int`, `long`, `float`, `double`,
+  `decimal` and their unsigned counterparts
+- `string`
+- nullable primitives and strings
+- `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>` and collections
+  of the types above
+- `Dictionary<TKey, TValue>` where both types are supported
+
+Arrays are rejected: the frozen value is shared by every call site, and a
+mutable array could be changed at runtime. Return a list instead.
+
+## See also
+
+- [How it works](how-it-works.md)
+- [Diagnostics](diagnostics.md)

@@ -1,0 +1,350 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using Firebreak;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace Augur;
+
+/// <summary>
+/// Turns the result of a compile-time method call back into C# source that
+/// recreates the same value at runtime.
+/// </summary>
+internal static class AugurSerializer
+{
+    /// <summary>
+    /// Whether a value of <paramref name="type" /> can be written as a C#
+    /// literal. Primitives, strings, chars, lists and dictionaries of those
+    /// types are supported; anything else is not.
+    /// </summary>
+    /// <param name="type">The type to check.</param>
+    /// <returns>True when <see cref="Serialize" /> can handle the type.</returns>
+    public static bool CanSerialize(Type type)
+    {
+        if (IsPrimitive(type))
+        {
+            return true;
+        }
+
+        // Arrays are mutable, so a frozen one would not stay frozen.
+        if (type.IsArray)
+        {
+            return false;
+        }
+
+        if (!type.IsGenericType)
+        {
+            return false;
+        }
+
+        var definition = type.GetGenericTypeDefinition();
+        var arguments = type.GetGenericArguments();
+
+        if (definition == typeof(List<>)
+            || definition == typeof(IList<>)
+            || definition == typeof(IReadOnlyList<>)
+            || definition == typeof(IEnumerable<>)
+            || definition == typeof(ICollection<>)
+            || definition == typeof(IReadOnlyCollection<>))
+        {
+            return CanSerialize(arguments[0]);
+        }
+
+        if (definition == typeof(Dictionary<,>)
+            || definition == typeof(IDictionary<,>)
+            || definition == typeof(IReadOnlyDictionary<,>))
+        {
+            return CanSerialize(arguments[0]) && CanSerialize(arguments[1]);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Serializes <paramref name="value" /> into a C# expression. A failure is
+    /// a Firebreak error so the generator can report it against the method
+    /// instead of throwing.
+    /// </summary>
+    /// <param name="value">The value produced at compile time.</param>
+    /// <returns>The C# expression, or a located failure.</returns>
+    public static Result<string> Serialize(object? value)
+    {
+        try
+        {
+            return FirebreakPipeline.Ok(SerializeValue(value));
+        }
+        catch (NotSupportedException ex)
+        {
+            return FirebreakPipeline.Err<string>(GenerationError.Unlocated(AugurDescriptors.SerializationFailed, ex.Message));
+        }
+    }
+
+    private static string SerializeValue(object? value)
+    {
+        if (value is null)
+        {
+            return "null";
+        }
+
+        var type = value.GetType();
+
+        if (IsPrimitive(type))
+        {
+            return SerializePrimitive(value, type);
+        }
+
+        if (type.IsArray)
+        {
+            return SerializeEnumerable((Array)value, type.GetElementType()!);
+        }
+
+        if (type.IsGenericType)
+        {
+            var definition = type.GetGenericTypeDefinition();
+            var arguments = type.GetGenericArguments();
+
+            if (definition == typeof(List<>)
+                || definition == typeof(IList<>)
+                || definition == typeof(IReadOnlyList<>)
+                || definition == typeof(IEnumerable<>)
+                || definition == typeof(ICollection<>)
+                || definition == typeof(IReadOnlyCollection<>))
+            {
+                return SerializeEnumerable((IEnumerable)value, arguments[0]);
+            }
+
+            if (definition == typeof(Dictionary<,>)
+                || definition == typeof(IDictionary<,>)
+                || definition == typeof(IReadOnlyDictionary<,>))
+            {
+                return SerializeDictionary((IDictionary)value, arguments[0], arguments[1]);
+            }
+        }
+
+        throw new NotSupportedException($"Cannot serialize a value of type '{TypeName(type)}' into C# source");
+    }
+
+    private static string SerializePrimitive(object value, Type type)
+    {
+        if (type == typeof(bool))
+        {
+            return (bool)value ? "true" : "false";
+        }
+
+        if (type == typeof(byte))
+        {
+            return "(byte)" + ((byte)value).ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (type == typeof(sbyte))
+        {
+            return "(sbyte)" + ((sbyte)value).ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (type == typeof(short))
+        {
+            return "(short)" + ((short)value).ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (type == typeof(ushort))
+        {
+            return "(ushort)" + ((ushort)value).ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (type == typeof(int))
+        {
+            return ((int)value).ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (type == typeof(uint))
+        {
+            return ((uint)value).ToString(CultureInfo.InvariantCulture) + "u";
+        }
+
+        if (type == typeof(long))
+        {
+            return ((long)value).ToString(CultureInfo.InvariantCulture) + "L";
+        }
+
+        if (type == typeof(ulong))
+        {
+            return ((ulong)value).ToString(CultureInfo.InvariantCulture) + "UL";
+        }
+
+        if (type == typeof(float))
+        {
+            var number = (float)value;
+            if (float.IsNaN(number))
+            {
+                return "float.NaN";
+            }
+
+            if (float.IsPositiveInfinity(number))
+            {
+                return "float.PositiveInfinity";
+            }
+
+            if (float.IsNegativeInfinity(number))
+            {
+                return "float.NegativeInfinity";
+            }
+
+            // G9 round-trips every single exactly.
+            return number.ToString("G9", CultureInfo.InvariantCulture) + "f";
+        }
+
+        if (type == typeof(double))
+        {
+            var number = (double)value;
+            if (double.IsNaN(number))
+            {
+                return "double.NaN";
+            }
+
+            if (double.IsPositiveInfinity(number))
+            {
+                return "double.PositiveInfinity";
+            }
+
+            if (double.IsNegativeInfinity(number))
+            {
+                return "double.NegativeInfinity";
+            }
+
+            // R is the shortest round-trippable representation.
+            return number.ToString("R", CultureInfo.InvariantCulture) + "d";
+        }
+
+        if (type == typeof(decimal))
+        {
+            return ((decimal)value).ToString(CultureInfo.InvariantCulture) + "m";
+        }
+
+        if (type == typeof(char))
+        {
+            return SyntaxFactory.Literal((char)value).ToString();
+        }
+
+        return SyntaxFactory.Literal((string)value).ToString();
+    }
+
+    private static string SerializeEnumerable(IEnumerable enumerable, Type elementType)
+    {
+        var builder = new StringBuilder();
+        builder.Append("new global::System.Collections.Generic.List<");
+        builder.Append(TypeName(elementType));
+        builder.Append("> { ");
+
+        var first = true;
+        foreach (var item in enumerable)
+        {
+            if (!first)
+            {
+                builder.Append(", ");
+            }
+
+            first = false;
+            builder.Append(SerializeValue(item));
+        }
+
+        builder.Append(" }");
+        return builder.ToString();
+    }
+
+    private static string SerializeDictionary(IDictionary dictionary, Type keyType, Type valueType)
+    {
+        var builder = new StringBuilder();
+        builder.Append("new global::System.Collections.Generic.Dictionary<");
+        builder.Append(TypeName(keyType));
+        builder.Append(", ");
+        builder.Append(TypeName(valueType));
+        builder.Append("> { ");
+
+        var first = true;
+        foreach (DictionaryEntry entry in dictionary)
+        {
+            if (!first)
+            {
+                builder.Append(", ");
+            }
+
+            first = false;
+            builder.Append("{ ");
+            builder.Append(SerializeValue(entry.Key));
+            builder.Append(", ");
+            builder.Append(SerializeValue(entry.Value));
+            builder.Append(" }");
+        }
+
+        builder.Append(" }");
+        return builder.ToString();
+    }
+
+    private static bool IsPrimitive(Type type)
+    {
+        return type == typeof(bool)
+            || type == typeof(byte)
+            || type == typeof(sbyte)
+            || type == typeof(short)
+            || type == typeof(ushort)
+            || type == typeof(int)
+            || type == typeof(uint)
+            || type == typeof(long)
+            || type == typeof(ulong)
+            || type == typeof(float)
+            || type == typeof(double)
+            || type == typeof(decimal)
+            || type == typeof(char)
+            || type == typeof(string);
+    }
+
+    private static string TypeName(Type type)
+    {
+        if (type == typeof(bool)) return "bool";
+        if (type == typeof(byte)) return "byte";
+        if (type == typeof(sbyte)) return "sbyte";
+        if (type == typeof(short)) return "short";
+        if (type == typeof(ushort)) return "ushort";
+        if (type == typeof(int)) return "int";
+        if (type == typeof(uint)) return "uint";
+        if (type == typeof(long)) return "long";
+        if (type == typeof(ulong)) return "ulong";
+        if (type == typeof(float)) return "float";
+        if (type == typeof(double)) return "double";
+        if (type == typeof(decimal)) return "decimal";
+        if (type == typeof(char)) return "char";
+        if (type == typeof(string)) return "string";
+        if (type == typeof(object)) return "object";
+
+        if (type.IsArray)
+        {
+            return TypeName(type.GetElementType()!) + "[]";
+        }
+
+        if (type.IsGenericType)
+        {
+            var definition = type.GetGenericTypeDefinition();
+            var arguments = type.GetGenericArguments();
+            var names = new string[arguments.Length];
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                names[i] = TypeName(arguments[i]);
+            }
+
+            return "global::" + FlattenFullName(definition) + "<" + string.Join(", ", names) + ">";
+        }
+
+        return "global::" + FlattenFullName(type);
+    }
+
+    private static string FlattenFullName(Type type)
+    {
+        // Nested types use '+' in FullName but '.' in C# source, and generic
+        // definitions carry a arity marker like List`1 that C# source does not.
+        var fullName = (type.FullName ?? type.Name).Replace('+', '.');
+        var tick = fullName.IndexOf('`');
+        return tick > 0 ? fullName.Substring(0, tick) : fullName;
+    }
+}

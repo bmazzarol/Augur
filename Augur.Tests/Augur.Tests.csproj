@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import
+    Project="$([MSBuild]::GetPathOfFileAbove('Common.Test.props', '$(MSBuildThisFileDirectory)'))"
+  />
+  <PropertyGroup>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(IntermediateOutputPath)AugurE2ePaths.cs" />
+  </ItemGroup>
+
+  <!--
+    The end-to-end tests build a throwaway consumer project that applies the
+    Augur generator. The paths to Augur and Firebreak are baked in at build
+    time so the tests do not depend on the current working directory.
+  -->
+  <Target Name="GenerateAugurE2ePaths" BeforeTargets="CoreCompile">
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)AugurE2ePaths.cs"
+      Lines="namespace Augur.Tests%3B;;internal static class AugurE2ePaths;{;    public const string AugurProject = &quot;$(MSBuildThisFileDirectory)../Augur/Augur.csproj&quot;%3B;;    public const string FirebreakProject = &quot;$(MSBuildThisFileDirectory)../../Firebreak/src/Firebreak/Firebreak.csproj&quot;%3B;};"
+      Overwrite="true"
+    />
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" />
+    <PackageReference Include="Verify.SourceGenerators" />
+    <PackageReference Include="Verify.XunitV3" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference
+      Include="..\Augur\Augur.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="true"
+    />
+    <!--
+      Roslyn needs every assembly the generator depends on as an analyzer
+      reference, otherwise the generator fails to initialise.
+    -->
+    <ProjectReference
+      Include="..\..\Firebreak\src\Firebreak\Firebreak.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="true"
+      Condition="$(BuiltInMonoRepo) == 'true'"
+    />
+    <PackageReference
+      Include="Firebreak"
+      PrivateAssets="all"
+      IncludeAssets="runtime"
+      Condition="$(BuiltInMonoRepo) != 'true'"
+    />
+  </ItemGroup>
+</Project>

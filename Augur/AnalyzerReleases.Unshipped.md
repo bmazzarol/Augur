@@ -1,0 +1,17 @@
+; Unshipped analyzer release
+; https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+AUGUR001 | Augur | Error | AugurDescriptors
+AUGUR002 | Augur | Error | AugurDescriptors
+AUGUR003 | Augur | Error | AugurDescriptors
+AUGUR004 | Augur | Error | AugurDescriptors
+AUGUR005 | Augur | Error | AugurDescriptors
+AUGUR006 | Augur | Error | AugurDescriptors
+AUGUR007 | Augur | Error | AugurDescriptors
+AUGUR008 | Augur | Error | AugurDescriptors
+AUGUR009 | Augur | Error | AugurDescriptors
+AUGUR010 | Augur | Warning | AugurDescriptors
