@@ -42,6 +42,13 @@ internal static class AugurSerializer
         var definition = type.GetGenericTypeDefinition();
         var arguments = type.GetGenericArguments();
 
+        // A boxed nullable holds its underlying value, so the serialization
+        // path is the same; only the declared return type differs.
+        if (definition == typeof(Nullable<>))
+        {
+            return CanSerialize(arguments[0]);
+        }
+
         if (
             definition == typeof(List<>)
             || definition == typeof(IList<>)

@@ -402,6 +402,36 @@ public class AugurTests
     }
 
     [Fact]
+    public void NullableResultIsGenerated()
+    {
+        var source = """
+            using Augur;
+
+            public static class Lookup
+            {
+                [Augur]
+                public static string? Name(int id)
+                {
+                    return id == 1 ? "augur" : null;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Lookup.Name(1) ?? "missing");
+                    System.Console.WriteLine(Lookup.Name(2) ?? "missing");
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("augur", output, StringComparison.Ordinal);
+        Assert.Contains("missing", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void GenericMethodIsRejected()
     {
         var source = """
