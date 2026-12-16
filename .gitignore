@@ -2,6 +2,7 @@ bin/
 obj/
 _site/
 .sonar/
+Augur.Docs/api/
 /packages/
 riderModule.iml
 /_ReSharper.Caches/
