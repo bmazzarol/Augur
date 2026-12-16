@@ -4,7 +4,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(IntermediateOutputPath)AugurE2ePaths.cs" />
+    <Compile Include="$(IntermediateOutputPath)AugurE2EPaths.cs" />
   </ItemGroup>
 
   <!--
@@ -12,18 +12,20 @@
     Augur generator. The paths to Augur and Firebreak are baked in at build
     time so the tests do not depend on the current working directory.
   -->
-  <Target Name="GenerateAugurE2ePaths" BeforeTargets="CoreCompile">
+  <Target Name="GenerateAugurE2EPaths" BeforeTargets="CoreCompile">
     <!--
       Outside the monorepo there is no Firebreak submodule next to this repo, so
       the consumer project has to pull it from NuGet. Central package management
       already pins the version, so read it straight off the PackageVersion item.
     -->
     <PropertyGroup>
-      <AugurE2eFirebreakVersion Condition="'%(PackageVersion.Identity)' == 'Firebreak'">%(PackageVersion.Version)</AugurE2eFirebreakVersion>
+      <AugurE2eFirebreakVersion Condition="'%(PackageVersion.Identity)' == 'Firebreak'"
+        >%(PackageVersion.Version)</AugurE2eFirebreakVersion
+      >
     </PropertyGroup>
     <WriteLinesToFile
-      File="$(IntermediateOutputPath)AugurE2ePaths.cs"
-      Lines="namespace Augur.Tests%3B;;internal static class AugurE2ePaths;{;    public const string AugurProject = &quot;$(MSBuildThisFileDirectory)../Augur/Augur.csproj&quot;%3B;;    public const string FirebreakProject = &quot;$(MSBuildThisFileDirectory)../../Firebreak/src/Firebreak/Firebreak.csproj&quot;%3B;;    public const string FirebreakVersion = &quot;$(AugurE2eFirebreakVersion)&quot;%3B;};"
+      File="$(IntermediateOutputPath)AugurE2EPaths.cs"
+      Lines="namespace Augur.Tests%3B;;internal static class AugurE2EPaths;{;    public const string AugurProject = &quot;$(MSBuildThisFileDirectory)../Augur/Augur.csproj&quot;%3B;;    public const string FirebreakProject = &quot;$(MSBuildThisFileDirectory)../../Firebreak/src/Firebreak/Firebreak.csproj&quot;%3B;;    public const string FirebreakVersion = &quot;$(AugurE2eFirebreakVersion)&quot;%3B;};"
       Overwrite="true"
     />
   </Target>

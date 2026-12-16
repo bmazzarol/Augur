@@ -66,12 +66,12 @@ public class AugurTests
         Directory.CreateDirectory(tempDirectory);
 
         File.WriteAllText(Path.Combine(tempDirectory, "Program.cs"), source);
-        var firebreakReference = File.Exists(AugurE2ePaths.FirebreakProject)
+        var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
             ? "<ProjectReference Include=\""
-                + AugurE2ePaths.FirebreakProject
+                + AugurE2EPaths.FirebreakProject
                 + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
             : "<PackageReference Include=\"Firebreak\" Version=\""
-                + AugurE2ePaths.FirebreakVersion
+                + AugurE2EPaths.FirebreakVersion
                 + "\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
 
         File.WriteAllText(
@@ -93,7 +93,7 @@ public class AugurTests
                 + "  <ItemGroup>"
                 + Environment.NewLine
                 + "    <ProjectReference Include=\""
-                + AugurE2ePaths.AugurProject
+                + AugurE2EPaths.AugurProject
                 + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
                 + Environment.NewLine
                 + "    "
@@ -426,7 +426,10 @@ public class AugurTests
             """;
 
         var diagnostics = RunGenerator(source).Diagnostics;
-        Assert.Contains(diagnostics, diagnostic => string.Equals(diagnostic.Id, "AUGUR002"));
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR002", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -455,7 +458,10 @@ public class AugurTests
             """;
 
         var diagnostics = RunGenerator(source).Diagnostics;
-        Assert.Contains(diagnostics, diagnostic => string.Equals(diagnostic.Id, "AUGUR001"));
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR001", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -483,7 +489,10 @@ public class AugurTests
             """;
 
         var diagnostics = RunGenerator(source).Diagnostics;
-        Assert.Contains(diagnostics, diagnostic => string.Equals(diagnostic.Id, "AUGUR004"));
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR004", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -512,7 +521,10 @@ public class AugurTests
             """;
 
         var diagnostics = RunGenerator(source).Diagnostics;
-        Assert.Contains(diagnostics, diagnostic => string.Equals(diagnostic.Id, "AUGUR005"));
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR005", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -540,7 +552,10 @@ public class AugurTests
             """;
 
         var diagnostics = RunGenerator(source).Diagnostics;
-        Assert.Contains(diagnostics, diagnostic => string.Equals(diagnostic.Id, "AUGUR007"));
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR007", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -574,6 +589,9 @@ public class AugurTests
             """;
 
         var diagnostics = RunGenerator(source).Diagnostics;
-        Assert.Contains(diagnostics, diagnostic => string.Equals(diagnostic.Id, "AUGUR003"));
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR003", StringComparison.Ordinal)
+        );
     }
 }
