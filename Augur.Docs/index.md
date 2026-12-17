@@ -4,7 +4,7 @@
 
 **Run C# at compile time, ship the frozen result.**
 
-A source generator that executes [Augur] methods during the build and rewrites every call site with the value they returned, using C# 12 interceptors, so the work happens once in the compiler instead of at runtime.
+A source generator that executes `[CompileTime]` methods during the build and rewrites every call site with the value they returned, using C# 12 interceptors, so the work happens once in the compiler instead of at runtime.
 
 ```shell
 dotnet add package Augur
@@ -25,7 +25,7 @@ binary.
 ```csharp
 using Augur;
 
-[Augur]
+[CompileTime]
 static int Add(int a, int b) => a + b;
 
 Console.WriteLine(Add(2, 3)); // prints 5

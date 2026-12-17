@@ -147,7 +147,7 @@ public class AugurTests
 
             public static class Calculator
             {
-                [Augur]
+                [CompileTime]
                 public static int Add(int a, int b)
                 {
                     return a + b;
@@ -174,7 +174,7 @@ public class AugurTests
 
             public static class Calculator
             {
-                [Augur]
+                [CompileTime]
                 public static int Add(int a, int b)
                 {
                     return a + b;
@@ -204,7 +204,7 @@ public class AugurTests
 
             public static class Calculator
             {
-                [Augur]
+                [CompileTime]
                 public static int Add(int a, int b)
                 {
                     System.Console.WriteLine("original method running");
@@ -236,7 +236,7 @@ public class AugurTests
 
             public static class Primes
             {
-                [Augur]
+                [CompileTime]
                 public static List<int> UpTo(int limit)
                 {
                     var result = new List<int>();
@@ -288,7 +288,7 @@ public class AugurTests
 
             public static class Primes
             {
-                [Augur]
+                [CompileTime]
                 public static List<int> UpTo(int limit)
                 {
                     Console.WriteLine("computing primes");
@@ -319,7 +319,7 @@ public class AugurTests
 
             public static class Lookup
             {
-                [Augur]
+                [CompileTime]
                 public static Dictionary<string, int> Build()
                 {
                     return new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 };
@@ -347,7 +347,7 @@ public class AugurTests
 
             public static class Messages
             {
-                [Augur]
+                [CompileTime]
                 public static string Greeting(string name)
                 {
                     return "hello " + name;
@@ -375,13 +375,13 @@ public class AugurTests
 
             public static class Primes
             {
-                [Augur]
+                [CompileTime]
                 public static int Answer()
                 {
                     return 42;
                 }
 
-                [Augur]
+                [CompileTime]
                 public static int Doubled()
                 {
                     return Answer() * 2;
@@ -409,7 +409,7 @@ public class AugurTests
 
             public static class Lookup
             {
-                [Augur]
+                [CompileTime]
                 public static string? Name(int id)
                 {
                     return id == 1 ? "augur" : null;
@@ -439,7 +439,7 @@ public class AugurTests
 
             public static class Echo
             {
-                [Augur]
+                [CompileTime]
                 public static string Repeat<T>(T value)
                 {
                     return value.ToString();
@@ -470,7 +470,7 @@ public class AugurTests
 
             public class Calculator
             {
-                [Augur]
+                [CompileTime]
                 public int Add(int a, int b)
                 {
                     return a + b;
@@ -502,7 +502,7 @@ public class AugurTests
 
             public static class Primes
             {
-                [Augur]
+                [CompileTime]
                 public static int[] UpTo(int limit)
                 {
                     return new int[] { 2, 3, 5 };
@@ -533,7 +533,7 @@ public class AugurTests
 
             public static class Primes
             {
-                [Augur]
+                [CompileTime]
                 public static int UpTo(int limit)
                 {
                     return limit;
@@ -565,7 +565,7 @@ public class AugurTests
 
             public static class Boom
             {
-                [Augur]
+                [CompileTime]
                 public static int Go()
                 {
                     throw new System.Exception("boom");
@@ -602,7 +602,7 @@ public class AugurTests
 
             public static class Geometry
             {
-                [Augur]
+                [CompileTime]
                 public static Point MakePoint()
                 {
                     return new Point { X = 1, Y = 2 };

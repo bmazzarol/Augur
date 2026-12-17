@@ -18,13 +18,13 @@ crashing with `AD0001`.
 
 ## Fixing the common ones
 
-**AUGUR001**: `[Augur]` needs a `static` method. Augur cannot construct an
+**AUGUR001**: `[CompileTime]` needs a `static` method. Augur cannot construct an
 instance in the compiler.
 
 **AUGUR005**: replace the argument with a literal, a `const`, or an enum
 member. `Add(GetFromDatabase(), 3)` is not evaluable at compile time.
 
-**AUGUR007**: the method ran and threw. Augur treats `[Augur]` methods as pure
+**AUGUR007**: the method ran and threw. Augur treats `[CompileTime]` methods as pure
 functions; side effects such as file access or network calls are not
 guaranteed to work and surface as this diagnostic.
 

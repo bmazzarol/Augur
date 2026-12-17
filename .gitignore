@@ -8,3 +8,4 @@ riderModule.iml
 /_ReSharper.Caches/
 .idea/
 /node_modules
+__pycache__/

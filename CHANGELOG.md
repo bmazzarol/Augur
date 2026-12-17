@@ -8,7 +8,7 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 First release.
 
-* `[Augur]` marks a static method whose result is computed at compile time.
+* `[CompileTime]` marks a static method whose result is computed at compile time.
   Each call site with constant arguments is replaced by an interceptor that
   returns the frozen value.
 * Supported return types are the primitives, `string`, `char`, nullable

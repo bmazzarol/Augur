@@ -14,7 +14,7 @@ internal static class AugurDescriptors
     public static readonly DiagnosticDescriptor MethodNotStatic = new DiagnosticDescriptor(
         "AUGUR001",
         "Method must be static",
-        "[Augur] method '{0}' must be static because there is no instance to construct at compile time",
+        "[CompileTime] method '{0}' must be static because there is no instance to construct at compile time",
         "Augur",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -22,14 +22,14 @@ internal static class AugurDescriptors
     );
 
     /// <summary>
-    /// Generic [Augur] methods are not supported in the first release because
+    /// Generic [CompileTime] methods are not supported in the first release because
     /// the frozen result has to be one concrete value per argument set.
     /// </summary>
     public static readonly DiagnosticDescriptor GenericMethodsNotSupported =
         new DiagnosticDescriptor(
             "AUGUR002",
             "Generic methods are not supported",
-            "[Augur] method '{0}' is generic; Augur supports only non-generic methods in this release",
+            "[CompileTime] method '{0}' is generic; Augur supports only non-generic methods in this release",
             "Augur",
             DiagnosticSeverity.Error,
             isEnabledByDefault: true,
@@ -37,13 +37,13 @@ internal static class AugurDescriptors
         );
 
     /// <summary>
-    /// The return value of an [Augur] method must be serializable back into C#
+    /// The return value of a [CompileTime] method must be serializable back into C#
     /// source, otherwise there is nothing to intercept the call with.
     /// </summary>
     public static readonly DiagnosticDescriptor UnsupportedReturnType = new DiagnosticDescriptor(
         "AUGUR003",
         "Unsupported return type",
-        "[Augur] method '{0}' returns '{1}' which cannot be serialized to C# source. Supported types are the primitives, string, char and collections of them.",
+        "[CompileTime] method '{0}' returns '{1}' which cannot be serialized to C# source. Supported types are the primitives, string, char and collections of them.",
         "Augur",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -58,7 +58,7 @@ internal static class AugurDescriptors
         new DiagnosticDescriptor(
             "AUGUR004",
             "Array return type not allowed",
-            "[Augur] method '{0}' returns an array '{1}'. Arrays are mutable; return IReadOnlyList<T> instead.",
+            "[CompileTime] method '{0}' returns an array '{1}'. Arrays are mutable; return IReadOnlyList<T> instead.",
             "Augur",
             DiagnosticSeverity.Error,
             isEnabledByDefault: true,
@@ -72,7 +72,7 @@ internal static class AugurDescriptors
     public static readonly DiagnosticDescriptor ArgumentNotConstant = new DiagnosticDescriptor(
         "AUGUR005",
         "Argument must be a constant expression",
-        "Argument '{0}' of [Augur] method '{1}' is not a constant expression. Augur can only evaluate literals and expressions of literals, consts and enum members.",
+        "Argument '{0}' of [CompileTime] method '{1}' is not a constant expression. Augur can only evaluate literals and expressions of literals, consts and enum members.",
         "Augur",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -85,7 +85,7 @@ internal static class AugurDescriptors
     public static readonly DiagnosticDescriptor ExecutionEmitFailed = new DiagnosticDescriptor(
         "AUGUR006",
         "Compile-time execution failed to compile",
-        "Augur could not compile the host project to execute [Augur] method '{0}': {1}",
+        "Augur could not compile the host project to execute [CompileTime] method '{0}': {1}",
         "Augur",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -98,11 +98,11 @@ internal static class AugurDescriptors
     public static readonly DiagnosticDescriptor ExecutionFailed = new DiagnosticDescriptor(
         "AUGUR007",
         "Compile-time execution threw",
-        "[Augur] method '{0}' threw during compile-time execution: {1}",
+        "[CompileTime] method '{0}' threw during compile-time execution: {1}",
         "Augur",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "An [Augur] method should be a pure function of its arguments. Exceptions during execution are reported as diagnostics."
+        description: "A [CompileTime] method should be a pure function of its arguments. Exceptions during execution are reported as diagnostics."
     );
 
     /// <summary>
@@ -111,7 +111,7 @@ internal static class AugurDescriptors
     public static readonly DiagnosticDescriptor SerializationFailed = new DiagnosticDescriptor(
         "AUGUR008",
         "Result serialization failed",
-        "Augur could not serialize the result of [Augur] method '{0}': {1}",
+        "Augur could not serialize the result of [CompileTime] method '{0}': {1}",
         "Augur",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -126,7 +126,7 @@ internal static class AugurDescriptors
         new DiagnosticDescriptor(
             "AUGUR009",
             "Interceptors require C# 12 or later",
-            "Augur replaces calls to [Augur] method '{0}' with an interceptor, which requires LangVersion 12 or later",
+            "Augur replaces calls to [CompileTime] method '{0}' with an interceptor, which requires LangVersion 12 or later",
             "Augur",
             DiagnosticSeverity.Error,
             isEnabledByDefault: true,
@@ -139,7 +139,7 @@ internal static class AugurDescriptors
     public static readonly DiagnosticDescriptor CallNotInterceptable = new DiagnosticDescriptor(
         "AUGUR010",
         "Call site could not be intercepted",
-        "Augur could not intercept this call to [Augur] method '{0}', so it will run at runtime instead",
+        "Augur could not intercept this call to [CompileTime] method '{0}', so it will run at runtime instead",
         "Augur",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,

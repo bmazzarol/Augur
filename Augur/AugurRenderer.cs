@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace Augur;
 
 /// <summary>
-/// An [Augur] method as the generator sees it. Everything in this record is
+/// A [CompileTime] method as the generator sees it. Everything in this record is
 /// plain immutable data so the incremental driver can cache it by value.
 /// </summary>
 internal readonly record struct AugurTarget(
@@ -24,7 +24,7 @@ internal readonly record struct AugurTarget(
 );
 
 /// <summary>
-/// One parameter of an [Augur] method, including its ref kind and default so
+/// One parameter of a [CompileTime] method, including its ref kind and default so
 /// the interceptor signature matches the original exactly.
 /// </summary>
 internal readonly record struct ParameterInfo(
@@ -35,7 +35,7 @@ internal readonly record struct ParameterInfo(
 );
 
 /// <summary>
-/// A call site of an [Augur] method.
+/// A call site of a [CompileTime] method.
 /// </summary>
 internal readonly record struct AugurInvocation(
     string MethodKey,
@@ -48,7 +48,7 @@ internal readonly record struct AugurInvocation(
 );
 
 /// <summary>
-/// One executed call of an [Augur] method with its frozen, serialized result.
+/// One executed call of a [CompileTime] method with its frozen, serialized result.
 /// </summary>
 internal readonly record struct ComputedValue(
     string Serialized,
@@ -56,7 +56,7 @@ internal readonly record struct ComputedValue(
 );
 
 /// <summary>
-/// Renders an [Augur] target and its computed values into a generated source
+/// Renders a [CompileTime] target and its computed values into a generated source
 /// file: a cached field per unique argument set, plus the interceptor methods
 /// that Roslyn wires to the call sites. Interceptors live in a dedicated
 /// namespace because C# refuses interceptors declared in the global namespace.
@@ -83,8 +83,8 @@ internal static class AugurRenderer
         for (var i = 0; i < values.Length; i++)
         {
             var value = values[i];
-            var fieldName = $"_augur_{i}";
-            var interceptorName = target.MethodName + "_Augur" + i;
+            var fieldName = $"_compileTime_{i}";
+            var interceptorName = target.MethodName + "_CompileTime" + i;
 
             builder.AppendLine(
                 $"        private static readonly {target.ReturnTypeDisplay} {fieldName} = {value.Serialized};"

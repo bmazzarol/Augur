@@ -16,7 +16,7 @@ namespace Augur;
 
 /// <summary>
 /// An incremental source generator that runs methods marked with
-/// <c>[Augur]</c> at compile time and replaces their call sites with the
+/// <c>[CompileTime]</c> at compile time and replaces their call sites with the
 /// frozen results through C# interceptors.
 /// </summary>
 /// <remarks>
@@ -38,7 +38,7 @@ namespace Augur;
 [Generator]
 public sealed class AugurSourceGenerator : IIncrementalGenerator
 {
-    private const string AttributeName = "AugurAttribute";
+    private const string AttributeName = "CompileTimeAttribute";
     private const string AttributeNamespace = "Augur";
     private const string AttributeFullName = AttributeNamespace + "." + AttributeName;
     private const string WrapperNamespace = "Augur.Internal.Execution";
@@ -52,12 +52,12 @@ namespace Augur
     /// substituted into every call site through a C# interceptor.
     /// </summary>
     [global::System.AttributeUsage(global::System.AttributeTargets.Method)]
-    public sealed class AugurAttribute : global::System.Attribute
+    public sealed class CompileTimeAttribute : global::System.Attribute
     {
         /// <summary>
         /// Creates the marker attribute.
         /// </summary>
-        public AugurAttribute()
+        public CompileTimeAttribute()
         {
         }
     }
@@ -75,7 +75,7 @@ namespace Augur
         // The attribute itself is injected, so the generator package never
         // needs to ship a runtime dependency for it.
         context.RegisterPostInitializationOutput(static ctx =>
-            ctx.AddSource("AugurAttribute.g.cs", AttributeSource)
+            ctx.AddSource("CompileTimeAttribute.g.cs", AttributeSource)
         );
 
         // 1. Find the annotated methods. The filter runs on every node, so it
@@ -132,9 +132,7 @@ namespace Augur
 
         var attributeSyntax = method
             .AttributeLists.SelectMany(attributeList => attributeList.Attributes)
-            .FirstOrDefault(attribute =>
-                attribute.Name.ToString().StartsWith("Augur", StringComparison.Ordinal)
-            );
+            .FirstOrDefault(attribute => IsCompileTimeAttribute(attribute.Name.ToString()));
 
         var containingType = symbol.ContainingType;
         var fullyQualifiedType = containingType.ToDisplayString(
@@ -194,7 +192,7 @@ namespace Augur
         var method =
             context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol
             as IMethodSymbol;
-        if (method is null || !HasAugurAttribute(method))
+        if (method is null || !HasCompileTimeAttribute(method))
         {
             return null;
         }
@@ -314,7 +312,7 @@ namespace Augur
             return;
         }
 
-        var hintName = $"{target.TypeName}.{target.MethodName}.Augur.g.cs";
+        var hintName = $"{target.TypeName}.{target.MethodName}.CompileTime.g.cs";
         var source = FirebreakPipeline.Ok(AugurRenderer.Render(target, execution.Unwrap()));
         context.AddSourceOrReport(
             hintNames,
@@ -701,7 +699,19 @@ namespace Augur
         return false;
     }
 
-    private static bool HasAugurAttribute(IMethodSymbol method)
+    /// <summary>
+    /// Matches the attribute as written in source: `CompileTime`,
+    /// `CompileTimeAttribute` or the fully qualified name.
+    /// </summary>
+    /// <param name="name">The attribute name as the developer wrote it.</param>
+    private static bool IsCompileTimeAttribute(string name)
+    {
+        return name.Equals("CompileTime", StringComparison.Ordinal)
+            || name.Equals(AttributeName, StringComparison.Ordinal)
+            || name.Equals(AttributeFullName, StringComparison.Ordinal);
+    }
+
+    private static bool HasCompileTimeAttribute(IMethodSymbol method)
     {
         return method
             .GetAttributes()

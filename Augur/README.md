@@ -4,7 +4,7 @@
 
 **Run C# at compile time, ship the frozen result.**
 
-A source generator that executes [Augur] methods during the build and rewrites every call site with the value they returned, using C# 12 interceptors, so the work happens once in the compiler instead of at runtime.
+A source generator that executes `[CompileTime]` methods during the build and rewrites every call site with the value they returned, using C# 12 interceptors, so the work happens once in the compiler instead of at runtime.
 
 [![Nuget](https://img.shields.io/nuget/v/Augur)](https://www.nuget.org/packages/Augur/)
 
@@ -16,7 +16,7 @@ dotnet add package Augur
 
 ## How it works
 
-1. The generator finds every static method marked with `[Augur]`.
+1. The generator finds every static method marked with `[CompileTime]`.
 2. Each call with constant arguments is executed in the compiler process.
 3. The results are serialized back into C# source as literals and stored in
    generated fields.
@@ -45,7 +45,7 @@ C# 12 or later is required.
 
 Supported:
 
-- `[Augur]` on static methods.
+- `[CompileTime]` on static methods.
 - Constant arguments: literals, `const` values, enum members and expressions
   of those.
 - Return types: primitives, `string`, `char`, and collections of those.

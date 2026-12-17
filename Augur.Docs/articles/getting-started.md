@@ -1,6 +1,6 @@
 # Getting Started
 
-Add the package, then mark a static method with `[Augur]`.
+Add the package, then mark a static method with `[CompileTime]`.
 
 ```shell
 dotnet add package Augur
@@ -23,7 +23,7 @@ Interceptors need C# 12, which ships with the .NET 8 SDK and later.
 ```csharp
 using Augur;
 
-[Augur]
+[CompileTime]
 static int Add(int a, int b) => a + b;
 
 Console.WriteLine(Add(2, 3)); // prints 5
@@ -46,7 +46,7 @@ Nullary methods are the most common fit: tables, strings and settings that are
 fixed at build time.
 
 ```csharp
-[Augur]
+[CompileTime]
 static string BuildBanner()
 {
     var lines = new List<string>();

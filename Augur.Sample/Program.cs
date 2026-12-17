@@ -6,10 +6,10 @@ namespace Augur.Sample;
 
 public static class Answers
 {
-    [Augur]
+    [CompileTime]
     public static int Add(int a, int b) => a + b;
 
-    [Augur]
+    [CompileTime]
     public static IReadOnlyList<int> PrimesBelow(int limit)
     {
         var primes = new List<int>();
@@ -34,7 +34,7 @@ public static class Answers
         return primes;
     }
 
-    [Augur]
+    [CompileTime]
     public static string Banner(string title)
     {
         var rule = new string('=', title.Length + 4);

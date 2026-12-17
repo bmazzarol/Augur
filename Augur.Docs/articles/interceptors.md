@@ -26,7 +26,7 @@ Every distinct call gets its own interceptor. This means the same method can
 be frozen with different arguments in different places:
 
 ```csharp
-[Augur]
+[CompileTime]
 static string Greeting(string name) => $"Hello, {name}!";
 
 Console.WriteLine(Greeting("Ada"));   // Hello, Ada!

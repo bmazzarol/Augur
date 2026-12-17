@@ -14,7 +14,7 @@ Augur is Tier 1. These are the edges, and what to do about them.
   not written back as literals.
 - **Arrays.** `AUGUR004`. A frozen array is a mutable shared static, so one
   caller could corrupt every other caller's view. Return a `List<T>`.
-- **Async methods.** An `[Augur]` method runs synchronously in the compiler
+- **Async methods.** A `[CompileTime]` method runs synchronously in the compiler
   process.
 - **Side effects.** Augur assumes the method is pure. Reads from the file
   system or the network are not reproducible and may throw `AUGUR007`.

@@ -5,7 +5,7 @@ replace their calls.
 
 ## 1. Find the methods
 
-The generator collects every static method carrying the `[Augur]` attribute.
+The generator collects every static method carrying the `[CompileTime]` attribute.
 Invalid declarations are reported as diagnostics instead of crashing the
 compiler, so one bad method does not stop the rest from generating.
 
@@ -29,19 +29,19 @@ namespace Augur.Interceptors
 {
     file static class Calculator_Add
     {
-        private static readonly int _augur_0 = 5;
+        private static readonly int _compileTime_0 = 5;
 
         [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "...")]
-        public static int Add_Augur0(int a, int b)
+        public static int Add_CompileTime0(int a, int b)
         {
-            return _augur_0;
+            return _compileTime_0;
         }
     }
 }
 ```
 
 The location attribute points at the exact `Add(2, 3)` in your source. When the
-compiler sees that call, it routes it to `Add_Augur0`, which returns the frozen
+compiler sees that call, it routes it to `Add_CompileTime0`, which returns the frozen
 value. The original `Add` remains in your source; it exists so the generator
 can execute it.
 
@@ -53,7 +53,7 @@ did not touch keeps its frozen values.
 
 ## What to expect from the compiler
 
-- `[Augur]` methods should be pure functions of their arguments.
+- `[CompileTime]` methods should be pure functions of their arguments.
 - Compile time grows a little: each frozen call adds a small amount of work to
   the generator.
 - The binary carries the frozen values as literal source, not as data loaded
