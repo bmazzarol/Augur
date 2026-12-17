@@ -133,6 +133,20 @@ These are not deferred; they are outside what the platform allows.
   `[CompileTime]` methods are compiled and executed, but they are still C#,
   and they must be pure for the result to mean anything.
 
+## How this was measured
+
+The table above came from a throwaway incremental generator that walks every
+`InvocationExpressionSyntax` in the compilation, calls
+`SemanticModel.GetInterceptableLocation(invocation)`, and emits
+`location.GetInterceptsLocationAttributeSyntax()` on a candidate interceptor
+whose body is supplied by the probe. Hand written attribute data does not work;
+`CS9234` reports that no matching file was found in the compilation. The
+attribute has to come from Roslyn.
+
+Build each case with `-p:UseSharedCompilation=false`. The shared compiler
+process caches incremental generator output, so a probe run that reuses
+`VBCSCompiler` can report zero attributes for a file that does have them.
+
 ## Order of work
 
 1. `AUGUR011`, the namespace warning. Small, and it removes a class of support
