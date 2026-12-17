@@ -51,19 +51,19 @@ internal static class AugurDescriptors
     );
 
     /// <summary>
-    /// Arrays are mutable, so handing out a frozen array would let a caller
-    /// corrupt the compile-time result.
+    /// A frozen value is written into the generated file as a literal. A value
+    /// that is too big to inline stops being a win, so Augur refuses it instead
+    /// of emitting a source file nobody can read.
     /// </summary>
-    public static readonly DiagnosticDescriptor ArrayReturnTypeNotAllowed =
-        new DiagnosticDescriptor(
-            "AUGUR004",
-            "Array return type not allowed",
-            "[CompileTime] method '{0}' returns an array '{1}'. Arrays are mutable; return IReadOnlyList<T> instead.",
-            "Augur",
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true,
-            description: "The frozen value is stored in a shared static field. Returning a mutable array would allow every caller to change the compile-time result."
-        );
+    public static readonly DiagnosticDescriptor FrozenValueTooLarge = new DiagnosticDescriptor(
+        "AUGUR004",
+        "Frozen value is too large to emit",
+        "[CompileTime] method '{0}' produces a value that serializes to {1} characters. Augur writes frozen values as literals, and the limit is {2} characters.",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur inlines the frozen value at every call site. A value larger than the limit makes the generated file unreadable and the build slower for no gain."
+    );
 
     /// <summary>
     /// Arguments must be constant expressions, because Augur has to be able to
@@ -132,6 +132,20 @@ internal static class AugurDescriptors
             isEnabledByDefault: true,
             description: "Augur uses interceptors to substitute the frozen result at each call site. Interceptors are available from C# 12."
         );
+
+    /// <summary>
+    /// A [CompileTime] method declared with a domain is turned into a table the
+    /// interceptor indexes instead of a single frozen value.
+    /// </summary>
+    public static readonly DiagnosticDescriptor FrozenDomainInvalid = new DiagnosticDescriptor(
+        "AUGUR011",
+        "Frozen domain is not usable",
+        "[CompileTime] method '{0}' declares a domain {1}..{2} that is not usable because a domain needs one integral parameter, no ref or default, min not greater than max and no more than {3} values",
+        "Augur",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A domain turns a [CompileTime] method into a lookup table. The interceptor indexes that table with the argument, so the method must take exactly one integral argument and the table must fit in the build."
+    );
 
     /// <summary>
     /// Roslyn could not turn a call site into an interceptable location.

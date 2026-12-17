@@ -15,6 +15,39 @@ namespace Augur;
 internal static class AugurSerializer
 {
     /// <summary>
+    /// Whether a frozen value of <paramref name="type" /> can be changed by the
+    /// code that receives it. Arrays, lists and dictionaries can; primitives,
+    /// strings and chars cannot. Mutable values are written into the interceptor
+    /// body so that every call gets its own instance instead of one static shared
+    /// by every call site.
+    /// </summary>
+    /// <param name="type">The type of the frozen value.</param>
+    /// <returns>True when the value must not be shared between call sites.</returns>
+    public static bool IsMutable(Type type)
+    {
+        if (type.IsArray)
+        {
+            return true;
+        }
+
+        if (!type.IsGenericType)
+        {
+            return false;
+        }
+
+        var definition = type.GetGenericTypeDefinition();
+        return definition == typeof(List<>)
+            || definition == typeof(IList<>)
+            || definition == typeof(IReadOnlyList<>)
+            || definition == typeof(IEnumerable<>)
+            || definition == typeof(ICollection<>)
+            || definition == typeof(IReadOnlyCollection<>)
+            || definition == typeof(Dictionary<,>)
+            || definition == typeof(IDictionary<,>)
+            || definition == typeof(IReadOnlyDictionary<,>);
+    }
+
+    /// <summary>
     /// Whether a value of <paramref name="type" /> can be written as a C#
     /// literal. Primitives, strings, chars, lists and dictionaries of those
     /// types are supported; anything else is not.
@@ -28,10 +61,11 @@ internal static class AugurSerializer
             return true;
         }
 
-        // Arrays are mutable, so a frozen one would not stay frozen.
+        // Arrays are mutable, so a frozen one is emitted as a literal at each
+        // call site rather than as a shared static. See AugurRenderer.
         if (type.IsArray)
         {
-            return false;
+            return CanSerialize(type.GetElementType()!);
         }
 
         if (!type.IsGenericType)
@@ -110,7 +144,7 @@ internal static class AugurSerializer
 
         if (type.IsArray)
         {
-            return SerializeEnumerable((Array)value, type.GetElementType()!);
+            return SerializeArray((Array)value, type.GetElementType()!);
         }
 
         if (type.IsGenericType)
@@ -247,6 +281,27 @@ internal static class AugurSerializer
         }
 
         return SyntaxFactory.Literal((string)value).ToString();
+    }
+
+    private static string SerializeArray(Array array, Type elementType)
+    {
+        var builder = new StringBuilder();
+        builder.Append("new ");
+        builder.Append(TypeName(elementType));
+        builder.Append("[] { ");
+
+        for (var index = 0; index < array.Length; index++)
+        {
+            if (index > 0)
+            {
+                builder.Append(", ");
+            }
+
+            builder.Append(SerializeValue(array.GetValue(index)));
+        }
+
+        builder.Append(" }");
+        return builder.ToString();
     }
 
     private static string SerializeEnumerable(IEnumerable enumerable, Type elementType)

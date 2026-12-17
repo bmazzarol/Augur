@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -20,7 +22,10 @@ internal readonly record struct AugurTarget(
     ImmutableArray<ParameterInfo> Parameters,
     SyntaxTree Tree,
     TextSpan AttributeSpan,
-    TextSpan MethodSpan
+    TextSpan MethodSpan,
+    bool HasDomain,
+    int DomainMin,
+    int DomainMax
 );
 
 /// <summary>
@@ -52,7 +57,10 @@ internal readonly record struct AugurInvocation(
 /// </summary>
 internal readonly record struct ComputedValue(
     string Serialized,
-    ImmutableArray<string> InterceptsAttributes
+    ImmutableArray<string> InterceptsAttributes,
+    bool IsMutable,
+    bool IsTable,
+    ImmutableArray<string> Entries
 );
 
 /// <summary>
@@ -83,13 +91,126 @@ internal static class AugurRenderer
         for (var i = 0; i < values.Length; i++)
         {
             var value = values[i];
-            var fieldName = $"_compileTime_{i}";
             var interceptorName = target.MethodName + "_CompileTime" + i;
 
-            builder.AppendLine(
-                $"        private static readonly {target.ReturnTypeDisplay} {fieldName} = {value.Serialized};"
-            );
-            builder.AppendLine();
+            if (value.IsTable)
+            {
+                // A domain table is shared by every call site. When the frozen
+                // values are mutable they cannot be shared, because one caller's
+                // edit would show up in the next; those domains are written as a
+                // switch instead, which builds a fresh value at each call.
+                if (value.IsMutable)
+                {
+                    foreach (var attribute in value.InterceptsAttributes)
+                    {
+                        builder.AppendLine("        " + attribute);
+                    }
+
+                    builder.AppendLine(
+                        "        public static "
+                            + target.ReturnTypeDisplay
+                            + " "
+                            + interceptorName
+                            + "("
+                            + RenderParameters(target.Parameters)
+                            + ")"
+                    );
+                    builder.AppendLine("        {");
+                    builder.AppendLine(
+                        "            return " + target.Parameters[0].Name + " switch"
+                    );
+                    builder.AppendLine("            {");
+                    for (var index = 0; index < value.Entries.Length; index++)
+                    {
+                        builder.AppendLine(
+                            "                "
+                                + (target.DomainMin + index).ToString(CultureInfo.InvariantCulture)
+                                + " => "
+                                + value.Entries[index]
+                                + ","
+                        );
+                    }
+
+                    builder.AppendLine(
+                        "                _ => "
+                            + target.FullyQualifiedName
+                            + "("
+                            + target.Parameters[0].Name
+                            + ")"
+                    );
+                    builder.AppendLine("            };");
+                    builder.AppendLine("        }");
+                    builder.AppendLine();
+                    continue;
+                }
+
+                // Values outside the declared domain fall back to the real
+                // method, so a table never changes what a program does for
+                // arguments nobody declared.
+                builder.AppendLine(
+                    $"        private static readonly {target.ReturnTypeDisplay}[] _domain_{i} = {value.Serialized};"
+                );
+                builder.AppendLine();
+
+                foreach (var attribute in value.InterceptsAttributes)
+                {
+                    builder.AppendLine("        " + attribute);
+                }
+
+                builder.AppendLine(
+                    "        public static "
+                        + target.ReturnTypeDisplay
+                        + " "
+                        + interceptorName
+                        + "("
+                        + RenderParameters(target.Parameters)
+                        + ")"
+                );
+                builder.AppendLine("        {");
+                builder.AppendLine(
+                    "            if ("
+                        + target.Parameters[0].Name
+                        + " < "
+                        + target.DomainMin.ToString(CultureInfo.InvariantCulture)
+                        + " || "
+                        + target.Parameters[0].Name
+                        + " > "
+                        + target.DomainMax.ToString(CultureInfo.InvariantCulture)
+                        + ")"
+                );
+                builder.AppendLine("            {");
+                builder.AppendLine(
+                    "                return "
+                        + target.FullyQualifiedName
+                        + "("
+                        + target.Parameters[0].Name
+                        + ");"
+                );
+                builder.AppendLine("            }");
+                builder.AppendLine(
+                    "            return _domain_"
+                        + i.ToString(CultureInfo.InvariantCulture)
+                        + "["
+                        + IndexExpression(target)
+                        + "];"
+                );
+                builder.AppendLine("        }");
+                builder.AppendLine();
+                continue;
+            }
+
+            // A frozen value that the caller can modify is written into the
+            // interceptor body, so each call builds its own instance. A value
+            // that cannot be modified is cached in a static and returned by
+            // reference.
+            if (!value.IsMutable)
+            {
+                var fieldName = $"_compileTime_{i}";
+                builder.AppendLine(
+                    $"        private static readonly {target.ReturnTypeDisplay} {fieldName} = {value.Serialized};"
+                );
+                builder.AppendLine();
+            }
 
             foreach (var attribute in value.InterceptsAttributes)
             {
@@ -106,7 +227,11 @@ internal static class AugurRenderer
                     + ")"
             );
             builder.AppendLine("        {");
-            builder.AppendLine("            return " + fieldName + ";");
+            builder.AppendLine(
+                value.IsMutable
+                    ? "            return " + value.Serialized + ";"
+                    : "            return _compileTime_" + i + ";"
+            );
             builder.AppendLine("        }");
             builder.AppendLine();
         }
@@ -163,7 +288,37 @@ internal static class AugurRenderer
         return builder.ToString();
     }
 
-    private static string SafeName(string name)
+    // A domain table is indexed by the parameter. Only an `int` parameter with
+    // a zero lower bound indexes directly; anything else is shifted and cast.
+    private static string IndexExpression(AugurTarget target)
+    {
+        var parameter = target.Parameters[0];
+        if (
+            string.Equals(parameter.TypeDisplay, "int", StringComparison.Ordinal)
+            && target.DomainMin == 0
+        )
+        {
+            return parameter.Name;
+        }
+
+        return "(int)(" + parameter.Name + DomainOffset(target.DomainMin) + ")";
+    }
+
+    // A domain with a negative lower bound is shifted by addition, so the
+    // generated index never reads as "n - -3".
+    private static string DomainOffset(int domainMin)
+    {
+        if (domainMin == 0)
+        {
+            return string.Empty;
+        }
+
+        return domainMin < 0
+            ? " + " + Math.Abs(domainMin).ToString(CultureInfo.InvariantCulture)
+            : " - " + domainMin.ToString(CultureInfo.InvariantCulture);
+    }
+
+    public static string SafeName(string name)
     {
         var builder = new StringBuilder(name.Length);
         for (var i = 0; i < name.Length; i++)

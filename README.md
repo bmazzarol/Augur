@@ -38,6 +38,23 @@ The package enables the required interceptor namespace automatically. With a
 <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
 ```
 
+## Domains
+
+A domain turns a method into a table. Augur evaluates the method once per value
+in the range and emits the results as a static array, so the interceptor answers
+the call with an indexed lookup even when the argument is only known at runtime.
+
+```csharp
+[CompileTime(0, 255)]
+static string Pad(int n) => new string('0', n);
+
+Console.WriteLine(Pad(readLineLength())); // readLineLength() is runtime data
+```
+
+Arguments outside the domain fall back to the real method, so a narrow domain is
+safe. A domain must have exactly one integral parameter and at most 4096 values;
+anything else is reported by `AUGUR011`.
+
 ## Documentation
 
 The full docs live at [bmazzarol.github.io/Augur](https://bmazzarol.github.io/Augur/):
@@ -46,7 +63,9 @@ limits of the current release.
 
 The [roadmap](https://bmazzarol.github.io/Augur/articles/roadmap.html) is the
 measured ceiling of C# 12 interceptors: what a call site can be rewritten, what
-cannot, and what Augur builds next because of it.
+cannot, and what Augur builds next because of it. The
+[worklist](https://bmazzarol.github.io/Augur/articles/worklist.html) turns that
+into sequenced issues with exit criteria.
 
 ## Prior art
 

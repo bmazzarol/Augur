@@ -495,17 +495,24 @@ public class AugurTests
     }
 
     [Fact]
-    public void ArrayResultIsRejected()
+    public void ArrayResultIsFrozen()
     {
         var source = """
             using Augur;
+            using System;
 
-            public static class Primes
+            public static class Squares
             {
                 [CompileTime]
-                public static int[] UpTo(int limit)
+                public static int[] UpTo(int count)
                 {
-                    return new int[] { 2, 3, 5 };
+                    var values = new int[count];
+                    for (int i = 0; i < count; i++)
+                    {
+                        values[i] = i * i;
+                    }
+
+                    return values;
                 }
             }
 
@@ -513,7 +520,76 @@ public class AugurTests
             {
                 public static void Main()
                 {
-                    System.Console.WriteLine(Primes.UpTo(5).Length);
+                    Console.WriteLine(string.Join(",", Squares.UpTo(3)));
+                    Console.WriteLine(string.Join(",", Squares.UpTo(4)));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("0,1,4", output, StringComparison.Ordinal);
+        Assert.Contains("0,1,4,9", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FrozenValuesAreNotSharedBetweenCallSites()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public static class Squares
+            {
+                [CompileTime]
+                public static int[] UpTo(int count)
+                {
+                    return new int[] { 1, 2, 3 };
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var first = Squares.UpTo(3);
+                    first[0] = 99;
+                    Console.WriteLine(string.Join(",", first));
+                    Console.WriteLine(string.Join(",", Squares.UpTo(3)));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("99,2,3", output, StringComparison.Ordinal);
+        Assert.Contains("\n1,2,3", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OversizedFrozenValueIsRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Big
+            {
+                [CompileTime]
+                public static int[] Values()
+                {
+                    var values = new int[4000];
+                    for (int i = 0; i < values.Length; i++)
+                    {
+                        values[i] = i;
+                    }
+
+                    return values;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Big.Values().Length);
                 }
             }
             """;
@@ -586,6 +662,501 @@ public class AugurTests
             diagnostics,
             diagnostic => string.Equals(diagnostic.Id, "AUGUR007", StringComparison.Ordinal)
         );
+    }
+
+    [Fact]
+    public Task OverloadsGenerateSeparateFiles()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Add(int a, int b)
+                {
+                    return a + b;
+                }
+
+                [CompileTime]
+                public static string Add(string a, string b)
+                {
+                    return a + b;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Add(2, 3));
+                    System.Console.WriteLine(Calculator.Add("a", "b"));
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact]
+    public void OverloadsAreBothIntercepted()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Add(int a, int b)
+                {
+                    return a + b;
+                }
+
+                [CompileTime]
+                public static string Add(string a, string b)
+                {
+                    return a + b;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Add(2, 3));
+                    System.Console.WriteLine(Calculator.Add("a", "b"));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("5\nab", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DomainTableAnswersRuntimeArguments()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 10)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    int runtimeValue = 3;
+                    System.Console.WriteLine(Calculator.SquarePlusOne(runtimeValue));
+                    System.Console.WriteLine(Calculator.SquarePlusOne(7));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("10\n50", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public Task DomainGeneratesATableAndABoundsCheck()
+    {
+        var source = """
+            using System;
+            using Augur;
+
+            public class Calculator
+            {
+                [CompileTime(0, 3)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact]
+    public void ArgumentOutsideTheDomainFallsBackToTheRealMethod()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 3)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    int outsideDomain = 9;
+                    System.Console.WriteLine(Calculator.SquarePlusOne(outsideDomain));
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("82\n5", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DomainWithTwoParametersIsRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 10)]
+                public static int SquareWithOffset(int n, int offset) => n * n + offset;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquareWithOffset(2, 1));
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR011", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void OversizedDomainIsRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 5000)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR011", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void SelfRecursiveTargetWithADomainIsFrozen()
+    {
+        var source = """
+            using Augur;
+
+            public static class Fib
+            {
+                [CompileTime(0, 10)]
+                public static int Value(int n)
+                {
+                    if (n < 2)
+                    {
+                        return n;
+                    }
+
+                    return Value(n - 1) + Value(n - 2);
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    int runtimeValue = 6;
+                    System.Console.WriteLine(Fib.Value(runtimeValue));
+                    System.Console.WriteLine(Fib.Value(10));
+                    System.Console.WriteLine(Fib.Value(12));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("8\n55\n144", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InvertedDomainIsRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(10, 0)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR011", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void NegativeDomainIsIndexedFromTheLowerBound()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(-2, 2)]
+                public static int SignedSquare(int n) => n * n;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    int runtimeValue = -2;
+                    System.Console.WriteLine(Calculator.SignedSquare(runtimeValue));
+                    System.Console.WriteLine(Calculator.SignedSquare(0));
+                    System.Console.WriteLine(Calculator.SignedSquare(3));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("4\n0\n9", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DomainWithMutableResultsBuildsAFreshValuePerCall()
+    {
+        var source = """
+            using System;
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 2)]
+                public static int[] Squares(int n)
+                {
+                    var result = new int[n + 1];
+                    for (var i = 0; i <= n; i++)
+                    {
+                        result[i] = i * i;
+                    }
+
+                    return result;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var first = Calculator.Squares(2);
+                    first[0] = 99;
+                    var second = Calculator.Squares(2);
+                    System.Console.WriteLine(first[0] + " " + second[0]);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("99 0", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADomainEmitsOneTableAndOneBoundsCheck()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 3)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(1));
+                }
+            }
+            """;
+
+        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(
+            CreateCompilation(source),
+            out var generatedCompilation,
+            out _,
+            TestContext.Current.CancellationToken
+        );
+
+        var generated = generatedCompilation
+            .SyntaxTrees.Select(tree => tree.ToString())
+            .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
+
+        Assert.Contains(
+            "private static readonly int[] _domain_0 = new int[] { 1, 2, 5, 10 };",
+            generated,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("if (n < 0 || n > 3)", generated, StringComparison.Ordinal);
+        Assert.Contains(
+            "return global::Calculator.SquarePlusOne(n);",
+            generated,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void SelfRecursiveTargetIsRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Fib
+            {
+                [CompileTime]
+                public static int Value(int n)
+                {
+                    if (n < 2)
+                    {
+                        return n;
+                    }
+
+                    return Value(n - 1) + Value(n - 2);
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Fib.Value(10));
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR005", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void CompileTimeCallsInsideATargetBodyAreFrozen()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public static class Parts
+            {
+                [CompileTime]
+                public static int Base()
+                {
+                    return 7;
+                }
+
+                [CompileTime]
+                public static int Twice()
+                {
+                    return Base() + Base();
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Parts.Twice());
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("14", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SameNamedNestedTypesDoNotCollide()
+    {
+        var source = """
+            using Augur;
+
+            public static class OuterA
+            {
+                public static class Calc
+                {
+                    [CompileTime]
+                    public static int Add(int value)
+                    {
+                        return value + 1;
+                    }
+                }
+            }
+
+            public static class OuterB
+            {
+                public static class Calc
+                {
+                    [CompileTime]
+                    public static int Add(int value)
+                    {
+                        return value + 2;
+                    }
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(OuterA.Calc.Add(1));
+                    System.Console.WriteLine(OuterB.Calc.Add(1));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("2\n3", output, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -4,6 +4,31 @@ All notable changes to Augur are recorded here. Each release is also published
 as a [GitHub release](https://github.com/bmazzarol/Augur/releases) and pushed
 to [NuGet](https://www.nuget.org/packages/Augur).
 
+## Unreleased
+
+* Arrays freeze. A frozen array or list is written into the interceptor body as
+  a literal, so each call gets its own instance instead of one mutable static
+  shared by every call site. `AUGUR004` no longer rejects arrays.
+* `AUGUR004` now reports a frozen value that serialises to more than 8192
+  characters. Anything larger makes the generated file slower to compile than
+  the code it replaces.
+* Hint names for overloads of the same method include the parameter types, so a
+  compilation with `Add(int, int)` and `Add(string, string)` generates both
+  interceptors instead of dropping the second one with `FB0002`.
+* `[CompileTime]` methods can declare a domain: `[CompileTime(min, max)]` turns
+  a method with one integral parameter into a lookup table. The generator
+  evaluates the method once per value in the range, emits the results as a
+  static array, and intercepts the call with an indexed lookup, so call sites
+  with runtime arguments are frozen too. Arguments outside the domain fall back
+  to the real method.
+* A domain is capped at 4096 values, and a table that serialises to more than
+  65536 characters is refused. Empty, inverted, over-wide and non-indexable
+  domains are reported by the new `AUGUR011` instead of hanging the compiler.
+* A domain whose result is mutable - an array, a list, a dictionary - cannot
+  share one instance between call sites, so it is emitted as a `switch` over the
+  domain rather than a table. Out-of-domain arguments still fall back to the
+  original method.
+
 ## 0.1.0-beta.1 - 17 December 2026
 
 First release.
@@ -13,8 +38,7 @@ First release.
   returns the frozen value.
 * Supported return types are the primitives, `string`, `char`, nullable
   versions of them, and `List<T>` / `IReadOnlyList<T>` / `Dictionary<K, V>` of
-  those. Arrays are rejected with `AUGUR004` because a frozen array is a
-  mutable static shared by every call site.
+  those.
 * Invalid declarations, runtime arguments and failed compile-time execution
   are reported as located diagnostics (`AUGUR001` to `AUGUR010`) instead of
   crashing the compiler with `AD0001`. Diagnostics are routed through
