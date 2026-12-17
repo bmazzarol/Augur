@@ -1179,6 +1179,47 @@ public class AugurTests
     }
 
     [Fact]
+    public void NamedDomainBoundsBindToTheirConstructorParameters()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(max: 3, min: 1)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(
+            CreateCompilation(source),
+            out var generatedCompilation,
+            out _,
+            TestContext.Current.CancellationToken
+        );
+
+        var generated = generatedCompilation
+            .SyntaxTrees.Select(tree => tree.ToString())
+            .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
+
+        Assert.Contains(
+            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            generated,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("if (n < 1 || n > 3)", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AQualifiedAttributeStillCarriesItsDomain()
     {
         var source = """

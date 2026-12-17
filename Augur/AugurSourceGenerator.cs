@@ -265,15 +265,59 @@ namespace Augur
         }
 
         var text = "(" + Concatenate(arguments.Select(a => a.Expression.ToString()), ", ") + ")";
-        if (arguments.Count != 2)
+
+        // The bounds are positional, but a named argument is legal C# and has to
+        // bind to the constructor parameter it names, not to its position: [CompileTime(max: 3, min: 1)] declares 1..3.
+        int min = 0;
+        int max = 0;
+        bool minSet = false;
+        bool maxSet = false;
+        int position = 0;
+
+        foreach (var argument in arguments)
         {
-            return (true, 0, 0, text);
+            if (!TryReadConstant(argument.Expression, semanticModel, out int value))
+            {
+                return (true, 0, 0, text);
+            }
+
+            var name = argument.NameColon?.Name.ToString();
+            if (name is null)
+            {
+                if (position == 0)
+                {
+                    min = value;
+                    minSet = true;
+                }
+                else if (position == 1)
+                {
+                    max = value;
+                    maxSet = true;
+                }
+                else
+                {
+                    return (true, 0, 0, text);
+                }
+
+                position++;
+            }
+            else if (string.Equals(name, "min", StringComparison.OrdinalIgnoreCase))
+            {
+                min = value;
+                minSet = true;
+            }
+            else if (string.Equals(name, "max", StringComparison.OrdinalIgnoreCase))
+            {
+                max = value;
+                maxSet = true;
+            }
+            else
+            {
+                return (true, 0, 0, text);
+            }
         }
 
-        if (
-            !TryReadConstant(arguments[0].Expression, semanticModel, out int min)
-            || !TryReadConstant(arguments[1].Expression, semanticModel, out int max)
-        )
+        if (!minSet || !maxSet)
         {
             return (true, 0, 0, text);
         }
