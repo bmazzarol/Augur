@@ -140,11 +140,11 @@ internal static class AugurDescriptors
     public static readonly DiagnosticDescriptor FrozenDomainInvalid = new DiagnosticDescriptor(
         "AUGUR011",
         "Frozen domain is not usable",
-        "[CompileTime] method '{0}' declares a domain {1}..{2} that is not usable because a domain needs one integral parameter, no ref or default, min not greater than max and no more than {3} values",
+        "[CompileTime] method '{0}' declares a domain {1} that is not usable: a domain needs one integral parameter with no ref or default, constant integer bounds the parameter type can represent, min not greater than max, and no more than {2} values",
         "Augur",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A domain turns a [CompileTime] method into a lookup table. The interceptor indexes that table with the argument, so the method must take exactly one integral argument and the table must fit in the build."
+        description: "A domain turns a [CompileTime] method into a lookup table. The interceptor indexes that table with the argument, so the method must take exactly one integral argument, the bounds must be constants the argument type can hold, and the table must fit in the build."
     );
 
     /// <summary>

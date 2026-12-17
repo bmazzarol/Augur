@@ -176,11 +176,13 @@ namespace Augur
             return null;
         }
 
-        var attributeSyntax = method
-            .AttributeLists.SelectMany(attributeList => attributeList.Attributes)
-            .FirstOrDefault(attribute => IsCompileTimeAttribute(attribute.Name.ToString()));
+        // The driver matched the attribute semantically, so the syntax it found
+        // is already on the context. Searching the written name instead would
+        // miss [global::Augur.CompileTime(...)] or an imported alias, and the
+        // method would then be treated as having no domain.
+        var attributeSyntax = FindCompileTimeAttribute(method, context.SemanticModel);
 
-        var domain = ReadDomain(attributeSyntax);
+        var domain = ReadDomain(attributeSyntax, context.SemanticModel);
 
         var containingType = symbol.ContainingType;
         var fullyQualifiedType = containingType.ToDisplayString(
@@ -189,6 +191,10 @@ namespace Augur
 
         var parameterSyntax = method.ParameterList.Parameters;
         var parameters = new List<ParameterInfo>(symbol.Parameters.Length);
+        var (parameterTypeMin, parameterTypeMax) =
+            symbol.Parameters.Length > 0
+                ? ParameterRange(symbol.Parameters[0].Type)
+                : (long.MinValue, long.MaxValue);
         for (var i = 0; i < symbol.Parameters.Length; i++)
         {
             var parameter = symbol.Parameters[i];
@@ -230,95 +236,112 @@ namespace Augur
             method.Span,
             domain.HasDomain,
             domain.Min,
-            domain.Max
+            domain.Max,
+            domain.Text,
+            parameterTypeMin,
+            parameterTypeMax
         );
     }
 
-    // The domain comes from the attribute arguments as written in source. Only
-    // integer literals count; anything else is read as "no domain" so the
-    // ordinary single-value path still applies.
-    private static (bool HasDomain, int Min, int Max) ReadDomain(AttributeSyntax? attribute)
+    // The domain is the pair of bounds written on the attribute. Both bounds have
+    // to be constant integral expressions - a literal, a const, an enum member.
+    // An attribute with no arguments has no domain, and an attribute whose bounds
+    // Augur cannot read is reported as AUGUR011 rather than quietly turning into
+    // a one value table.
+    private static (bool HasDomain, int Min, int Max, string Text) ReadDomain(
+        AttributeSyntax? attribute,
+        SemanticModel semanticModel
+    )
     {
         if (attribute is null || attribute.ArgumentList is null)
         {
-            return (false, 0, 0);
+            return (false, 0, 0, string.Empty);
         }
 
-        int min = 0;
-        int max = 0;
-        int position = 0;
-        bool hasDomain = false;
-
-        foreach (var argument in attribute.ArgumentList.Arguments)
+        var arguments = attribute.ArgumentList.Arguments;
+        if (arguments.Count == 0)
         {
-            if (!TryReadInt(argument.Expression, out int value))
-            {
-                continue;
-            }
-
-            hasDomain = true;
-            var name = argument.NameEquals?.Name?.ToString();
-            if (name is null)
-            {
-                if (position == 0)
-                {
-                    min = value;
-                }
-                else
-                {
-                    max = value;
-                }
-
-                position++;
-            }
-            else if (string.Equals(name, "min", StringComparison.OrdinalIgnoreCase))
-            {
-                min = value;
-            }
-            else if (string.Equals(name, "max", StringComparison.OrdinalIgnoreCase))
-            {
-                max = value;
-            }
+            return (false, 0, 0, string.Empty);
         }
 
-        return (hasDomain, min, max);
+        var text = "(" + Concatenate(arguments.Select(a => a.Expression.ToString()), ", ") + ")";
+        if (arguments.Count != 2)
+        {
+            return (true, 0, 0, text);
+        }
+
+        if (
+            !TryReadConstant(arguments[0].Expression, semanticModel, out int min)
+            || !TryReadConstant(arguments[1].Expression, semanticModel, out int max)
+        )
+        {
+            return (true, 0, 0, text);
+        }
+
+        return (true, min, max, text);
     }
 
-    private static bool TryReadInt(ExpressionSyntax expression, out int value)
+    private static bool TryReadConstant(
+        ExpressionSyntax expression,
+        SemanticModel model,
+        out int value
+    )
     {
-        if (
-            expression is LiteralExpressionSyntax literal
-            && literal.IsKind(SyntaxKind.NumericLiteralExpression)
-        )
+        var constant = model.GetConstantValue(expression);
+        if (!constant.HasValue)
         {
-            // Roslyn boxes small integers as int and larger ones as long, so
-            // both shapes have to be accepted.
-            object? literalValue = literal.Token.Value;
-            if (literalValue is int small)
-            {
+            value = 0;
+            return false;
+        }
+
+        // A folded constant is boxed in whatever type the expression has, and
+        // Roslyn uses long for anything that does not fit in int.
+        switch (constant.Value)
+        {
+            case int small:
                 value = small;
                 return true;
-            }
-
-            if (literalValue is long wide && wide >= int.MinValue && wide <= int.MaxValue)
-            {
+            case long wide when wide >= int.MinValue && wide <= int.MaxValue:
                 value = (int)wide;
                 return true;
-            }
+            case short narrow:
+                value = narrow;
+                return true;
+            case byte tiny:
+                value = tiny;
+                return true;
+            case char character:
+                value = character;
+                return true;
+            default:
+                value = 0;
+                return false;
         }
+    }
 
-        if (
-            expression is PrefixUnaryExpressionSyntax unary
-            && unary.IsKind(SyntaxKind.UnaryMinusExpression)
-            && TryReadInt(unary.Operand, out int positive)
-        )
+    // The bounds of a domain have to be representable by the parameter the table
+    // is indexed with, otherwise the generated switch arms and bounds check are
+    // not valid C#.
+    private static (long Min, long Max) ParameterRange(ITypeSymbol type)
+    {
+        if (type.SpecialType != SpecialType.None)
         {
-            value = unchecked(-positive);
-            return true;
+            return type.SpecialType switch
+            {
+                SpecialType.System_SByte => (-128L, 127L),
+                SpecialType.System_Byte => (0L, 255L),
+                SpecialType.System_Int16 => (-32768L, 32767L),
+                SpecialType.System_UInt16 => (0L, 65535L),
+                SpecialType.System_Int32 => (int.MinValue, int.MaxValue),
+                SpecialType.System_UInt32 => (0L, 4294967295L),
+                SpecialType.System_Int64 => (long.MinValue, long.MaxValue),
+                SpecialType.System_UInt64 => (0L, long.MaxValue),
+                SpecialType.System_Char => (0L, 65535L),
+                _ => (long.MinValue, long.MaxValue),
+            };
         }
 
-        value = 0;
-        return false;
+        return (long.MinValue, long.MaxValue);
     }
 
     private static AugurInvocation? ToInvocation(
@@ -463,52 +486,78 @@ namespace Augur
     // names may repeat across files.
     private static string HintName(AugurTarget target, ImmutableArray<AugurTarget?> targets)
     {
-        var shortName =
-            AugurRenderer.SafeName(target.TypeName)
-            + "."
-            + AugurRenderer.SafeName(target.MethodName);
-
-        if (!IsUnique(shortName, target, targets))
+        var shortName = ShortHintName(target);
+        if (!Collides(shortName, target, targets, ShortHintName))
         {
-            var qualified = target.FullyQualifiedName.Replace("global::", string.Empty);
-            shortName =
-                AugurRenderer.SafeName(qualified)
-                + "."
-                + AugurRenderer.SafeName(target.MethodName)
-                + "."
-                + AugurRenderer.SafeName(
-                    Concatenate(target.Parameters.Select(parameter => parameter.TypeDisplay), "_")
-                );
+            return shortName + ".CompileTime.g.cs";
         }
 
-        return shortName + ".CompileTime.g.cs";
+        var qualifiedName = QualifiedHintName(target);
+        if (!Collides(qualifiedName, target, targets, QualifiedHintName))
+        {
+            return qualifiedName + ".CompileTime.g.cs";
+        }
+
+        // Normalizing punctuation can make two different signatures read the
+        // same way, for example namespace A.B and namespace A_B. The position of
+        // the declaration hashed with the signature is the last resort, and it is
+        // deterministic so the incremental driver keeps the same file name.
+        return (
+            qualifiedName
+            + "."
+            + StableHash(
+                target.MethodKey + "|" + target.Tree.FilePath + "|" + target.MethodSpan.Start
+            )
+            + ".CompileTime.g.cs"
+        );
     }
 
-    private static bool IsUnique(
+    private static string ShortHintName(AugurTarget target)
+    {
+        return AugurRenderer.SafeName(target.TypeName)
+            + "."
+            + AugurRenderer.SafeName(target.MethodName);
+    }
+
+    private static string QualifiedHintName(AugurTarget target)
+    {
+        var qualified = target.FullyQualifiedName.Replace("global::", string.Empty);
+        return (
+            AugurRenderer.SafeName(qualified)
+            + "."
+            + AugurRenderer.SafeName(target.MethodName)
+            + "."
+            + AugurRenderer.SafeName(
+                Concatenate(target.Parameters.Select(parameter => parameter.TypeDisplay), "_")
+            )
+        );
+    }
+
+    private static bool Collides(
         string candidate,
         AugurTarget target,
-        ImmutableArray<AugurTarget?> targets
+        ImmutableArray<AugurTarget?> targets,
+        Func<AugurTarget, string> nameOf
     )
     {
-        foreach (var other in targets)
+        return targets.Any(other =>
+            other is AugurTarget sibling
+            && !string.Equals(sibling.MethodKey, target.MethodKey, StringComparison.Ordinal)
+            && string.Equals(nameOf(sibling), candidate, StringComparison.Ordinal)
+        );
+    }
+
+    // FNV-1a: small, stable and dependency free, which is what a file name needs.
+    private static string StableHash(string value)
+    {
+        var hash = 2166136261u;
+        foreach (var character in value)
         {
-            if (
-                other is AugurTarget sibling
-                && !string.Equals(sibling.MethodKey, target.MethodKey, StringComparison.Ordinal)
-                && string.Equals(
-                    AugurRenderer.SafeName(sibling.TypeName)
-                        + "."
-                        + AugurRenderer.SafeName(sibling.MethodName),
-                    candidate,
-                    StringComparison.Ordinal
-                )
-            )
-            {
-                return false;
-            }
+            hash ^= character;
+            hash *= 16777619u;
         }
 
-        return true;
+        return hash.ToString("x8", CultureInfo.InvariantCulture);
     }
 
     private static Result<AugurTarget> ValidateTarget(AugurTarget target)
@@ -543,6 +592,8 @@ namespace Augur
                 && target.Parameters[0].DefaultValue.Length == 0
                 && IsIntegralDisplay(target.Parameters[0].TypeDisplay)
                 && target.DomainMax >= target.DomainMin
+                && target.DomainMin >= target.ParameterTypeMin
+                && target.DomainMax <= target.ParameterTypeMax
                 && size <= MaxDomainSize;
 
             if (!domainIsUsable)
@@ -552,8 +603,7 @@ namespace Augur
                         AugurDescriptors.FrozenDomainInvalid,
                         node,
                         target.MethodName,
-                        target.DomainMin.ToString(CultureInfo.InvariantCulture),
-                        target.DomainMax.ToString(CultureInfo.InvariantCulture),
+                        target.DomainText,
                         MaxDomainSize.ToString(CultureInfo.InvariantCulture)
                     )
                 );
@@ -575,7 +625,8 @@ namespace Augur
                 or "uint"
                 or "ulong"
                 or "ushort"
-                or "sbyte";
+                or "sbyte"
+                or "char";
     }
 
     private static ImmutableArray<AugurInvocation> CollectInterceptableInvocations(
@@ -822,11 +873,6 @@ namespace Augur
                     .Invocations.SelectMany(invocation => invocation.InterceptsAttributes)
                     .ToImmutableArray();
 
-                // A domain table is shared by every call site, so a mutable
-                // element type cannot live in the table: handing the same array
-                // to two callers means one caller's edit shows up in the other.
-                // Those domains are emitted as a switch instead, which builds a
-                // fresh value at each call.
                 values.Add(
                     new ComputedValue(
                         text,
@@ -1042,6 +1088,46 @@ namespace Augur
         return name.Equals("CompileTime", StringComparison.Ordinal)
             || name.Equals(AttributeName, StringComparison.Ordinal)
             || name.Equals(AttributeFullName, StringComparison.Ordinal);
+    }
+
+    // The attribute has to be found as written, not as spelled: a qualified
+    // [global::Augur.CompileTime(...)] or an aliased attribute is the same
+    // attribute to the compiler, and losing it would quietly drop the domain and
+    // report AUGUR005 at every call site.
+    private static AttributeSyntax? FindCompileTimeAttribute(
+        MethodDeclarationSyntax method,
+        SemanticModel semanticModel
+    )
+    {
+        var attributes = method.AttributeLists.SelectMany(attributeList =>
+            attributeList.Attributes
+        );
+
+        var written = attributes.FirstOrDefault(attribute =>
+            IsCompileTimeAttribute(attribute.Name.ToString())
+        );
+        if (written is not null)
+        {
+            return written;
+        }
+
+        return attributes.FirstOrDefault(attribute =>
+        {
+            var attributeType = (
+                semanticModel.GetSymbolInfo(attribute).Symbol as IMethodSymbol
+            )?.ContainingType;
+            return attributeType is not null && IsCompileTimeAttributeType(attributeType);
+        });
+    }
+
+    private static bool IsCompileTimeAttributeType(ITypeSymbol type)
+    {
+        return string.Equals(type.Name, AttributeName, StringComparison.Ordinal)
+            && string.Equals(
+                type.ContainingNamespace?.ToDisplayString(),
+                AttributeNamespace,
+                StringComparison.Ordinal
+            );
     }
 
     private static bool HasCompileTimeAttribute(IMethodSymbol method)

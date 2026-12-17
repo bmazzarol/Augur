@@ -961,6 +961,33 @@ public class AugurTests
     }
 
     [Fact]
+    public void ADomainOnANarrowParameterTypeStillIntercepts()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 255)]
+                public static int Square(byte n) => n * n;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    byte runtimeValue = 12;
+                    System.Console.WriteLine(Calculator.Square(runtimeValue));
+                    System.Console.WriteLine(Calculator.Square(3));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("144\n9", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DomainWithMutableResultsBuildsAFreshValuePerCall()
     {
         var source = """
@@ -1041,6 +1068,240 @@ public class AugurTests
             "return global::Calculator.SquarePlusOne(n);",
             generated,
             StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void DomainBoundsTheParameterTypeCannotHoldAreRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(-1, 1)]
+                public static int[] Window(byte n) => new int[] { n };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Window(1)[0]);
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR011", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void DomainBoundsAtTheLimitOfTheParameterTypeAreAccepted()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 255)]
+                public static int Square(byte n) => n * n;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Square(2));
+                }
+            }
+            """;
+
+        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(
+            CreateCompilation(source),
+            out var generatedCompilation,
+            out _,
+            TestContext.Current.CancellationToken
+        );
+
+        var generated = generatedCompilation
+            .SyntaxTrees.Select(tree => tree.ToString())
+            .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
+
+        Assert.Contains("if (n < 0 || n > 255)", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConstantDomainBoundsAreReadFromTheConstant()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                const int Upper = 3;
+
+                [CompileTime(0, Upper)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(
+            CreateCompilation(source),
+            out var generatedCompilation,
+            out _,
+            TestContext.Current.CancellationToken
+        );
+
+        var generated = generatedCompilation
+            .SyntaxTrees.Select(tree => tree.ToString())
+            .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
+
+        Assert.Contains(
+            "private static readonly int[] _domain_0 = new int[] { 1, 2, 5, 10 };",
+            generated,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("if (n < 0 || n > 3)", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AQualifiedAttributeStillCarriesItsDomain()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [global::Augur.CompileTime(0, 3)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    int runtimeValue = 2;
+                    System.Console.WriteLine(Calculator.SquarePlusOne(runtimeValue));
+                }
+            }
+            """;
+
+        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(
+            CreateCompilation(source),
+            out var generatedCompilation,
+            out _,
+            TestContext.Current.CancellationToken
+        );
+
+        var generated = generatedCompilation
+            .SyntaxTrees.Select(tree => tree.ToString())
+            .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
+
+        Assert.Contains("if (n < 0 || n > 3)", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            RunGenerator(source).Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR005", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void MultidimensionalArrayResultsAreRejectedBeforeSerialization()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 2)]
+                public static int[,] Matrix(int n) => new int[n, n];
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Matrix(2)[0, 0]);
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR003", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AD0001", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void TargetsThatNormalizeToTheSameFileNameGetDistinctFiles()
+    {
+        var source = """
+            using Augur;
+
+            namespace A.B
+            {
+                public static class C
+                {
+                    [CompileTime(0, 2)]
+                    public static int Value(int n) => n;
+                }
+            }
+
+            namespace A_B
+            {
+                public static class C
+                {
+                    [CompileTime(0, 2)]
+                    public static int Value(int n) => n + 1;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(A.B.C.Value(1));
+                    System.Console.WriteLine(A_B.C.Value(1));
+                }
+            }
+            """;
+
+        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(
+            CreateCompilation(source),
+            out var generatedCompilation,
+            out var diagnostics,
+            TestContext.Current.CancellationToken
+        );
+
+        var interceptors = generatedCompilation
+            .SyntaxTrees.Select(tree => tree.ToString())
+            .Where(text => text.Contains("InterceptsLocationAttribute", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(2, interceptors.Count);
+        Assert.DoesNotContain(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "FB0002", StringComparison.Ordinal)
         );
     }
 

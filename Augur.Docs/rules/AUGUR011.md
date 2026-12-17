@@ -7,9 +7,9 @@ indexes that table with the argument, so the method has to be indexable and the
 table has to fit in the build.
 
 ```text
-error AUGUR011: [CompileTime] method 'Pad' declares a domain 0..5000. A domain
-needs one integral parameter, no ref or default, min not greater than max, and
-no more than 4096 values
+error AUGUR011: [CompileTime] method 'Pad' declares a domain (0, 5000). A domain
+needs one integral parameter with constant integer bounds the parameter type can
+represent, min not greater than max, and no more than 4096 values
 ```
 
 ## When it happens
@@ -26,9 +26,17 @@ static string Pad(int n) => new string('0', n);
 
 - the domain is empty or inverted, so `min` is greater than `max`
 - the domain spans more than 4096 values
+- a bound is not a constant expression, so Augur cannot read it: a literal, a
+  `const`, an enum member
+- the bounds are outside the range the parameter type can hold, for example a
+  `byte` parameter declared as `(-1, 1)`
 - the method has more than one parameter, or its single parameter is not
   integral, so the table cannot be indexed
 - the single parameter has a default value, or is `ref`, `out` or `in`
+
+The bounds are checked against the parameter type, not against `int`. A `byte`
+parameter can only be indexed from 0 to 255, so `(-1, 1)` is refused rather than
+generating a table with an entry the type cannot represent.
 
 ## Fix
 

@@ -52,8 +52,9 @@ Console.WriteLine(Pad(readLineLength())); // readLineLength() is runtime data
 ```
 
 Arguments outside the domain fall back to the real method, so a narrow domain is
-safe. A domain must have exactly one integral parameter and at most 4096 values;
-anything else is reported by `AUGUR011`.
+safe. A domain needs exactly one integral parameter, constant bounds the
+parameter type can hold, and at most 4096 values; anything else is reported by
+`AUGUR011`.
 
 ## Documentation
 

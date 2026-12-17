@@ -65,6 +65,14 @@ internal static class AugurSerializer
         // call site rather than as a shared static. See AugurRenderer.
         if (type.IsArray)
         {
+            // A rank 2 or higher array has no literal form: there is nothing to
+            // write back that recreates the same shape, so the generator refuses
+            // it here instead of throwing while serializing.
+            if (type.GetArrayRank() > 1)
+            {
+                return false;
+            }
+
             return CanSerialize(type.GetElementType()!);
         }
 
@@ -144,6 +152,13 @@ internal static class AugurSerializer
 
         if (type.IsArray)
         {
+            if (type.GetArrayRank() > 1)
+            {
+                throw new NotSupportedException(
+                    "a rank " + type.GetArrayRank() + " array has no literal form"
+                );
+            }
+
             return SerializeArray((Array)value, type.GetElementType()!);
         }
 

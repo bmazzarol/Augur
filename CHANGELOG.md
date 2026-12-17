@@ -24,6 +24,20 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 * A domain is capped at 4096 values, and a table that serialises to more than
   65536 characters is refused. Empty, inverted, over-wide and non-indexable
   domains are reported by the new `AUGUR011` instead of hanging the compiler.
+* Domain bounds are read as constants from the semantic model, so
+  `[CompileTime(0, Upper)]` with `const int Upper = 3` builds the four value
+  table it declares. Bounds the parameter type cannot represent, such as
+  `(-1, 1)` on a `byte`, are rejected by `AUGUR011` rather than generating a
+  table with an entry the type cannot hold.
+* `[global::Augur.CompileTime(0, 3)]` carries its domain. The generator reads
+  the attribute the compiler matched instead of searching for the written name,
+  so a qualified or aliased attribute no longer looks like a domain-free method.
+* Multidimensional arrays are refused with `AUGUR003` before the generator tries
+  to serialize them, so one such method no longer takes down every
+  `[CompileTime]` interceptor in the compilation with `AD0001`.
+* When two targets normalize to the same generated file name - namespace `A.B`
+  and namespace `A_B` both read as `A_B` - the hint name gets a hash of the full
+  signature, so both interceptors are emitted.
 * A domain whose result is mutable - an array, a list, a dictionary - cannot
   share one instance between call sites, so it is emitted as a `switch` over the
   domain rather than a table. Out-of-domain arguments still fall back to the

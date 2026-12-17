@@ -12,9 +12,12 @@ Augur is Tier 1. These are the edges, and what to do about them.
   members are evaluable, unless the method declares a domain - see
   [lookup tables](getting-started.md#lookup-tables-for-runtime-arguments).
 - **Wide domains.** `AUGUR011`. A domain is a table, and a table costs build
-  time. Augur caps it at 4096 values.
+  time. Augur caps it at 4096 values, and the bounds have to be constants the
+  parameter type can actually represent.
 - **Custom return types.** `AUGUR003`. Structs, classes, tuples and enums are
-  not written back as literals.
+  not written back as literals. Neither are multidimensional arrays: a rank 2
+  or higher array has no literal form, so it is refused before the generator
+  tries to serialize it.
 - **Very large frozen values.** `AUGUR004`. A value that serialises to more than
   8192 characters is refused. Arrays, lists and dictionaries are frozen as
   literals written into the interceptor body, so each call gets its own instance

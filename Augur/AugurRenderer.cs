@@ -25,7 +25,10 @@ internal readonly record struct AugurTarget(
     TextSpan MethodSpan,
     bool HasDomain,
     int DomainMin,
-    int DomainMax
+    int DomainMax,
+    string DomainText,
+    long ParameterTypeMin,
+    long ParameterTypeMax
 );
 
 /// <summary>
