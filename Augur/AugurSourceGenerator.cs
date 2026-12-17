@@ -245,10 +245,10 @@ namespace Augur
     }
 
     // The domain is the pair of bounds written on the attribute. Both bounds have
-    // to be constant integral expressions - a literal, a const, an enum member.
-    // An attribute with no arguments has no domain, and an attribute whose bounds
-    // Augur cannot read is reported as AUGUR011 rather than quietly turning into
-    // a one value table.
+    // to be constant integral expressions: a literal, a const, or an expression
+    // that folds to one. An attribute with no arguments has no domain, and an
+    // attribute whose bounds Augur cannot read is reported as AUGUR011 rather than
+    // quietly turning into a one value table.
     private static (bool HasDomain, bool IsValid, int Min, int Max, string Text) ReadDomain(
         AttributeSyntax? attribute,
         SemanticModel semanticModel
@@ -266,64 +266,64 @@ namespace Augur
         }
 
         var text = "(" + Concatenate(arguments.Select(a => a.Expression.ToString()), ", ") + ")";
+        var bounds = BindBounds(arguments, semanticModel);
+        return bounds is null
+            ? (true, false, 0, 0, text)
+            : (true, true, bounds[0], bounds[1], text);
+    }
 
-        // The bounds are positional, but named arguments are legal C# and bind to
-        // the constructor parameter they name, not to their position: [CompileTime(max: 3, min: 1)] and [CompileTime(min: 1, 3)] both declare 1..3. A bound Augur cannot fold is reported by AUGUR011 instead of quietly becoming a one value table.
-        int min = 0;
-        int max = 0;
-        bool minSet = false;
-        bool maxSet = false;
+    // Attribute arguments bind the way the compiler binds them: a named argument
+    // fills the constructor parameter it names, and a positional one fills the
+    // next parameter no name has claimed. [CompileTime(max: 3, min: 1)] and
+    // [CompileTime(min: 1, 3)] both declare 1..3. Returns null when a bound is not
+    // a constant, a name is not min or max, or a bound is missing.
+    private static int[]? BindBounds(
+        SeparatedSyntaxList<AttributeArgumentSyntax> arguments,
+        SemanticModel semanticModel
+    )
+    {
+        var bounds = new int[2];
+        var claimed = new bool[2];
 
         foreach (var argument in arguments)
         {
             if (!TryReadConstant(argument.Expression, semanticModel, out int value))
             {
-                return (true, false, 0, 0, text);
+                return null;
             }
 
             var name = argument.NameColon?.Name.ToString() ?? argument.NameEquals?.Name.ToString();
-            if (name is null)
+            var slot = name is null ? NextFreeSlot(claimed) : BoundSlot(name);
+            if (slot < 0 || claimed[slot])
             {
-                // A positional argument fills the next constructor parameter the
-                // named arguments have not claimed, the same way the compiler
-                // binds it.
-                if (!minSet)
-                {
-                    min = value;
-                    minSet = true;
-                }
-                else if (!maxSet)
-                {
-                    max = value;
-                    maxSet = true;
-                }
-                else
-                {
-                    return (true, false, 0, 0, text);
-                }
+                return null;
             }
-            else if (string.Equals(name, "min", StringComparison.OrdinalIgnoreCase))
-            {
-                min = value;
-                minSet = true;
-            }
-            else if (string.Equals(name, "max", StringComparison.OrdinalIgnoreCase))
-            {
-                max = value;
-                maxSet = true;
-            }
-            else
-            {
-                return (true, false, 0, 0, text);
-            }
+
+            bounds[slot] = value;
+            claimed[slot] = true;
         }
 
-        if (!minSet || !maxSet)
+        return claimed[0] && claimed[1] ? bounds : null;
+    }
+
+    private static int BoundSlot(string name)
+    {
+        if (string.Equals(name, "min", StringComparison.OrdinalIgnoreCase))
         {
-            return (true, false, 0, 0, text);
+            return 0;
         }
 
-        return (true, true, min, max, text);
+        return string.Equals(name, "max", StringComparison.OrdinalIgnoreCase) ? 1 : -1;
+    }
+
+    private static int NextFreeSlot(bool[] claimed)
+    {
+        if (!claimed[0])
+        {
+            return 0;
+        }
+
+        return claimed[1] ? -1 : 1;
     }
 
     private static bool TryReadConstant(

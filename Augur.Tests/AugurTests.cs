@@ -1189,6 +1189,40 @@ public class AugurTests
     }
 
     [Fact]
+    public void SignedByteDomainBoundsAreReadAsConstants()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                const sbyte Start = -2;
+                const sbyte End = 2;
+
+                [CompileTime(Start, End)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(0));
+                }
+            }
+            """;
+
+        var generated = GeneratedDomain(source);
+        Assert.Contains(
+            "private static readonly int[] _domain_0 = new int[] { 5, 2, 1, 2, 5 };",
+            generated,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("if (n < -2 || n > 2)", generated, StringComparison.Ordinal);
+        Assert.Contains("_domain_0[(int)(n + 2)]", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PropertyAssignmentBoundsBindToTheirProperties()
     {
         var source = """

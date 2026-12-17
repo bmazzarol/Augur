@@ -24,8 +24,9 @@ dotnet add package Augur
    `InterceptsLocationAttribute` entries pointing at each call site, so the
    compiler routes the call to the frozen value.
 
-The original method stays in your source; no intercepted call invokes it at
-runtime.
+The original method stays in your source. A method without a domain is never
+called at runtime; a method with a domain is called only for arguments outside
+the domain.
 
 ## Installation
 
@@ -62,7 +63,8 @@ Not supported yet:
   65536 (`AUGUR004`).
 - A domain wider than 4096 values, or one on a method with more than one
   parameter (`AUGUR011`).
-- Call arguments computed at runtime (`AUGUR005`).
+- Call arguments computed at runtime (`AUGUR005`), unless the method has a
+  domain, which answers those calls from a generated table.
 
 ## Prior art
 
