@@ -79,10 +79,48 @@ Return values must be writable back into C# source as literals:
   of the types above
 - `Dictionary<TKey, TValue>` where both types are supported
 
-Arrays are rejected: the frozen value is shared by every call site, and a
-mutable array could be changed at runtime. Return a list instead.
+Arrays are supported. A frozen array or list is written into the interceptor
+body as a literal rather than into a static, so each call builds its own
+instance and a caller who modifies one array does not change anyone else's.
+
+A frozen value that serialises to more than 8192 characters is refused with
+`AUGUR004`; past that size the generated file costs more to compile than the
+code it replaces.
+
+## Lookup tables for runtime arguments
+
+A method called with arguments the compiler does not know cannot be folded into
+a literal. Give it a domain and Augur evaluates it across that domain in the
+build, emits the results as a table, and intercepts the call with an indexed
+lookup:
+
+```csharp
+using Augur;
+
+[CompileTime(0, 255)]
+static string Pad(int n) => new string('0', n);
+
+int lineLength = ReadLineLength();      // runtime data
+Console.WriteLine(Pad(lineLength));     // a table lookup, not a call
+```
+
+The table is `max - min + 1` long, so the method has to take exactly one
+integral argument. Anything outside the domain falls back to the real method:
+
+```csharp
+Console.WriteLine(Pad(1000));   // outside 0..255, so Pad is really called
+```
+
+A domain is capped at 4096 values. Wider domains are refused with
+`AUGUR011` rather than silently slowing the build.
+
+A table is a shared static, so a method whose result can be modified - an array,
+a list, a dictionary - is emitted as a `switch` over the domain instead. Each
+call then builds its own value, exactly as Augur does for a frozen collection
+outside a domain.
 
 ## See also
 
 - [How it works](how-it-works.md)
+- [Limitations](limitations.md)
 - [Diagnostics](../rules/index.md)

@@ -44,5 +44,5 @@ public static string BuildStamp() => "2026-08-14T00:00:00Z";
 
 ## See also
 
-- [AUGUR004](AUGUR004.md) - arrays get their own diagnostic
+- [AUGUR004](AUGUR004.md) - a frozen value that is too large to emit
 - [AUGUR008](AUGUR008.md) - a type that passes the check but fails to serialize

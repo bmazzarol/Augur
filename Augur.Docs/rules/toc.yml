@@ -21,3 +21,5 @@ items:
     href: AUGUR009.md
   - name: (AUGUR010) Call is not interceptable
     href: AUGUR010.md
+  - name: (AUGUR011) Frozen domain is not usable
+    href: AUGUR011.md

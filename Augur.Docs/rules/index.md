@@ -10,13 +10,14 @@ method or the call site that caused it.
 | AUGUR001 | The method is not static | error | [AUGUR001](AUGUR001.md) |
 | AUGUR002 | The method is generic | error | [AUGUR002](AUGUR002.md) |
 | AUGUR003 | The return type cannot be serialized | error | [AUGUR003](AUGUR003.md) |
-| AUGUR004 | The method returns an array | error | [AUGUR004](AUGUR004.md) |
+| AUGUR004 | The frozen value is too large to emit | error | [AUGUR004](AUGUR004.md) |
 | AUGUR005 | An argument is not a constant | error | [AUGUR005](AUGUR005.md) |
 | AUGUR006 | The host project would not compile | error | [AUGUR006](AUGUR006.md) |
 | AUGUR007 | Compile-time execution threw | error | [AUGUR007](AUGUR007.md) |
 | AUGUR008 | The result could not be serialized | error | [AUGUR008](AUGUR008.md) |
 | AUGUR009 | Interceptors need C# 12 | error | [AUGUR009](AUGUR009.md) |
 | AUGUR010 | The call cannot be intercepted | warning | [AUGUR010](AUGUR010.md) |
+| AUGUR011 | The frozen domain is not usable | error | [AUGUR011](AUGUR011.md) |
 
 ## The two rules worth memorising
 

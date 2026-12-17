@@ -36,4 +36,4 @@ is worth reporting:
 ## See also
 
 - [AUGUR003](AUGUR003.md) - the return type check
-- [AUGUR004](AUGUR004.md) - arrays get their own diagnostic
+- [AUGUR004](AUGUR004.md) - a frozen value that is too large to emit

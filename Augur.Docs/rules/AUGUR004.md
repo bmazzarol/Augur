@@ -1,19 +1,20 @@
-# AUGUR004 - The method returns an array
+# AUGUR004 - The frozen value is too large to emit
 
 **Severity:** error - the build fails.
 
-An array is mutable. If Augur froze `new[] { 1, 2, 3 }` into every call site, each
-call would share one static array, and a caller that wrote to it would change the
-value every other caller sees. A frozen value has to stay frozen.
+Augur writes a frozen value into the generated file as a literal. A small value
+is a win. A value that serialises to tens of thousands of characters is not: the
+generated file stops being readable, and the compiler spends its time on a
+constant nobody is going to benefit from.
 
 ```csharp
 using Augur;
 
 [CompileTime]
-public static int[] Range(int count)
+public static int[] Table()
 {
-    var values = new int[count];
-    for (var i = 0; i < count; i++)
+    var values = new int[4000];
+    for (var i = 0; i < values.Length; i++)
     {
         values[i] = i;
     }
@@ -23,41 +24,41 @@ public static int[] Range(int count)
 ```
 
 ```text
-error AUGUR004: [CompileTime] method 'Range' returns an array 'System.Int32[]'. Arrays are mutable; return IReadOnlyList<T> instead.
+error AUGUR004: [CompileTime] method 'Table' produces a value that serializes to
+23043 characters. Augur writes frozen values as literals, and the limit is 8192
+characters.
 ```
+
+## Why a limit at all
+
+A frozen array is written at each call site, so every call gets its own literal
+and no two callers share one mutable buffer:
+
+```csharp
+private static int[] Range(int count) => new int[] { 0, 1, 2 };
+```
+
+That is correct, but it is also source code, and source code has to be readable
+and fast to compile. The limit keeps Augur in the range where it is a
+optimisation rather than a wall of numbers.
 
 ## Fix
 
-Return a list:
+Compute the value at runtime, or freeze something smaller:
 
 ```csharp
 [CompileTime]
-public static List<int> Range(int count)
+public static int[] Header()
 {
-    var values = new List<int>();
-    for (var i = 0; i < count; i++)
-    {
-        values.Add(i);
-    }
-
-    return values;
+    return new int[] { 1, 2, 4, 8, 16, 32 };
 }
 ```
 
-The list is written into the generated file as a literal:
-
-```csharp
-private static readonly List<int> _compileTime_0 = new global::System.Collections.Generic.List<int> { 0, 1, 2, 3, 4 };
-```
-
-One list per distinct argument list is shared by every call site with those
-arguments, so the returned collection is still a list you can modify. Treat it as
-read-only, or return an `IReadOnlyList<T>` and document that the elements are not
-meant to change.
-
-The point of the rule is the array itself: a frozen `int[]` looks like a constant
-but behaves like a global mutable buffer.
+If the value genuinely has to be large, generate it with a normal method and let
+the JIT do the work. Augur is for the values that are cheap to write down and
+expensive to compute.
 
 ## See also
 
-- [How it works](../articles/how-it-works.md) - what the generated call site looks like
+- [AUGUR003](AUGUR003.md) - the return type cannot be written as a literal at all
+- [Limitations](../articles/limitations.md) - what Augur freezes and what it does not
