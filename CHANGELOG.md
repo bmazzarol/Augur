@@ -11,10 +11,10 @@ First release.
 * `[Augur]` marks a static method whose result is computed at compile time.
   Each call site with constant arguments is replaced by an interceptor that
   returns the frozen value.
-* Supported return types are the primitives, `string`, `char` and
-  `List<T>` / `IReadOnlyList<T>` / `Dictionary<K, V>` of them. Arrays are
-  rejected with `AUGUR004` because a frozen array is a mutable static shared
-  by every call site.
+* Supported return types are the primitives, `string`, `char`, nullable
+  versions of them, and `List<T>` / `IReadOnlyList<T>` / `Dictionary<K, V>` of
+  those. Arrays are rejected with `AUGUR004` because a frozen array is a
+  mutable static shared by every call site.
 * Invalid declarations, runtime arguments and failed compile-time execution
   are reported as located diagnostics (`AUGUR001` to `AUGUR010`) instead of
   crashing the compiler with `AD0001`. Diagnostics are routed through
