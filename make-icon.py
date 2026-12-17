@@ -149,7 +149,19 @@ def composite(shapes):
 
 
 def downsample(canvas, out_size):
-    """Average SS x SS blocks in premultiplied space into out_size pixels."""
+    """Average the supersampled canvas down to out_size pixels.
+
+    When out_size divides the canvas evenly the blocks line up and the plain
+    block average is exact. 48 does not divide 512, so the ICO frames use the
+    splat version, which keeps the art centred instead of cropping the last
+    eighth of it.
+    """
+    if SIZE % out_size == 0:
+        return block_average(canvas, out_size)
+    return area_average(canvas, out_size)
+
+
+def block_average(canvas, out_size):
     step = SIZE // out_size
     raw = bytearray()
     for y in range(out_size):
@@ -173,6 +185,46 @@ def downsample(canvas, out_size):
                     min(255, int(b / n / (alpha / 255.0))),
                     int(round(alpha)),
                 )))
+    return bytes(raw)
+
+
+def area_average(canvas, out_size):
+    """Splat every source pixel across the cells it overlaps."""
+    acc = [0.0] * (out_size * out_size * 4)
+    for sy in range(SIZE):
+        y0, y1 = sy * out_size / SIZE, (sy + 1) * out_size / SIZE
+        for sx in range(SIZE):
+            x0, x1 = sx * out_size / SIZE, (sx + 1) * out_size / SIZE
+            i = (sy * SIZE + sx) * 4
+            r, g, b, a = canvas[i], canvas[i + 1], canvas[i + 2], canvas[i + 3]
+            if a == 0:
+                continue
+            for oy in range(int(y0), min(out_size, int(y1) + (1 if y1 > int(y1) else 0))):
+                wy = min(y1, oy + 1) - max(y0, oy)
+                if wy <= 0:
+                    continue
+                for ox in range(int(x0), min(out_size, int(x1) + (1 if x1 > int(x1) else 0))):
+                    wx = min(x1, ox + 1) - max(x0, ox)
+                    if wx <= 0:
+                        continue
+                    weight = wx * wy * a
+                    j = (oy * out_size + ox) * 4
+                    acc[j] += r * weight
+                    acc[j + 1] += g * weight
+                    acc[j + 2] += b * weight
+                    acc[j + 3] += weight
+    raw = bytearray()
+    for i in range(0, len(acc), 4):
+        alpha = acc[i + 3]
+        if alpha <= 0:
+            raw.extend(b"\x00\x00\x00\x00")
+        else:
+            raw.extend(bytes((
+                min(255, round(acc[i] / alpha)),
+                min(255, round(acc[i + 1] / alpha)),
+                min(255, round(acc[i + 2] / alpha)),
+                min(255, round(alpha)),
+            )))
     return bytes(raw)
 
 
@@ -220,7 +272,11 @@ def write_ico(path, sizes, raws):
     offset = 6 + 16 * len(sizes)
     for size, raw in zip(sizes, raws):
         image = bmp_entry(size, raw)
-        entries += struct.pack("<HHHHII", size, size, 1, 32, len(image), offset)
+        # ICONDIRENTRY is width byte, height byte, colour count byte, reserved
+        # byte, planes WORD, bit count WORD, size DWORD, offset DWORD. Packing
+        # the size as a WORD writes a zero in the height byte, which reads as
+        # 256 and makes browsers discard the icon.
+        entries += struct.pack("<BBBBHHII", size, size, 0, 0, 1, 32, len(image), offset)
         offset += len(image)
     with open(path, "wb") as f:
         f.write(struct.pack("<HHH", 0, 1, len(sizes)) + entries + b"".join(
