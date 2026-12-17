@@ -50,4 +50,4 @@ should be frozen still runs at runtime, check that
 ## See also
 
 - [How it works](how-it-works.md)
-- [Diagnostics](diagnostics.md)
+- [Diagnostics](../rules/index.md)

@@ -8,7 +8,7 @@ items:
   - name: Interceptors
     href: articles/interceptors.md
   - name: Diagnostics
-    href: articles/diagnostics.md
+    href: rules/
   - name: Limitations
     href: articles/limitations.md
   - name: Prior Art

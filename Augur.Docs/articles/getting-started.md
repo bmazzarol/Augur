@@ -85,4 +85,4 @@ mutable array could be changed at runtime. Return a list instead.
 ## See also
 
 - [How it works](how-it-works.md)
-- [Diagnostics](diagnostics.md)
+- [Diagnostics](../rules/index.md)

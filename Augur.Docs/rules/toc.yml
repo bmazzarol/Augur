@@ -1,0 +1,23 @@
+items:
+  - name: Overview
+    href: index.md
+  - name: (AUGUR001) Method must be static
+    href: AUGUR001.md
+  - name: (AUGUR002) Method must not be generic
+    href: AUGUR002.md
+  - name: (AUGUR003) Unsupported return type
+    href: AUGUR003.md
+  - name: (AUGUR004) Array return type
+    href: AUGUR004.md
+  - name: (AUGUR005) Argument is not constant
+    href: AUGUR005.md
+  - name: (AUGUR006) Host project did not compile
+    href: AUGUR006.md
+  - name: (AUGUR007) Compile-time execution threw
+    href: AUGUR007.md
+  - name: (AUGUR008) Result serialization failed
+    href: AUGUR008.md
+  - name: (AUGUR009) Interceptors need C# 12
+    href: AUGUR009.md
+  - name: (AUGUR010) Call is not interceptable
+    href: AUGUR010.md
