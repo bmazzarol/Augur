@@ -28,7 +28,11 @@ public static class Calculator
     [CompileTime]
     public static int Add(int a, int b) => a + b;
 }
+```
 
+Call it like any other method:
+
+```csharp
 Console.WriteLine(Calculator.Add(2, 3)); // prints 5
 ```
 
@@ -64,7 +68,7 @@ public static class Banner
     }
 }
 
-Console.WriteLine(Banner.BuildBanner());
+Console.WriteLine(Banner.BuildBanner()); // three lines of ten asterisks
 ```
 
 ```text
@@ -110,7 +114,7 @@ public static class Calculator
     public static string Pad(int n) => new string('0', n);
 }
 
-int lineLength = ReadLineLength();          // runtime data
+int lineLength = ReadLineLength();           // runtime data
 Console.WriteLine(Calculator.Pad(lineLength)); // a table lookup, not a call
 ```
 
@@ -118,7 +122,7 @@ The table is `max - min + 1` long, so the method has to take exactly one
 integral argument. Anything outside the domain falls back to the real method:
 
 ```csharp
-Console.WriteLine(Calculator.Pad(1000));   // outside 0..255, so Pad is really called
+Console.WriteLine(Calculator.Pad(1000)); // outside 0..255, so Pad is really called
 ```
 
 A domain is capped at 4096 values. Wider domains are refused with

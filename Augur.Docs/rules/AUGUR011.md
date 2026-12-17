@@ -18,8 +18,11 @@ A domain is declared with two integer arguments, the smallest and the largest
 argument the method can be called with:
 
 ```csharp
-[CompileTime(0, 255)]
-static string Pad(int n) => new string('0', n);
+public static class Text
+{
+    [CompileTime(0, 255)]
+    public static string Pad(int n) => new string('0', n);
+}
 ```
 
 `AUGUR011` is reported when:
@@ -43,13 +46,16 @@ generating a table with an entry the type cannot represent.
 Narrow the domain, or drop it.
 
 ```csharp
-// Too wide.
-[CompileTime(0, 5000)]
-static string Pad(int n) => new string('0', n);
+public static class Text
+{
+    // Too wide.
+    [CompileTime(0, 5000)]
+    public static string Pad(int n) => new string('0', n);
 
-// Within the budget. Calls outside 0..64 fall back to the real method.
-[CompileTime(0, 64)]
-static string Pad(int n) => new string('0', n);
+    // Within the budget. Calls outside 0..64 fall back to the real method.
+    [CompileTime(0, 64)]
+    public static string ShortPad(int n) => new string('0', n);
+}
 ```
 
 Values outside the domain are not frozen. The generated interceptor checks the

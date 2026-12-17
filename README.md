@@ -25,13 +25,13 @@ the calls with the frozen values.
 ```csharp
 using Augur;
 
-public static class Math
+public static class Calculator
 {
     [CompileTime]
     public static int Add(int a, int b) => a + b;
 }
 
-Console.WriteLine(Math.Add(2, 3)); // prints 5; Add never runs
+Console.WriteLine(Calculator.Add(2, 3)); // prints 5; Add never runs
 ```
 
 The package enables the required interceptor namespace automatically. With a
