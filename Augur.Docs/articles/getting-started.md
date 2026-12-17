@@ -108,14 +108,14 @@ lookup:
 ```csharp
 using Augur;
 
+int lineLength = ReadLineLength();           // runtime data
+Console.WriteLine(Calculator.Pad(lineLength)); // a table lookup, not a call
+
 public static class Calculator
 {
     [CompileTime(0, 255)]
     public static string Pad(int n) => new string('0', n);
 }
-
-int lineLength = ReadLineLength();           // runtime data
-Console.WriteLine(Calculator.Pad(lineLength)); // a table lookup, not a call
 ```
 
 The table is `max - min + 1` long, so the method has to take exactly one

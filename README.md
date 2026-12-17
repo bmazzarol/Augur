@@ -18,20 +18,21 @@ process, and pasting them into source by hand is error prone.
 
 Augur computes them once, at compile time, and bakes the answers into the
 binary. The `[CompileTime]` method stays in your source; C# 12 interceptors replace
-the calls with the frozen values.
+the calls with the frozen values. A method with a domain answers calls inside the
+range from a generated table and falls back to the real method outside it.
 
 ## Quick example
 
 ```csharp
 using Augur;
 
+Console.WriteLine(Calculator.Add(2, 3)); // prints 5; Add never runs
+
 public static class Calculator
 {
     [CompileTime]
     public static int Add(int a, int b) => a + b;
 }
-
-Console.WriteLine(Calculator.Add(2, 3)); // prints 5; Add never runs
 ```
 
 The package enables the required interceptor namespace automatically. With a
@@ -48,13 +49,15 @@ in the range and emits the results as a static array, so the interceptor answers
 the call with an indexed lookup even when the argument is only known at runtime.
 
 ```csharp
+using Augur;
+
+Console.WriteLine(Text.Pad(readLineLength())); // readLineLength() is runtime data
+
 public static class Text
 {
     [CompileTime(0, 255)]
     public static string Pad(int n) => new string('0', n);
 }
-
-Console.WriteLine(Text.Pad(readLineLength())); // readLineLength() is runtime data
 ```
 
 A domain lives on a method of a class, not on a local function: Augur freezes

@@ -20,8 +20,9 @@ Augur is Tier 1. These are the edges, and what to do about them.
   not written back as literals. Neither are multidimensional arrays: a rank 2
   or higher array has no literal form, so it is refused before the generator
   tries to serialize it.
-- **Very large frozen values.** `AUGUR004`. A value that serialises to more than
-  8192 characters is refused. Arrays, lists and dictionaries are frozen as
+- **Very large frozen values.** `AUGUR004`. A frozen value is refused when it
+  serialises to more than 8192 characters, or when a domain table serialises to
+  more than 65536. Arrays, lists and dictionaries are frozen as
   literals written into the interceptor body, so each call gets its own instance
   and no caller can corrupt another's view.
 - **Async methods.** A `[CompileTime]` method runs synchronously in the compiler

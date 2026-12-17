@@ -2,13 +2,17 @@
 
 **Severity:** error - the build fails.
 
-Augur writes a frozen value into the generated file as a literal. A small value
+A frozen value is written into the generated file as a literal. A small value
 is a win. A value that serialises to tens of thousands of characters is not: the
 generated file stops being readable, and the compiler spends its time on a
-constant nobody is going to benefit from.
+constant nobody is going to benefit from. The limit is 8192 characters for a
+single frozen value and 65536 characters for a domain table, and the message
+quotes whichever limit applied.
 
 ```csharp
 using Augur;
+
+Console.WriteLine(Table.Values().Length); // AUGUR004
 
 public static class Table
 {
@@ -21,11 +25,9 @@ public static class Table
             values[i] = i;
         }
 
-        return values; // AUGUR004
+        return values;
     }
 }
-
-Console.WriteLine(Table.Values().Length);
 ```
 
 ```text
@@ -52,10 +54,13 @@ optimisation rather than a wall of numbers.
 Compute the value at runtime, or freeze something smaller:
 
 ```csharp
-[CompileTime]
-public static int[] Header()
+public static class Table
 {
-    return new int[] { 1, 2, 4, 8, 16, 32 };
+    [CompileTime]
+    public static int[] Header()
+    {
+        return new int[] { 1, 2, 4, 8, 16, 32 };
+    }
 }
 ```
 

@@ -1123,7 +1123,7 @@ public class AugurTests
     }
 
     [Fact]
-    public void EnumMemberDomainBoundsAreReadAsConstants()
+    public void EnumMemberBoundsHaveToBeCastToInteger()
     {
         var source = """
             using Augur;
@@ -1136,7 +1136,162 @@ public class AugurTests
 
             public static class Calculator
             {
-                [CompileTime(Size.Small, Size.Large)]
+                [CompileTime((int)Size.Small, (int)Size.Large)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var generated = GeneratedDomain(source);
+        Assert.Contains(
+            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            generated,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void NarrowIntegralDomainBoundsAreReadAsConstants()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                const ushort End = 3;
+
+                [CompileTime(0, End)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var generated = GeneratedDomain(source);
+        Assert.Contains(
+            "private static readonly int[] _domain_0 = new int[] { 1, 2, 5, 10 };",
+            generated,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void PropertyAssignmentBoundsBindToTheirProperties()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(Max = 3, Min = 1)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var generated = GeneratedDomain(source);
+        Assert.Contains(
+            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            generated,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("if (n < 1 || n > 3)", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PositionalBoundsFillTheParametersNamedBoundsLeaveEmpty()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(min: 1, 3)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var generated = GeneratedDomain(source);
+        Assert.Contains(
+            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            generated,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("if (n < 1 || n > 3)", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnrelatedAttributeSpelledCompileTimeDoesNotStealTheDomain()
+    {
+        var source = """
+            using Augur;
+
+            namespace Other
+            {
+                public class CompileTimeAttribute : System.Attribute { }
+            }
+
+            public static class Calculator
+            {
+                [Other.CompileTime]
+                [CompileTime(1, 3)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var generated = GeneratedDomain(source);
+        Assert.Contains(
+            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            generated,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void DomainWithOnlyOneBoundIsRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(Min = 1)]
                 public static int SquarePlusOne(int n) => n * n + 1;
             }
 
@@ -1150,10 +1305,26 @@ public class AugurTests
             """;
 
         var result = RunGenerator(source);
-        Assert.DoesNotContain(
+        Assert.Contains(
             result.Diagnostics,
             diagnostic => string.Equals(diagnostic.Id, "AUGUR011", StringComparison.Ordinal)
         );
+    }
+
+    private static string GeneratedDomain(string source)
+    {
+        CSharpGeneratorDriver
+            .Create(new AugurSourceGenerator())
+            .RunGeneratorsAndUpdateCompilation(
+                CreateCompilation(source),
+                out var generatedCompilation,
+                out _,
+                TestContext.Current.CancellationToken
+            );
+
+        return generatedCompilation
+            .SyntaxTrees.Select(tree => tree.ToString())
+            .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
     }
 
     [Fact]

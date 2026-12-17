@@ -27,6 +27,7 @@ internal readonly record struct AugurTarget(
     int DomainMin,
     int DomainMax,
     string DomainText,
+    bool DomainBoundsAreReadable,
     long ParameterTypeMin,
     long ParameterTypeMax
 );

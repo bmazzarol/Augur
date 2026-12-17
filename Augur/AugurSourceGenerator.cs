@@ -238,6 +238,7 @@ namespace Augur
             domain.Min,
             domain.Max,
             domain.Text,
+            domain.IsValid,
             parameterTypeMin,
             parameterTypeMax
         );
@@ -248,58 +249,58 @@ namespace Augur
     // An attribute with no arguments has no domain, and an attribute whose bounds
     // Augur cannot read is reported as AUGUR011 rather than quietly turning into
     // a one value table.
-    private static (bool HasDomain, int Min, int Max, string Text) ReadDomain(
+    private static (bool HasDomain, bool IsValid, int Min, int Max, string Text) ReadDomain(
         AttributeSyntax? attribute,
         SemanticModel semanticModel
     )
     {
         if (attribute is null || attribute.ArgumentList is null)
         {
-            return (false, 0, 0, string.Empty);
+            return (false, true, 0, 0, string.Empty);
         }
 
         var arguments = attribute.ArgumentList.Arguments;
         if (arguments.Count == 0)
         {
-            return (false, 0, 0, string.Empty);
+            return (false, true, 0, 0, string.Empty);
         }
 
         var text = "(" + Concatenate(arguments.Select(a => a.Expression.ToString()), ", ") + ")";
 
-        // The bounds are positional, but a named argument is legal C# and has to
-        // bind to the constructor parameter it names, not to its position: [CompileTime(max: 3, min: 1)] declares 1..3.
+        // The bounds are positional, but named arguments are legal C# and bind to
+        // the constructor parameter they name, not to their position: [CompileTime(max: 3, min: 1)] and [CompileTime(min: 1, 3)] both declare 1..3. A bound Augur cannot fold is reported by AUGUR011 instead of quietly becoming a one value table.
         int min = 0;
         int max = 0;
         bool minSet = false;
         bool maxSet = false;
-        int position = 0;
 
         foreach (var argument in arguments)
         {
             if (!TryReadConstant(argument.Expression, semanticModel, out int value))
             {
-                return (true, 0, 0, text);
+                return (true, false, 0, 0, text);
             }
 
-            var name = argument.NameColon?.Name.ToString();
+            var name = argument.NameColon?.Name.ToString() ?? argument.NameEquals?.Name.ToString();
             if (name is null)
             {
-                if (position == 0)
+                // A positional argument fills the next constructor parameter the
+                // named arguments have not claimed, the same way the compiler
+                // binds it.
+                if (!minSet)
                 {
                     min = value;
                     minSet = true;
                 }
-                else if (position == 1)
+                else if (!maxSet)
                 {
                     max = value;
                     maxSet = true;
                 }
                 else
                 {
-                    return (true, 0, 0, text);
+                    return (true, false, 0, 0, text);
                 }
-
-                position++;
             }
             else if (string.Equals(name, "min", StringComparison.OrdinalIgnoreCase))
             {
@@ -313,16 +314,16 @@ namespace Augur
             }
             else
             {
-                return (true, 0, 0, text);
+                return (true, false, 0, 0, text);
             }
         }
 
         if (!minSet || !maxSet)
         {
-            return (true, 0, 0, text);
+            return (true, false, 0, 0, text);
         }
 
-        return (true, min, max, text);
+        return (true, true, min, max, text);
     }
 
     private static bool TryReadConstant(
@@ -351,8 +352,17 @@ namespace Augur
             case short narrow:
                 value = narrow;
                 return true;
-            case byte tiny:
+            case sbyte tiny:
                 value = tiny;
+                return true;
+            case byte unsignedTiny:
+                value = unsignedTiny;
+                return true;
+            case ushort unsignedNarrow:
+                value = unsignedNarrow;
+                return true;
+            case uint unsignedWide when unsignedWide <= int.MaxValue:
+                value = (int)unsignedWide;
                 return true;
             case char character:
                 value = character;
@@ -631,7 +641,8 @@ namespace Augur
         {
             var size = (long)target.DomainMax - target.DomainMin + 1;
             var domainIsUsable =
-                target.Parameters.Length == 1
+                target.DomainBoundsAreReadable
+                && target.Parameters.Length == 1
                 && target.Parameters[0].RefKindKeyword.Length == 0
                 && target.Parameters[0].DefaultValue.Length == 0
                 && IsIntegralDisplay(target.Parameters[0].TypeDisplay)
@@ -1133,10 +1144,11 @@ namespace Augur
             || name.Equals(AttributeFullName, StringComparison.Ordinal);
     }
 
-    // The attribute has to be found as written, not as spelled: a qualified
-    // [global::Augur.CompileTime(...)] or an aliased attribute is the same
-    // attribute to the compiler, and losing it would quietly drop the domain and
-    // report AUGUR005 at every call site.
+    // The attribute has to be found as the compiler resolved it, not as it was
+    // spelled: a qualified [global::Augur.CompileTime(...)] or an aliased
+    // attribute is the same attribute, and a method can also carry an unrelated
+    // attribute that happens to be spelled CompileTime. Reading the wrong one
+    // would quietly drop the domain and report AUGUR005 at every call site.
     private static AttributeSyntax? FindCompileTimeAttribute(
         MethodDeclarationSyntax method,
         SemanticModel semanticModel
@@ -1146,21 +1158,22 @@ namespace Augur
             attributeList.Attributes
         );
 
-        var written = attributes.FirstOrDefault(attribute =>
-            IsCompileTimeAttribute(attribute.Name.ToString())
-        );
-        if (written is not null)
-        {
-            return written;
-        }
-
-        return attributes.FirstOrDefault(attribute =>
+        foreach (var attribute in attributes)
         {
             var attributeType = (
                 semanticModel.GetSymbolInfo(attribute).Symbol as IMethodSymbol
             )?.ContainingType;
-            return attributeType is not null && IsCompileTimeAttributeType(attributeType);
-        });
+            if (attributeType is not null && IsCompileTimeAttributeType(attributeType))
+            {
+                return attribute;
+            }
+        }
+
+        // The semantic model can still be unresolved while the generator runs on
+        // a broken compilation, so fall back to the written name.
+        return attributes.FirstOrDefault(attribute =>
+            IsCompileTimeAttribute(attribute.Name.ToString())
+        );
     }
 
     private static bool IsCompileTimeAttributeType(ITypeSymbol type)
