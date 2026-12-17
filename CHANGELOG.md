@@ -15,6 +15,10 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 * Hint names for overloads of the same method include the parameter types, so a
   compilation with `Add(int, int)` and `Add(string, string)` generates both
   interceptors instead of dropping the second one with `FB0002`.
+* Projects that use top-level statements execute `[CompileTime]` methods again.
+  The throwaway wrapper compilation was emitted as a library, which the compiler
+  rejects for a host that uses top-level statements (`CS8805`), so every frozen
+  method in such a project failed with `AUGUR006`.
 * `[CompileTime]` methods can declare a domain: `[CompileTime(min, max)]` turns
   a method with one integral parameter into a lookup table. The generator
   evaluates the method once per value in the range, emits the results as a

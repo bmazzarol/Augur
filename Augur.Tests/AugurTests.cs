@@ -197,6 +197,30 @@ public class AugurTests
     }
 
     [Fact]
+    public void TopLevelStatementsAreIntercepted()
+    {
+        var source = """
+            using Augur;
+
+            System.Console.WriteLine(Calculator.Add(2, 3));
+            System.Console.WriteLine(Calculator.Pad(3));
+            System.Console.WriteLine(Calculator.Pad(1000).Length);
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Add(int a, int b) => a + b;
+
+                [CompileTime(0, 255)]
+                public static string Pad(int n) => new string('0', n);
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("5\n000\n1000", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OriginalMethodIsNotCalledAtRuntime()
     {
         var source = """

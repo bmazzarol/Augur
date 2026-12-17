@@ -733,12 +733,11 @@ namespace Augur
         var parseOptions = (CSharpParseOptions)compilation.SyntaxTrees.First().Options;
         var wrapperTree = CSharpSyntaxTree.ParseText(wrapper, parseOptions);
 
-        // The host compilation may be an executable, so the throwaway wrapper
-        // compilation is emitted as a library to avoid requiring an entry
-        // point.
-        var executionCompilation = compilation
-            .AddSyntaxTrees(wrapperTree)
-            .WithOptions(compilation.Options.WithOutputKind(OutputKind.DynamicallyLinkedLibrary));
+        // The wrapper is added to the host compilation with its own options.
+        // Forcing a library output kind is not safe: a project that uses
+        // top-level statements only gets its implicit Main when the compilation
+        // is an executable, so the throwaway emit fails with CS8805.
+        var executionCompilation = compilation.AddSyntaxTrees(wrapperTree);
 
         using var peStream = new MemoryStream();
         var emitResult = executionCompilation.Emit(peStream);

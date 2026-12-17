@@ -25,10 +25,13 @@ the calls with the frozen values.
 ```csharp
 using Augur;
 
-[CompileTime]
-static int Add(int a, int b) => a + b;
+public static class Math
+{
+    [CompileTime]
+    public static int Add(int a, int b) => a + b;
+}
 
-Console.WriteLine(Add(2, 3)); // prints 5; Add never runs
+Console.WriteLine(Math.Add(2, 3)); // prints 5; Add never runs
 ```
 
 The package enables the required interceptor namespace automatically. With a
@@ -45,16 +48,20 @@ in the range and emits the results as a static array, so the interceptor answers
 the call with an indexed lookup even when the argument is only known at runtime.
 
 ```csharp
-[CompileTime(0, 255)]
-static string Pad(int n) => new string('0', n);
+public static class Text
+{
+    [CompileTime(0, 255)]
+    public static string Pad(int n) => new string('0', n);
+}
 
-Console.WriteLine(Pad(readLineLength())); // readLineLength() is runtime data
+Console.WriteLine(Text.Pad(readLineLength())); // readLineLength() is runtime data
 ```
 
-Arguments outside the domain fall back to the real method, so a narrow domain is
-safe. A domain needs exactly one integral parameter, constant bounds the
-parameter type can hold, and at most 4096 values; anything else is reported by
-`AUGUR011`.
+A domain lives on a method of a class, not on a local function: Augur freezes
+methods, and a function declared inside a statement is not one. Arguments
+outside the domain fall back to the real method, so a narrow domain is safe. A
+domain needs exactly one integral parameter, constant bounds the parameter type
+can hold, and at most 4096 values; anything else is reported by `AUGUR011`.
 
 ## Documentation
 

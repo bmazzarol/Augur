@@ -6,6 +6,8 @@ Augur is Tier 1. These are the edges, and what to do about them.
 
 - **Instance methods.** `AUGUR001`. Augur has no object to invoke the method
   on.
+- **Local functions.** A function declared inside a statement is not a method
+  declaration, so Augur skips it. Put the frozen code on a type.
 - **Generic methods.** `AUGUR002`. Each frozen value is one concrete value;
   type arguments would need a value per instantiation.
 - **Runtime arguments.** `AUGUR005`. Only literals, `const` values and enum

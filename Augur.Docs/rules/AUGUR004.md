@@ -10,17 +10,22 @@ constant nobody is going to benefit from.
 ```csharp
 using Augur;
 
-[CompileTime]
-public static int[] Table()
+public static class Table
 {
-    var values = new int[4000];
-    for (var i = 0; i < values.Length; i++)
+    [CompileTime]
+    public static int[] Values()
     {
-        values[i] = i;
-    }
+        var values = new int[4000];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = i;
+        }
 
-    return values; // AUGUR004
+        return values; // AUGUR004
+    }
 }
+
+Console.WriteLine(Table.Values().Length);
 ```
 
 ```text

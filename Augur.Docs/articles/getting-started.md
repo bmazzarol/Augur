@@ -23,10 +23,13 @@ Interceptors need C# 12, which ships with the .NET 8 SDK and later.
 ```csharp
 using Augur;
 
-[CompileTime]
-static int Add(int a, int b) => a + b;
+public static class Calculator
+{
+    [CompileTime]
+    public static int Add(int a, int b) => a + b;
+}
 
-Console.WriteLine(Add(2, 3)); // prints 5
+Console.WriteLine(Calculator.Add(2, 3)); // prints 5
 ```
 
 The compiler runs `Add` while building the project. At runtime, `Add(2, 3)` is
@@ -36,8 +39,8 @@ called.
 Each call site is frozen separately, so arguments can differ per call:
 
 ```csharp
-Console.WriteLine(Add(2, 3)); // 5
-Console.WriteLine(Add(10, 20)); // 30
+Console.WriteLine(Calculator.Add(2, 3));   // 5
+Console.WriteLine(Calculator.Add(10, 20)); // 30
 ```
 
 ## Methods with no arguments
@@ -46,19 +49,22 @@ Nullary methods are the most common fit: tables, strings and settings that are
 fixed at build time.
 
 ```csharp
-[CompileTime]
-static string BuildBanner()
+public static class Banner
 {
-    var lines = new List<string>();
-    for (var i = 0; i < 3; i++)
+    [CompileTime]
+    public static string BuildBanner()
     {
-        lines.Add(new string('*', 10));
-    }
+        var lines = new List<string>();
+        for (var i = 0; i < 3; i++)
+        {
+            lines.Add(new string('*', 10));
+        }
 
-    return string.Join("\n", lines);
+        return string.Join("\n", lines);
+    }
 }
 
-Console.WriteLine(BuildBanner());
+Console.WriteLine(Banner.BuildBanner());
 ```
 
 ```text
@@ -85,7 +91,8 @@ instance and a caller who modifies one array does not change anyone else's.
 
 A frozen value that serialises to more than 8192 characters is refused with
 `AUGUR004`; past that size the generated file costs more to compile than the
-code it replaces.
+code it replaces. A domain table has its own budget of 65536 characters, because
+one table answers every call site in the range.
 
 ## Lookup tables for runtime arguments
 
@@ -97,18 +104,21 @@ lookup:
 ```csharp
 using Augur;
 
-[CompileTime(0, 255)]
-static string Pad(int n) => new string('0', n);
+public static class Calculator
+{
+    [CompileTime(0, 255)]
+    public static string Pad(int n) => new string('0', n);
+}
 
-int lineLength = ReadLineLength();      // runtime data
-Console.WriteLine(Pad(lineLength));     // a table lookup, not a call
+int lineLength = ReadLineLength();          // runtime data
+Console.WriteLine(Calculator.Pad(lineLength)); // a table lookup, not a call
 ```
 
 The table is `max - min + 1` long, so the method has to take exactly one
 integral argument. Anything outside the domain falls back to the real method:
 
 ```csharp
-Console.WriteLine(Pad(1000));   // outside 0..255, so Pad is really called
+Console.WriteLine(Calculator.Pad(1000));   // outside 0..255, so Pad is really called
 ```
 
 A domain is capped at 4096 values. Wider domains are refused with
