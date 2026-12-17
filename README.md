@@ -43,3 +43,12 @@ The package enables the required interceptor namespace automatically. With a
 The full docs live at [bmazzarol.github.io/Augur](https://bmazzarol.github.io/Augur/):
 how the generator works, which types it can freeze, every diagnostic, and the
 limits of the current release.
+
+## Prior art
+
+Augur stands on the work of
+[Comptime](https://github.com/sebastienros/comptime), which executes
+`[Comptime]` methods at build time and emits interceptors for the call sites.
+The idea, the attribute shape and the interceptor mechanism all came from there.
+The [prior art page](https://bmazzarol.github.io/Augur/articles/prior-art.html)
+spells out where the two differ, and where Comptime is the better choice.

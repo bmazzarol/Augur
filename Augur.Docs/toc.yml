@@ -11,6 +11,8 @@ items:
     href: articles/diagnostics.md
   - name: Limitations
     href: articles/limitations.md
+  - name: Prior Art
+    href: articles/prior-art.md
   - name: .NET API Docs
     href: api/toc.yml
     expanded: true

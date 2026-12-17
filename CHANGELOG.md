@@ -24,3 +24,6 @@ First release.
 * `Firebreak.dll` is packed into the analyzer folder next to `Augur.dll`. A
   generator cannot load a dependency the compiler process has not loaded, so
   the package that only carried `Augur.dll` failed with `CS8784`.
+* The documentation credits
+  [Comptime](https://github.com/sebastienros/comptime) as the prior art this
+  generator builds on.

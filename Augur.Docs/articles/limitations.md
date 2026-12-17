@@ -38,4 +38,6 @@ For template rendering at compile time, see
 building code from Liquid style templates. For located generator failures and
 `Result` pipelines, see
 [Firebreak](https://bmazzarol.github.io/Firebreak/), which Augur uses to
-report its diagnostics.
+report its diagnostics. For compile-time execution that handles generic
+methods, see [Comptime](https://github.com/sebastienros/comptime), the prior
+art Augur is built on.

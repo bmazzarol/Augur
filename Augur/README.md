@@ -57,3 +57,10 @@ Not supported yet:
 - Custom or struct return types (`AUGUR003`).
 - Array results, which are mutable (`AUGUR004`).
 - Call arguments computed at runtime (`AUGUR005`).
+
+## Prior art
+
+The compile-time execution idea, and the interceptor mechanism Augur uses,
+come from [Comptime](https://github.com/sebastienros/comptime). Read that
+project first if you want the concept from its origin, or if you need generic
+methods.

@@ -45,3 +45,4 @@ For that replacement to apply, your project must opt in to Augur interceptors:
 
 - [Getting started](articles/getting-started.md)
 - [How it works](articles/how-it-works.md)
+- [Prior art](articles/prior-art.md)
