@@ -1012,6 +1012,33 @@ public class AugurTests
     }
 
     [Fact]
+    public void ACharParameterDomainIsIndexedByItsCodePoint()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime('a', 'c')]
+                public static char Upper(char n) => char.ToUpper(n);
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    char runtimeValue = 'b';
+                    System.Console.WriteLine(Calculator.Upper(runtimeValue));
+                    System.Console.WriteLine(Calculator.Upper('z'));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("B\nZ", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DomainWithMutableResultsBuildsAFreshValuePerCall()
     {
         var source = """
@@ -1092,6 +1119,40 @@ public class AugurTests
             "return global::Calculator.SquarePlusOne(n);",
             generated,
             StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void EnumMemberDomainBoundsAreReadAsConstants()
+    {
+        var source = """
+            using Augur;
+
+            public enum Size
+            {
+                Small = 1,
+                Large = 3,
+            }
+
+            public static class Calculator
+            {
+                [CompileTime(Size.Small, Size.Large)]
+                public static int SquarePlusOne(int n) => n * n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(2));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR011", StringComparison.Ordinal)
         );
     }
 
