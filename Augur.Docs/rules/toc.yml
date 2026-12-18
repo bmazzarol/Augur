@@ -7,7 +7,7 @@ items:
     href: AUGUR002.md
   - name: (AUGUR003) Unsupported return type
     href: AUGUR003.md
-  - name: (AUGUR004) Array return type
+  - name: (AUGUR004) Frozen value is too large
     href: AUGUR004.md
   - name: (AUGUR005) Argument is not constant
     href: AUGUR005.md
