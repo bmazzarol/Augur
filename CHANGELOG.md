@@ -58,7 +58,10 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   source. The generator scans the method body before it compiles anything and
   reports the offending call - the clock, randomness, the file system, the
   environment, the network, the console - at the attribute. The rejected list is
-  in [AUGUR012](Augur.Docs/rules/AUGUR012.md).
+  in [AUGUR012](Augur.Docs/rules/AUGUR012.md). `nameof(...)` is not a read, a
+  target that reaches a rejected target through a call is refused before either
+  runs, and the scan catches a type named through `using static` and a target
+  typed `new(...)` as well as a qualified call.
 
 ## 0.1.0-beta.1 - 17 December 2026
 
