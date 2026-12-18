@@ -191,8 +191,9 @@ namespace Augur.Interceptors
    re-entering the interceptor at every step. Correct, but the bounds check runs
    on every step, so the domain has to be chosen with the recursion in mind.
 3. **A range is not a legal attribute argument.** `[CompileTime(domain: 0..1024)]`
-   is not valid C#, so the API is two positional integers, `min` then `max`.
-   `AUGUR011` rejects an empty, inverted or oversized domain.
+   is not valid C#, so the API is two integer arguments, `min` then `max`, written
+   positionally or named. `AUGUR011` rejects an empty, inverted or oversized
+   domain, and a bound the compiler cannot resolve to a constant.
 4. **Only integral domains are indexable.** The table is indexed by the argument,
    so the method must take exactly one integral parameter. A `string` argument
    cannot be a table index, and multi-parameter domains are a cartesian product:
