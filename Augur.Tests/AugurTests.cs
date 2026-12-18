@@ -1484,6 +1484,43 @@ public class AugurTests
         );
     }
 
+    [Fact]
+    public void AFrozenDictionaryKeepsItsEntriesButNotItsComparer()
+    {
+        var source = """
+            using Augur;
+            using System.Collections.Generic;
+
+            public static class Lookup
+            {
+                [CompileTime]
+                public static Dictionary<string, int> CaseInsensitive()
+                {
+                    return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        { "on", 1 }
+                    };
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var table = Lookup.CaseInsensitive();
+                    System.Console.WriteLine(table.ContainsKey("on") ? "on kept" : "on lost");
+                    System.Console.WriteLine(table.ContainsKey("ON") ? "ON kept" : "ON lost");
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        // The frozen literal is rebuilt with the default comparer: the entries
+        // survive, the case-insensitive comparison does not.
+        Assert.Contains("on kept", output, StringComparison.Ordinal);
+        Assert.Contains("ON lost", output, StringComparison.Ordinal);
+    }
+
     private static string GeneratedDomain(string source)
     {
         CSharpGeneratorDriver

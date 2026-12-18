@@ -20,6 +20,11 @@ Augur is Tier 1. These are the edges, and what to do about them.
   not written back as literals. Neither are multidimensional arrays: a rank 2
   or higher array has no literal form, so it is refused before the generator
   tries to serialize it.
+- **Comparers on frozen dictionaries.** A frozen `Dictionary<K, V>` is written as
+  a literal, so it is rebuilt with the default comparer. A dictionary the method
+  created with a custom key comparer keeps its entries but not its comparer, so
+  key lookups after the freeze use `EqualityComparer<K>.Default`. Freeze the
+  entries, not the comparison rule.
 - **Very large frozen values.** `AUGUR004`. A frozen value is refused when it
   serialises to more than 8192 characters, or when a domain table serialises to
   more than 65536. Arrays, lists and dictionaries are frozen as
