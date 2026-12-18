@@ -62,6 +62,142 @@ public class AugurTests
             .ToArray();
     }
 
+    [Fact]
+    public void ANameofIsNotASideEffect()
+    {
+        var source = """
+using Augur;
+
+public static class Calc
+{
+    [CompileTime]
+    public static string Label() => nameof(System.DateTime.Now);
+}
+""";
+
+        var diagnostics = RunGenerator(source)
+            .Results.SelectMany(r => r.Diagnostics)
+            .Select(d => d.ToString())
+            .ToArray();
+        Assert.DoesNotContain("AUGUR012", string.Join("\n", diagnostics), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStaticallyImportedClockReadIsRejectedWithAUGUR012()
+    {
+        var source = """
+using Augur;
+using static System.DateTime;
+
+public static class Calc
+{
+    [CompileTime]
+    public static int Year() => Now.Year;
+}
+""";
+
+        Assert.Contains(
+            "AUGUR012",
+            string.Join(
+                "\n",
+                RunGenerator(source)
+                    .Results.SelectMany(r => r.Diagnostics)
+                    .Select(d => d.ToString())
+            ),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void AnImplicitNewIsRejectedWithAUGUR012()
+    {
+        var source = """
+using Augur;
+using System.IO;
+
+public static class Calc
+{
+    [CompileTime]
+    public static int Count()
+    {
+        StreamWriter writer = new("side-effect.txt");
+        return 1;
+    }
+}
+""";
+
+        Assert.Contains(
+            "AUGUR012",
+            string.Join(
+                "\n",
+                RunGenerator(source)
+                    .Results.SelectMany(r => r.Diagnostics)
+                    .Select(d => d.ToString())
+            ),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void AStaticallyImportedFileCallIsRejectedWithAUGUR012()
+    {
+        var source = """
+using Augur;
+using static System.IO.File;
+
+public static class Calc
+{
+    [CompileTime]
+    public static int Count() => ReadAllText("asset.bin").Length;
+}
+""";
+
+        Assert.Contains(
+            "AUGUR012",
+            string.Join(
+                "\n",
+                RunGenerator(source)
+                    .Results.SelectMany(r => r.Diagnostics)
+                    .Select(d => d.ToString())
+            ),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void ARejectedTargetDoesNotRunThroughAnAcceptedOne()
+    {
+        var marker = Path.Combine(
+            Path.GetTempPath(),
+            "augur012-reached-" + Guid.NewGuid().ToString("N")
+        );
+        var source = """
+using Augur;
+
+public static class Calc
+{
+    [CompileTime]
+    public static int A() => B();
+
+    [CompileTime]
+    public static int B()
+    {
+        System.IO.File.WriteAllText("MARKER", "written by a target Augur refused");
+        return 1;
+    }
+}
+
+public class Program
+{
+    static void Main() => System.Console.WriteLine(Calc.A());
+}
+""".Replace("MARKER", marker);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => RunConsumer(source));
+        Assert.Contains("AUGUR012", exception.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(marker), "Augur must not run a body it refused");
+    }
+
     /// <summary>
     /// Builds a real console application with the Augur generator attached and
     /// the interceptor namespaces enabled, then runs it. Interceptors only

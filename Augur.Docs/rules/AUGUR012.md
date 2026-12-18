@@ -51,6 +51,29 @@ method in the project, and it would reject code the compiler could happily run.
 The rule is documented so the list is not a surprise, and the two obvious cases
 are caught outright.
 
+Two details make the shallow scan stronger than it looks.
+
+`nameof` is not a read. The compiler turns `nameof(System.DateTime.Now)` into the
+string `"Now"` without touching the clock, so Augur does not treat the operand as
+a side effect.
+
+A refused body cannot run through an accepted one. A `[CompileTime]` method is
+allowed to call another `[CompileTime]` method, and the wrapper Augur compiles
+calls the real method, so an accepted target could execute a rejected target's
+code before the diagnostic reached it. Augur validates every target in the
+compilation first and runs none of them if any target is refused.
+
+```csharp
+[CompileTime]
+public static int A() => B();                       // nothing unsafe on its own
+
+[CompileTime]
+public static int B() => DateTime.Now.Year;         // AUGUR012
+```
+
+`B` is refused, so `A` is never executed either, and the clock is never read in
+the compiler.
+
 ## What to write instead
 
 Put the value in the source as a literal, or compute it from arguments.
