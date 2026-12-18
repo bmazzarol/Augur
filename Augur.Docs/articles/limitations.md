@@ -6,14 +6,30 @@ Augur is Tier 1. These are the edges, and what to do about them.
 
 - **Instance methods.** `AUGUR001`. Augur has no object to invoke the method
   on.
+- **Local functions.** A function declared inside a statement is not a method
+  declaration, so Augur skips it. Put the frozen code on a type.
 - **Generic methods.** `AUGUR002`. Each frozen value is one concrete value;
   type arguments would need a value per instantiation.
 - **Runtime arguments.** `AUGUR005`. Only literals, `const` values and enum
-  members are evaluable.
+  members are evaluable, unless the method declares a domain - see
+  [lookup tables](getting-started.md#lookup-tables-for-runtime-arguments).
+- **Wide domains.** `AUGUR011`. A domain is a table, and a table costs build
+  time. Augur caps it at 4096 values, and the bounds have to be constants the
+  parameter type can actually represent.
 - **Custom return types.** `AUGUR003`. Structs, classes, tuples and enums are
-  not written back as literals.
-- **Arrays.** `AUGUR004`. A frozen array is a mutable shared static, so one
-  caller could corrupt every other caller's view. Return a `List<T>`.
+  not written back as literals. Neither are multidimensional arrays: a rank 2
+  or higher array has no literal form, so it is refused before the generator
+  tries to serialize it.
+- **Comparers on frozen dictionaries.** A frozen `Dictionary<K, V>` is written as
+  a literal, so it is rebuilt with the default comparer. A dictionary the method
+  created with a custom key comparer keeps its entries but not its comparer, so
+  key lookups after the freeze use `EqualityComparer<K>.Default`. Freeze the
+  entries, not the comparison rule.
+- **Very large frozen values.** `AUGUR004`. A frozen value is refused when it
+  serialises to more than 8192 characters, or when a domain table serialises to
+  more than 65536. Arrays, lists and dictionaries are frozen as
+  literals written into the interceptor body, so each call gets its own instance
+  and no caller can corrupt another's view.
 - **Async methods.** A `[CompileTime]` method runs synchronously in the compiler
   process.
 - **Side effects.** Augur assumes the method is pure. Reads from the file
@@ -25,11 +41,27 @@ Each frozen call compiles the project in memory and executes a wrapper. For a
 handful of methods this is invisible. For thousands of call sites, the
 generator work is measurable.
 
-## Silent fallback without the namespace
+A domain is evaluated once per value in the range, not once per call site, so a
+4096-wide domain is 4096 evaluations inside the compiler. Keep domains as narrow
+as the problem allows.
 
-If `Augur.Interceptors` is not in `InterceptorsNamespaces`, calls run at
-runtime with no warning. The frozen values are still generated; they are just
-never used.
+A domain whose result is mutable - an array, a list, a dictionary - cannot share
+one instance between call sites, so Augur emits a `switch` over the domain
+instead of a table. Same correctness, slightly bigger generated file.
+
+## The interceptor namespace has to be opted in
+
+Interception is a compiler feature, not a library one. If `Augur.Interceptors`
+is not in `InterceptorsNamespaces`, the compiler rejects the generated code:
+
+```text
+error CS9137: The 'interceptors' feature is not enabled in this namespace. Add
+'<InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>'
+to your project.
+```
+
+That is Roslyn talking, not Augur, and it happens at the generated file rather
+than at the attribute. The fix is the line above.
 
 ## Where to go next
 

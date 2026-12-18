@@ -28,6 +28,22 @@ Table[config.Rows];        // refused - a field
 Table[list.Count];         // refused - a runtime value
 ```
 
+A method with a domain is the exception. A domain is evaluated across its whole
+range during the build, so a call with an argument the compiler does not know is
+intercepted with a table lookup instead of reported here:
+
+```csharp
+Console.WriteLine(Text.Pad(GetRowCount())); // intercepted, no AUGUR005
+
+public static class Text
+{
+    [CompileTime(0, 255)]
+    public static string Pad(int n) => new string('0', n);
+}
+```
+
+See [AUGUR011](AUGUR011.md) for what makes a domain usable.
+
 ## Fix
 
 Make the argument constant:
@@ -37,8 +53,10 @@ const int rows = 12;
 var table = Table[rows];   // frozen to 12
 ```
 
-Or keep the call dynamic and use an ordinary method.
+Or give the method a domain so the table answers the call, or keep the call
+dynamic and use an ordinary method.
 
 ## See also
 
 - [Limitations](../articles/limitations.md) - why the arguments have to be constant
+- [AUGUR011](AUGUR011.md) - domains, which do accept runtime arguments

@@ -18,17 +18,21 @@ process, and pasting them into source by hand is error prone.
 
 Augur computes them once, at compile time, and bakes the answers into the
 binary. The `[CompileTime]` method stays in your source; C# 12 interceptors replace
-the calls with the frozen values.
+the calls with the frozen values. A method with a domain answers calls inside the
+range from a generated table and falls back to the real method outside it.
 
 ## Quick example
 
 ```csharp
 using Augur;
 
-[CompileTime]
-static int Add(int a, int b) => a + b;
+Console.WriteLine(Calculator.Add(2, 3)); // prints 5; Add never runs
 
-Console.WriteLine(Add(2, 3)); // prints 5; Add never runs
+public static class Calculator
+{
+    [CompileTime]
+    public static int Add(int a, int b) => a + b;
+}
 ```
 
 The package enables the required interceptor namespace automatically. With a
@@ -38,11 +42,41 @@ The package enables the required interceptor namespace automatically. With a
 <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
 ```
 
+## Domains
+
+A domain turns a method into a table. Augur evaluates the method once per value
+in the range and emits the results as a static array, so the interceptor answers
+the call with an indexed lookup even when the argument is only known at runtime.
+
+```csharp
+using Augur;
+
+Console.WriteLine(Text.Pad(readLineLength())); // readLineLength() is runtime data
+
+public static class Text
+{
+    [CompileTime(0, 255)]
+    public static string Pad(int n) => new string('0', n);
+}
+```
+
+A domain lives on a method of a class, not on a local function: Augur freezes
+methods, and a function declared inside a statement is not one. Arguments
+outside the domain fall back to the real method, so a narrow domain is safe. A
+domain needs exactly one integral parameter, constant bounds the parameter type
+can hold, and at most 4096 values; anything else is reported by `AUGUR011`.
+
 ## Documentation
 
 The full docs live at [bmazzarol.github.io/Augur](https://bmazzarol.github.io/Augur/):
 how the generator works, which types it can freeze, every diagnostic, and the
 limits of the current release.
+
+The [roadmap](https://bmazzarol.github.io/Augur/articles/roadmap.html) is the
+measured ceiling of C# 12 interceptors: what a call site can be rewritten, what
+cannot, and what Augur builds next because of it. The
+[worklist](https://bmazzarol.github.io/Augur/articles/worklist.html) turns that
+into sequenced issues with exit criteria.
 
 ## Prior art
 

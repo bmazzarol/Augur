@@ -46,7 +46,7 @@ own frozen value. That is the same contract Augur uses.
 | Namespace opt-in | You add it yourself | `build/Augur.props` adds it for you |
 | Bringing in extra source | `IncludeFiles`, `IncludeUsings`, `IncludeGenerators` | Compiles the project you are already building |
 | Diagnostic codes | `COMPTIME001` … `COMPTIME012` | `AUGUR001` … `AUGUR010` |
-| Array return types | Rejected | Rejected |
+| Array return types | Rejected | Frozen as per-call literals |
 | Maturity | `0.1.0-beta.2` on NuGet | `0.1.0-beta.1`, not published yet |
 
 Comptime is further along. It handles generic methods, and its `Include*`

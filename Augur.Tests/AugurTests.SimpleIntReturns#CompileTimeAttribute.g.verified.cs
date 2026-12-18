@@ -15,5 +15,29 @@ namespace Augur
         public CompileTimeAttribute()
         {
         }
+
+        /// <summary>
+        /// Creates an attribute that bounds the arguments the method is called
+        /// with, so Augur can build a lookup table instead of a single value.
+        /// </summary>
+        /// <param name="min">Smallest argument the method is called with.</param>
+        /// <param name="max">Largest argument the method is called with.</param>
+        public CompileTimeAttribute(int min, int max)
+        {
+            Min = min;
+            Max = max;
+        }
+
+        /// <summary>
+        /// Smallest argument of the declared domain, or zero when there is no
+        /// domain.
+        /// </summary>
+        public int Min { get; set; }
+
+        /// <summary>
+        /// Largest argument of the declared domain, or zero when there is no
+        /// domain.
+        /// </summary>
+        public int Max { get; set; }
     }
 }
