@@ -1399,6 +1399,91 @@ public class AugurTests
         Assert.Contains("4097", output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ADomainOnAReferenceParameterIsRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Text
+            {
+                [CompileTime(0, 3)]
+                public static int LengthOf(string value) => value.Length;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Text.LengthOf("abc"));
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR011", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void ADomainOnARefParameterIsRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 3)]
+                public static int DoubledInPlace(ref int n) => n * 2;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    int value = 2;
+                    System.Console.WriteLine(Calculator.DoubledInPlace(ref value));
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR011", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void ADomainOnAParameterWithADefaultValueIsRejected()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime(0, 3)]
+                public static int PlusOne(int n = 1) => n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.PlusOne(2));
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR011", StringComparison.Ordinal)
+        );
+    }
+
     private static string GeneratedDomain(string source)
     {
         CSharpGeneratorDriver
