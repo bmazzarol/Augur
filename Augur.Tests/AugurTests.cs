@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -49,6 +50,16 @@ public class AugurTests
             .Create(new AugurSourceGenerator())
             .RunGenerators(CreateCompilation(source))
             .GetRunResult();
+    }
+
+    // The files a run actually produced. A target Augur refuses must not appear
+    // here, otherwise the diagnostic is followed by source nobody asked for.
+    private static string[] HintNames(GeneratorDriverRunResult result)
+    {
+        return result
+            .Results.SelectMany(generatorResult => generatorResult.GeneratedSources)
+            .Select(source => source.HintName)
+            .ToArray();
     }
 
     /// <summary>
@@ -2124,5 +2135,236 @@ public class AugurTests
             diagnostics,
             diagnostic => string.Equals(diagnostic.Id, "AUGUR003", StringComparison.Ordinal)
         );
+    }
+
+    [Fact]
+    public void PrivateTargetIsRejectedWithAUGUR015()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                private static int Add(int a, int b) => a + b;
+
+                public static int Run()
+                {
+                    return Add(2, 3);
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR015", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Add.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void TargetInAPrivateNestedTypeIsRejectedWithAUGUR015()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                private static class Inner
+                {
+                    [CompileTime]
+                    public static int Add(int a, int b) => a + b;
+                }
+
+                public static int Run()
+                {
+                    return Inner.Add(2, 3);
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR015", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Add.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void TargetInAFileScopedTypeIsRejectedWithAUGUR015()
+    {
+        var source = """
+            using Augur;
+
+            file static class Holder
+            {
+                [CompileTime]
+                public static int Add(int a, int b) => a + b;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Holder.Add(2, 3));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        var diagnostic = result
+            .Diagnostics.Where(candidate =>
+                string.Equals(candidate.Id, "AUGUR015", StringComparison.Ordinal)
+            )
+            .Single();
+        Assert.Contains(
+            "file scoped",
+            diagnostic.GetMessage(CultureInfo.InvariantCulture),
+            StringComparison.OrdinalIgnoreCase
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Add.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void ProtectedTargetIsRejectedWithAUGUR015()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                protected static int Add(int a, int b) => a + b;
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR015", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void TheAccessibilityDiagnosticPointsAtTheAttribute()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                private static int Add(int a, int b) => a + b;
+            }
+            """;
+
+        var diagnostic = RunGenerator(source)
+            .Diagnostics.First(candidate =>
+                string.Equals(candidate.Id, "AUGUR015", StringComparison.Ordinal)
+            );
+        var location = diagnostic.Location;
+        var line = location.GetLineSpan().StartLinePosition.Line;
+        var text = source.Split('\n')[line].Trim();
+        Assert.Equal("[CompileTime]", text);
+    }
+
+    [Fact]
+    public void APrivateTargetFailsARealBuildWithAUGUR015()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                private static int Add(int a, int b) => a + b;
+
+                public static int Run()
+                {
+                    return Add(2, 3);
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Run());
+                }
+            }
+            """;
+
+        // The build has to stop at the attribute. Before AUGUR015 the same source
+        // got as far as the wrapper compilation and failed as AUGUR006 with CS0122
+        // quoted from a file nobody wrote.
+        Action run = () => RunConsumer(source);
+        var failure = Assert.Throws<InvalidOperationException>(run);
+        Assert.Contains("AUGUR015", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("AUGUR006", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InternalTargetIsFrozen()
+    {
+        var source = """
+            using Augur;
+
+            internal static class Calculator
+            {
+                [CompileTime(0, 9)]
+                internal static int SquarePlusOne(int value) => value * value + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.SquarePlusOne(3));
+                    var runtime = 4;
+                    System.Console.WriteLine(Calculator.SquarePlusOne(runtime));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("10\n17", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PrivateHelperCalledByATargetStillFreezes()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Twice() => Helper() + Helper();
+
+                private static int Helper() => 21;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Twice());
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("42", output, StringComparison.Ordinal);
     }
 }
