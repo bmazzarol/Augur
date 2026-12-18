@@ -157,8 +157,8 @@ internal static class AugurRenderer
         int index
     )
     {
-        var interceptorName =
-            target.MethodName + "_CompileTime" + index.ToString(CultureInfo.InvariantCulture);
+        var suffix = index.ToString(CultureInfo.InvariantCulture);
+        var interceptorName = target.MethodName + "_CompileTime" + suffix;
 
         if (value.IsTable)
         {
@@ -172,22 +172,33 @@ internal static class AugurRenderer
             }
             else
             {
-                AppendDomainTable(builder, target, value, index, interceptorName);
+                AppendDomainTable(builder, target, value, suffix, interceptorName);
             }
 
             return;
         }
 
-        // A frozen value that the caller can modify is written into the
-        // interceptor body, so each call builds its own instance. A value that
-        // cannot be modified is cached in a static and returned by reference.
+        AppendScalar(builder, target, value, suffix, interceptorName);
+    }
+
+    // A frozen value that the caller can modify is written into the interceptor
+    // body, so each call builds its own instance. A value that cannot be modified
+    // is cached in a static and returned by reference.
+    private static void AppendScalar(
+        StringBuilder builder,
+        AugurTarget target,
+        ComputedValue value,
+        string suffix,
+        string interceptorName
+    )
+    {
         if (!value.IsMutable)
         {
             builder
                 .Append("        private static readonly ")
                 .Append(target.ReturnTypeDisplay)
                 .Append(" _compileTime_")
-                .Append(index.ToString(CultureInfo.InvariantCulture))
+                .Append(suffix)
                 .Append(" = ")
                 .Append(value.Serialized)
                 .AppendLine(";");
@@ -203,10 +214,7 @@ internal static class AugurRenderer
         }
         else
         {
-            builder
-                .Append("            return _compileTime_")
-                .Append(index.ToString(CultureInfo.InvariantCulture))
-                .AppendLine(";");
+            builder.Append("            return _compileTime_").Append(suffix).AppendLine(";");
         }
 
         builder.AppendLine("        }");
@@ -217,7 +225,7 @@ internal static class AugurRenderer
         StringBuilder builder,
         AugurTarget target,
         ComputedValue value,
-        int index,
+        string suffix,
         string interceptorName
     )
     {
@@ -227,7 +235,7 @@ internal static class AugurRenderer
             .Append("        private static readonly ")
             .Append(target.ReturnTypeDisplay)
             .Append("[] _domain_")
-            .Append(index.ToString(CultureInfo.InvariantCulture))
+            .Append(suffix)
             .Append(" = ")
             .Append(value.Serialized)
             .AppendLine(";");
@@ -251,7 +259,7 @@ internal static class AugurRenderer
         builder.AppendLine("            }");
         builder
             .Append("            return _domain_")
-            .Append(index.ToString(CultureInfo.InvariantCulture))
+            .Append(suffix)
             .Append('[')
             .Append(IndexExpression(target))
             .AppendLine("];");

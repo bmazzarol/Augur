@@ -420,63 +420,102 @@ namespace Augur
             return null;
         }
 
-        var argumentExpressions = new List<string>();
-        string? invalidArgument = null;
-
-        var arguments = invocation.ArgumentList.Arguments;
-        for (var i = 0; i < arguments.Count; i++)
-        {
-            invalidArgument = FindVariableReference(
-                arguments[i].Expression,
-                context.SemanticModel,
-                cancellationToken
-            );
-            if (invalidArgument is not null)
-            {
-                break;
-            }
-
-            argumentExpressions.Add(arguments[i].Expression.ToString());
-        }
-
-        ImmutableArray<string> intercepts = ImmutableArray<string>.Empty;
-        bool notInterceptable = false;
-
-        try
-        {
-            var location = context.SemanticModel.GetInterceptableLocation(
-                invocation,
-                cancellationToken
-            );
-            if (location is null)
-            {
-                notInterceptable = true;
-            }
-            else
-            {
-                // The attribute is fully qualified; the renderer emits a
-                // file-local InterceptsLocationAttribute declaration that
-                // this name resolves to.
-                intercepts = ImmutableArray.Create(location.GetInterceptsLocationAttributeSyntax());
-            }
-        }
-        catch (Exception)
-        {
-            // Interceptors are unavailable on this compilation (LangVersion
-            // below 12). The invocation still needs to be reported so the user
-            // learns why nothing was frozen.
-            notInterceptable = true;
-        }
+        var (argumentExpressions, invalidArgument) = ReadArguments(
+            invocation,
+            context.SemanticModel,
+            cancellationToken
+        );
+        var (intercepts, notInterceptable) = ReadIntercepts(
+            invocation,
+            context.SemanticModel,
+            cancellationToken
+        );
 
         return new AugurInvocation(
             MethodKey(method),
-            argumentExpressions.ToImmutableArray(),
+            argumentExpressions,
             intercepts,
             invocation.SyntaxTree,
             invocation.Span,
             invalidArgument,
             notInterceptable
         );
+    }
+
+    // Every argument has to be a literal the wrapper can re-evaluate. A variable
+    // or an expression that reads one is reported as AUGUR005.
+    private static (
+        ImmutableArray<string> ArgumentExpressions,
+        string? InvalidArgument
+    ) ReadArguments(
+        InvocationExpressionSyntax invocation,
+        SemanticModel semanticModel,
+        CancellationToken cancellationToken
+    )
+    {
+        var arguments = invocation.ArgumentList.Arguments;
+        var invalidArgument = arguments
+            .Select(argument =>
+                FindVariableReference(argument.Expression, semanticModel, cancellationToken)
+            )
+            .FirstOrDefault(problem => problem is not null);
+
+        if (invalidArgument is not null)
+        {
+            return (ImmutableArray<string>.Empty, invalidArgument);
+        }
+
+        return (
+            arguments.Select(argument => argument.Expression.ToString()).ToImmutableArray(),
+            null
+        );
+    }
+
+    // The intercepts attribute is the call site the compiler will route. When
+    // interceptors are unavailable (LangVersion below 12) the invocation is
+    // still recorded so the user learns why nothing was frozen.
+    private static (ImmutableArray<string> Intercepts, bool NotInterceptable) ReadIntercepts(
+        InvocationExpressionSyntax invocation,
+        SemanticModel semanticModel,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            var location = semanticModel.GetInterceptableLocation(invocation, cancellationToken);
+            if (location is null)
+            {
+                return (ImmutableArray<string>.Empty, true);
+            }
+
+            // The attribute is fully qualified; the renderer emits a file-local
+            // InterceptsLocationAttribute declaration that this name resolves to.
+            return (ImmutableArray.Create(location.GetInterceptsLocationAttributeSyntax()), false);
+        }
+        catch (Exception)
+        {
+            return (ImmutableArray<string>.Empty, true);
+        }
+    }
+
+    private static List<AugurInvocation> InvocationsForTarget(
+        ImmutableArray<AugurInvocation?> invocations,
+        AugurTarget target
+    )
+    {
+        var matches = new List<AugurInvocation>();
+        foreach (var invocation in invocations)
+        {
+            if (
+                invocation is AugurInvocation value
+                && string.Equals(value.MethodKey, target.MethodKey, StringComparison.Ordinal)
+            )
+            {
+                matches.Add(value);
+            }
+        }
+
+        return matches;
     }
 
     private static void ProcessTarget(
@@ -496,18 +535,7 @@ namespace Augur
             return;
         }
 
-        var methodInvocations = new List<AugurInvocation>();
-        foreach (var invocation in invocations)
-        {
-            if (
-                invocation is AugurInvocation value
-                && string.Equals(value.MethodKey, target.MethodKey, StringComparison.Ordinal)
-            )
-            {
-                methodInvocations.Add(value);
-            }
-        }
-
+        var methodInvocations = InvocationsForTarget(invocations, target);
         if (methodInvocations.Count == 0)
         {
             return;
@@ -786,28 +814,49 @@ namespace Augur
 
         if (!emitResult.Success)
         {
-            var messages = emitResult
-                .Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
-                .Take(5)
-                .Select(diagnostic => diagnostic.ToString());
-
             return FirebreakPipeline.Err<Type>(
-                GenerationError.AtFormat(
-                    AugurDescriptors.ExecutionEmitFailed,
-                    attributeNode,
-                    target.MethodName,
-                    Concatenate(messages, "; ")
-                )
+                EmitFailure(emitResult.Diagnostics, attributeNode, target)
             );
         }
 
-        // AssemblyResolve handlers are process wide, so the resolver is
-        // removed in the finally block to keep the compiler clean.
+        return LoadWrapper(executionCompilation, peStream, targetIndex, attributeNode, target);
+    }
+
+    private static GenerationError EmitFailure(
+        ImmutableArray<Diagnostic> diagnostics,
+        SyntaxNode attributeNode,
+        AugurTarget target
+    )
+    {
+        var messages = diagnostics
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            .Take(5)
+            .Select(diagnostic => diagnostic.ToString());
+
+        return GenerationError.AtFormat(
+            AugurDescriptors.ExecutionEmitFailed,
+            attributeNode,
+            target.MethodName,
+            Concatenate(messages, "; ")
+        );
+    }
+
+    // The wrapper bytes are loaded back into the compiler process to get the
+    // frozen values. AssemblyResolve handlers are process wide, so the resolver
+    // is removed in the finally block to keep the compiler clean.
+    private static Result<Type> LoadWrapper(
+        Compilation compilation,
+        MemoryStream peStream,
+        int targetIndex,
+        SyntaxNode attributeNode,
+        AugurTarget target
+    )
+    {
         ResolveEventHandler? resolver = null;
         try
         {
-            var assemblyPaths = ReferencePaths(executionCompilation);
-            resolver = (_, args) => ResolveAssembly(args.Name, assemblyPaths);
+            var assemblyPaths = ReferencePaths(compilation);
+            resolver = (sender, args) => ResolveAssembly(args.Name, assemblyPaths);
 
             var assembly = Assembly.Load(peStream.ToArray());
             var wrapperType = assembly.GetType(
@@ -902,21 +951,11 @@ namespace Augur
             );
         }
 
-        var text = frozenValue.Text;
-        var entries = frozenValue.Entries;
-        var frozenType = frozenValue.FrozenType;
-
-        var limit = target.HasDomain ? MaxDomainSerializedLength : MaxSerializedLength;
-        if (text.Length > limit)
+        var sized = WithinLimit(frozenValue, target, attributeNode);
+        if (!sized.Try(out var limited))
         {
             return FirebreakPipeline.Err<ComputedValue>(
-                GenerationError.AtFormat(
-                    AugurDescriptors.FrozenValueTooLarge,
-                    attributeNode,
-                    target.MethodName,
-                    text.Length.ToString(CultureInfo.InvariantCulture),
-                    limit.ToString(CultureInfo.InvariantCulture)
-                )
+                sized is Err<FrozenResult> failure ? failure.Errors : []
             );
         }
 
@@ -926,11 +965,36 @@ namespace Augur
 
         return FirebreakPipeline.Ok(
             new ComputedValue(
-                text,
+                limited.Text,
                 intercepts,
-                frozenType is not null && AugurSerializer.IsMutable(frozenType),
+                limited.FrozenType is not null && AugurSerializer.IsMutable(limited.FrozenType),
                 target.HasDomain,
-                entries
+                limited.Entries
+            )
+        );
+    }
+
+    // A frozen value has to fit in the generated file. A domain gets a larger
+    // budget than a single value because the whole range is written out.
+    private static Result<FrozenResult> WithinLimit(
+        FrozenResult frozen,
+        AugurTarget target,
+        SyntaxNode attributeNode
+    )
+    {
+        var limit = target.HasDomain ? MaxDomainSerializedLength : MaxSerializedLength;
+        if (frozen.Text.Length <= limit)
+        {
+            return FirebreakPipeline.Ok(frozen);
+        }
+
+        return FirebreakPipeline.Err<FrozenResult>(
+            GenerationError.AtFormat(
+                AugurDescriptors.FrozenValueTooLarge,
+                attributeNode,
+                target.MethodName,
+                frozen.Text.Length.ToString(CultureInfo.InvariantCulture),
+                limit.ToString(CultureInfo.InvariantCulture)
             )
         );
     }
@@ -1110,50 +1174,12 @@ namespace Augur
         {
             if (target.HasDomain)
             {
-                // A domain is evaluated in the compiler as one loop, so the
-                // cost is one call per value in the range and one table in the
-                // generated file.
-                var count = target.DomainMax - target.DomainMin + 1;
-                calls
-                    .Append("    public static object Call")
-                    .Append(i.ToString(CultureInfo.InvariantCulture))
-                    .AppendLine("()");
-                calls.AppendLine("    {");
-                calls
-                    .Append("        var table = new global::System.Collections.Generic.List<")
-                    .Append(target.ReturnTypeDisplay)
-                    .Append('>')
-                    .Append('(')
-                    .Append(count.ToString(CultureInfo.InvariantCulture))
-                    .AppendLine(");");
-                calls
-                    .Append("        for (int index = 0; index < ")
-                    .Append(count.ToString(CultureInfo.InvariantCulture))
-                    .AppendLine("; index++)");
-                calls.AppendLine("        {");
-                calls
-                    .Append("            table.Add(")
-                    .Append(target.FullyQualifiedName)
-                    .Append("((")
-                    .Append(target.Parameters[0].TypeDisplay)
-                    .Append(")(")
-                    .Append(target.DomainMin.ToString(CultureInfo.InvariantCulture))
-                    .AppendLine(" + index)));");
-                calls.AppendLine("        }");
-                calls.AppendLine("        return table;");
-                calls.AppendLine("    }");
-                continue;
+                AppendDomainCall(calls, target, i);
             }
-
-            var arguments = Concatenate(groups[i].Invocations[0].ArgumentExpressions, ", ");
-            calls
-                .Append("    public static object Call")
-                .Append(i.ToString(CultureInfo.InvariantCulture))
-                .Append("() => ")
-                .Append(target.FullyQualifiedName)
-                .Append('(')
-                .Append(arguments)
-                .AppendLine(");");
+            else
+            {
+                AppendDirectCall(calls, target, groups[i], i);
+            }
         }
 
         var wrapper = new StringBuilder();
@@ -1177,6 +1203,56 @@ namespace Augur
         wrapper.AppendLine("}");
 
         return wrapper.ToString();
+    }
+
+    // A domain is evaluated in the compiler as one loop, so the cost is one call
+    // per value in the range and one table in the generated file.
+    private static void AppendDomainCall(StringBuilder calls, AugurTarget target, int index)
+    {
+        var count = target.DomainMax - target.DomainMin + 1;
+        calls
+            .Append("    public static object Call")
+            .Append(index.ToString(CultureInfo.InvariantCulture))
+            .AppendLine("()")
+            .AppendLine("    {")
+            .Append("        var table = new global::System.Collections.Generic.List<")
+            .Append(target.ReturnTypeDisplay)
+            .Append('>')
+            .Append('(')
+            .Append(count.ToString(CultureInfo.InvariantCulture))
+            .AppendLine(");")
+            .Append("        for (int index = 0; index < ")
+            .Append(count.ToString(CultureInfo.InvariantCulture))
+            .AppendLine("; index++)")
+            .AppendLine("        {")
+            .Append("            table.Add(")
+            .Append(target.FullyQualifiedName)
+            .Append("((")
+            .Append(target.Parameters[0].TypeDisplay)
+            .Append(")(")
+            .Append(target.DomainMin.ToString(CultureInfo.InvariantCulture))
+            .AppendLine(" + index)));")
+            .AppendLine("        }")
+            .AppendLine("        return table;")
+            .AppendLine("    }");
+    }
+
+    private static void AppendDirectCall(
+        StringBuilder calls,
+        AugurTarget target,
+        ArgumentGroup group,
+        int index
+    )
+    {
+        var arguments = Concatenate(group.Invocations[0].ArgumentExpressions, ", ");
+        calls
+            .Append("    public static object Call")
+            .Append(index.ToString(CultureInfo.InvariantCulture))
+            .Append("() => ")
+            .Append(target.FullyQualifiedName)
+            .Append('(')
+            .Append(arguments)
+            .AppendLine(");");
     }
 
     private static Dictionary<string, string> ReferencePaths(Compilation compilation)
