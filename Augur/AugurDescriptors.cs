@@ -8,6 +8,8 @@ namespace Augur;
 /// </summary>
 internal static class AugurDescriptors
 {
+    private const string Category = "Augur";
+
     /// <summary>
     /// Only static methods can be executed at compile time.
     /// </summary>
@@ -15,7 +17,7 @@ internal static class AugurDescriptors
         "AUGUR001",
         "Method must be static",
         "[CompileTime] method '{0}' must be static because there is no instance to construct at compile time",
-        "Augur",
+        Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "Augur runs the annotated method in the compiler process. Instance methods need an object, and Augur will not invent one."
@@ -30,7 +32,7 @@ internal static class AugurDescriptors
             "AUGUR002",
             "Generic methods are not supported",
             "[CompileTime] method '{0}' is generic; Augur supports only non-generic methods in this release",
-            "Augur",
+            Category,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true,
             description: "Augur freezes the result of each call into a static field. Generic methods would need a frozen value per type argument, which Tier 1 does not support."
@@ -44,7 +46,7 @@ internal static class AugurDescriptors
         "AUGUR003",
         "Unsupported return type",
         "[CompileTime] method '{0}' returns '{1}' which cannot be serialized to C# source. Supported types are the primitives, string, char and collections of them.",
-        "Augur",
+        Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "Augur embeds the result of the method in the generated source. Only primitive types, strings and collections of primitives can be written back as literals."
@@ -59,7 +61,7 @@ internal static class AugurDescriptors
         "AUGUR004",
         "Frozen value is too large to emit",
         "[CompileTime] method '{0}' produces a value that serializes to {1} characters. Augur writes frozen values as literals, and the limit is {2} characters.",
-        "Augur",
+        Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "Augur inlines the frozen value at every call site. A value larger than the limit makes the generated file unreadable and the build slower for no gain."
@@ -73,7 +75,7 @@ internal static class AugurDescriptors
         "AUGUR005",
         "Argument must be a constant expression",
         "Argument '{0}' of [CompileTime] method '{1}' is not a constant expression. Augur can only evaluate literals and expressions of literals, consts and enum members.",
-        "Augur",
+        Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "Augur executes the method at compile time, so every argument must be evaluable without any runtime state."
@@ -86,7 +88,7 @@ internal static class AugurDescriptors
         "AUGUR006",
         "Compile-time execution failed to compile",
         "Augur could not compile the host project to execute [CompileTime] method '{0}': {1}",
-        "Augur",
+        Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "Augur emits the compilation in memory to run the annotated method. If the project does not compile, the method cannot run."
@@ -99,7 +101,7 @@ internal static class AugurDescriptors
         "AUGUR007",
         "Compile-time execution threw",
         "[CompileTime] method '{0}' threw during compile-time execution: {1}",
-        "Augur",
+        Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "A [CompileTime] method should be a pure function of its arguments. Exceptions during execution are reported as diagnostics."
@@ -112,7 +114,7 @@ internal static class AugurDescriptors
         "AUGUR008",
         "Result serialization failed",
         "Augur could not serialize the result of [CompileTime] method '{0}': {1}",
-        "Augur",
+        Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "The method ran at compile time, but the returned value could not be turned into a C# literal."
@@ -127,7 +129,7 @@ internal static class AugurDescriptors
             "AUGUR009",
             "Interceptors require C# 12 or later",
             "Augur replaces calls to [CompileTime] method '{0}' with an interceptor, which requires LangVersion 12 or later",
-            "Augur",
+            Category,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true,
             description: "Augur uses interceptors to substitute the frozen result at each call site. Interceptors are available from C# 12."
@@ -141,7 +143,7 @@ internal static class AugurDescriptors
         "AUGUR011",
         "Frozen domain is not usable",
         "[CompileTime] method '{0}' declares a domain {1} that is not usable: a domain needs one integral parameter with no ref or default, constant integer bounds the parameter type can represent, min not greater than max, and no more than {2} values",
-        "Augur",
+        Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "A domain turns a [CompileTime] method into a lookup table. The interceptor indexes that table with the argument, so the method must take exactly one integral argument, the bounds must be constants the argument type can hold, and the table must fit in the build."
@@ -154,7 +156,7 @@ internal static class AugurDescriptors
         "AUGUR010",
         "Call site could not be intercepted",
         "Augur could not intercept this call to [CompileTime] method '{0}', so it will run at runtime instead",
-        "Augur",
+        Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
         description: "Some calls cannot be intercepted by Roslyn. The frozen value is not used for that call site."

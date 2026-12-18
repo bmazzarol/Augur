@@ -155,7 +155,9 @@ internal static class AugurSerializer
             if (type.GetArrayRank() > 1)
             {
                 throw new NotSupportedException(
-                    "a rank " + type.GetArrayRank() + " array has no literal form"
+                    "a rank "
+                        + type.GetArrayRank().ToString(CultureInfo.InvariantCulture)
+                        + " array has no literal form"
                 );
             }
 
