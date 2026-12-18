@@ -46,6 +46,18 @@ public static class Answers
     // call with a runtime argument is still a lookup.
     [CompileTime(0, 12)]
     public static int Triangle(int n) => n * (n + 1) / 2;
+
+    // The bounds do not have to be literals. MaxIndent is a const, and Augur
+    // reads it from the semantic model.
+    private const int MaxIndent = 4;
+
+    [CompileTime(min: 0, max: MaxIndent)]
+    public static string Indent(int n) => new string(' ', n);
+
+    // A result that can be modified cannot live in a shared static table, so
+    // this domain is emitted as a switch and each call builds its own array.
+    [CompileTime(1, 4)]
+    public static char[] Rule(int width) => new char[width];
 }
 
 public static class Program
@@ -61,5 +73,7 @@ public static class Program
         int rows = args.Length == 0 ? 7 : args.Length;
         Console.WriteLine("triangle of " + rows + " = " + Answers.Triangle(rows));
         Console.WriteLine("triangle of 13 = " + Answers.Triangle(13));
+        Console.WriteLine("indent of 3 = \"" + Answers.Indent(3) + "\"");
+        Console.WriteLine("rule of 6 = " + new string(Answers.Rule(6)));
     }
 }
