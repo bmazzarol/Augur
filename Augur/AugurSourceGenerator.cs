@@ -191,6 +191,32 @@ namespace Augur
                 var invocationList = data.Item2;
                 var hintNames = new HintNameRegistry();
 
+                // A target that is refused still has to be refused before anything
+                // runs. An accepted target can call a rejected one, and the wrapper
+                // for the accepted target would execute the rejected body. Validating
+                // every target first means no target is executed while any target is
+                // invalid, so the code Augur says it will not run never runs.
+                var anyInvalid = false;
+                foreach (var candidate in targetList)
+                {
+                    if (candidate is not AugurTarget target)
+                    {
+                        continue;
+                    }
+
+                    var validation = ValidateTarget(target);
+                    if (validation.IsErr)
+                    {
+                        spc.ReportDiagnostics(validation);
+                        anyInvalid = true;
+                    }
+                }
+
+                if (anyInvalid)
+                {
+                    return;
+                }
+
                 for (var index = 0; index < targetList.Length; index++)
                 {
                     if (targetList[index] is AugurTarget target)
@@ -863,14 +889,22 @@ namespace Augur
             return ImmutableArray<string>.Empty;
         }
 
+        var unevaluated = UnevaluatedOperands(body);
         var found = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in body.DescendantNodes())
         {
+            if (unevaluated.Contains(node))
+            {
+                continue;
+            }
+
             if (
                 node is not InvocationExpressionSyntax
                 && node is not MemberAccessExpressionSyntax
                 && node is not ObjectCreationExpressionSyntax
+                && node is not ImplicitObjectCreationExpressionSyntax
+                && node is not IdentifierNameSyntax
             )
             {
                 continue;
@@ -900,11 +934,56 @@ namespace Augur
         return found.Count == 0 ? ImmutableArray<string>.Empty : found.ToImmutableArray();
     }
 
+    // nameof(x) is a compile time string, not a read of x, so the symbols written
+    // inside it are not calls the compiler will make. Skipping them keeps
+    // nameof(System.DateTime.Now) out of trouble.
+    private static HashSet<SyntaxNode> UnevaluatedOperands(SyntaxNode body)
+    {
+        var skipped = new HashSet<SyntaxNode>();
+        foreach (var node in body.DescendantNodes())
+        {
+            if (node is not InvocationExpressionSyntax invocation)
+            {
+                continue;
+            }
+
+            if (
+                invocation.Expression is not IdentifierNameSyntax identifier
+                || !string.Equals(
+                    identifier.Identifier.ValueText,
+                    "nameof",
+                    StringComparison.Ordinal
+                )
+            )
+            {
+                continue;
+            }
+
+            foreach (var argument in invocation.ArgumentList.Arguments)
+            {
+                foreach (var operand in argument.DescendantNodesAndSelf())
+                {
+                    skipped.Add(operand);
+                }
+            }
+        }
+
+        return skipped;
+    }
+
     // The name Augur reports is the one the author sees in the editor, not the
     // display string Roslyn uses internally, so the diagnostic reads
     // "System.DateTime.Now" instead of a global namespace prefix.
     private static string? OffendingSymbol(ISymbol symbol)
     {
+        // A bare type name is a side effect too, which is how "Random" reached
+        // the body without a call through "using static".
+        if (symbol is INamedTypeSymbol type)
+        {
+            var qualified = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            return OutsideTheCompilation.Contains(qualified) ? Shorten(qualified) : null;
+        }
+
         var container = symbol.ContainingSymbol;
         if (container is null)
         {
