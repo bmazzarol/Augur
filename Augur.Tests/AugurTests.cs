@@ -1484,6 +1484,168 @@ public class AugurTests
         );
     }
 
+    // A domain that covers every value of its argument type is the one case
+    // where the switch in the generated interceptor has no reachable fallback
+    // arm. That is legal C#, but it is easy to emit a dead arm the compiler
+    // rejects.
+    [Fact]
+    public void ADomainThatCoversEveryValueOfTheArgumentStillCompiles()
+    {
+        var source = """
+            using Augur;
+
+            public static class Table
+            {
+                [CompileTime(0, 255)]
+                public static byte[] Bytes(byte value)
+                {
+                    Console.WriteLine("real");
+                    return new byte[] { value };
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Table.Bytes(7).Length);
+                    Console.WriteLine(Table.Bytes(byte.MaxValue).Length);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Equal("1\n1", output.Trim());
+        Assert.DoesNotContain("real", output, StringComparison.Ordinal);
+    }
+
+    // A char domain cannot be matched by integer switch arms, so the generated
+    // interceptor widens the argument before switching.
+    [Fact]
+    public void ACharDomainWritesSwitchArmsTheArgumentTypeAccepts()
+    {
+        var source = """
+            using Augur;
+
+            public static class Rule
+            {
+                [CompileTime('a', 'c')]
+                public static char[] Match(char letter)
+                {
+                    return new char[] { letter };
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Rule.Match('b')[0]);
+                    Console.WriteLine(Rule.Match('z')[0]);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("b", output, StringComparison.Ordinal);
+        Assert.Contains("z", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADomainAtTheBottomOfIntIsRenderedWithoutOverflow()
+    {
+        var source = """
+            using Augur;
+
+            public static class Edge
+            {
+                [CompileTime(int.MinValue, int.MinValue + 2)]
+                public static int Describe(int value)
+                {
+                    Console.WriteLine("real");
+                    return value == int.MinValue ? -1 : 1;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Edge.Describe(int.MinValue));
+                    Console.WriteLine(Edge.Describe(int.MinValue + 2));
+                    Console.WriteLine(Edge.Describe(0));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        // The two in-domain answers come from the table; the third is outside
+        // the domain, so the real method runs.
+        Assert.Equal("-1\n1\nreal\n1", output.Trim());
+    }
+
+    // C# attribute arguments can mix constructor positional arguments with
+    // property assignments, so [CompileTime(0, 3, Max = 2)] narrows to 0..2
+    // rather than being rejected as a duplicate bound.
+    [Fact]
+    public void PropertyBoundsOverrideTheConstructorBounds()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public class Clamped
+            {
+                [CompileTime(0, 3, Max = 2)]
+                public static int Twice(int value)
+                {
+                    return value * 2;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Clamped.Twice(2));
+                    Console.WriteLine(Clamped.Twice(3));
+                }
+            }
+            """;
+
+        var generated = GeneratedDomain(source);
+        // The constructor sets 0..3 and the property narrows it to 0..2.
+        Assert.Contains("value < 0 || value > 2", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NamedConstructorBoundsAreReadInOrder()
+    {
+        var source = """
+            using Augur;
+
+            public class Clamped
+            {
+                [CompileTime(min: 1, max: 4)]
+                public static int Twice(int value)
+                {
+                    return value * 2;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Clamped.Twice(3));
+                }
+            }
+            """;
+
+        var generated = GeneratedDomain(source);
+        Assert.Contains("value < 1 || value > 4", generated, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AFrozenDictionaryKeepsItsEntriesButNotItsComparer()
     {

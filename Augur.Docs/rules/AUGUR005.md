@@ -33,13 +33,13 @@ range during the build, so a call with an argument the compiler does not know is
 intercepted with a table lookup instead of reported here:
 
 ```csharp
+Console.WriteLine(Text.Pad(GetRowCount())); // intercepted, no AUGUR005
+
 public static class Text
 {
     [CompileTime(0, 255)]
     public static string Pad(int n) => new string('0', n);
 }
-
-Console.WriteLine(Text.Pad(GetRowCount())); // intercepted, no AUGUR005
 ```
 
 See [AUGUR011](AUGUR011.md) for what makes a domain usable.

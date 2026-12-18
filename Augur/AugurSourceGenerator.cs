@@ -293,16 +293,47 @@ namespace Augur
         var bounds = new int[2];
         var claimed = new bool[2];
 
+        // Constructor arguments first: positional ones fill the next free slot,
+        // a name fills the slot it names.
         foreach (var argument in arguments)
         {
+            if (argument.NameEquals is not null)
+            {
+                continue;
+            }
+
             if (!TryReadConstant(argument.Expression, semanticModel, out int value))
             {
                 return null;
             }
 
-            var name = argument.NameColon?.Name.ToString() ?? argument.NameEquals?.Name.ToString();
+            var name = argument.NameColon?.Name.ToString();
             var slot = name is null ? NextFreeSlot(claimed) : BoundSlot(name);
             if (slot < 0 || claimed[slot])
+            {
+                return null;
+            }
+
+            bounds[slot] = value;
+            claimed[slot] = true;
+        }
+
+        // Then the property assignments, which override what the constructor set.
+        // [CompileTime(0, 3, Max = 2)] declares 0..2, not a duplicate bound.
+        foreach (var argument in arguments)
+        {
+            if (argument.NameEquals is null)
+            {
+                continue;
+            }
+
+            if (!TryReadConstant(argument.Expression, semanticModel, out int value))
+            {
+                return null;
+            }
+
+            var slot = BoundSlot(argument.NameEquals.Name.ToString());
+            if (slot < 0)
             {
                 return null;
             }
@@ -780,15 +811,33 @@ namespace Augur
             : GroupByArguments(invocations);
         var attributeNode = target.Tree.GetRoot().FindNode(target.AttributeSpan);
 
-        var compiled = CompileWrapper(target, compilation, groups, targetIndex, attributeNode);
-        if (compiled.Try(out var wrapperType))
-        {
-            return FreezeValues(wrapperType, target, groups, attributeNode);
-        }
-
-        return FirebreakPipeline.Err<ImmutableArray<ComputedValue>>(
-            compiled is Err<Type> failure ? failure.Errors : []
+        // The wrapper is executed inside the compiler process, so its referenced
+        // assemblies have to resolve while the frozen values are computed. The
+        // handler is process wide, so it is registered for the whole freeze and
+        // removed in the finally to keep the compiler clean.
+        var assemblyPaths = ReferencePaths(compilation);
+        var resolver = new ResolveEventHandler(
+            (_, args) => ResolveAssembly(args.Name, assemblyPaths)
         );
+
+        try
+        {
+            AppDomain.CurrentDomain.AssemblyResolve += resolver;
+
+            var compiled = CompileWrapper(target, compilation, groups, targetIndex, attributeNode);
+            if (compiled.Try(out var wrapperType))
+            {
+                return FreezeValues(wrapperType, target, groups, attributeNode);
+            }
+
+            return FirebreakPipeline.Err<ImmutableArray<ComputedValue>>(
+                compiled is Err<Type> failure ? failure.Errors : []
+            );
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.AssemblyResolve -= resolver;
+        }
     }
 
     private static Result<Type> CompileWrapper(
@@ -819,7 +868,7 @@ namespace Augur
             );
         }
 
-        return LoadWrapper(executionCompilation, peStream, targetIndex, attributeNode, target);
+        return LoadWrapper(peStream, targetIndex, attributeNode, target);
     }
 
     private static GenerationError EmitFailure(
@@ -845,44 +894,29 @@ namespace Augur
     // frozen values. AssemblyResolve handlers are process wide, so the resolver
     // is removed in the finally block to keep the compiler clean.
     private static Result<Type> LoadWrapper(
-        Compilation compilation,
         MemoryStream peStream,
         int targetIndex,
         SyntaxNode attributeNode,
         AugurTarget target
     )
     {
-        ResolveEventHandler? resolver = null;
-        try
-        {
-            var assemblyPaths = ReferencePaths(compilation);
-            resolver = (sender, args) => ResolveAssembly(args.Name, assemblyPaths);
+        var assembly = Assembly.Load(peStream.ToArray());
+        var wrapperType = assembly.GetType(
+            WrapperNamespace + ".Wrapper_" + targetIndex.ToString(CultureInfo.InvariantCulture)
+        );
 
-            var assembly = Assembly.Load(peStream.ToArray());
-            var wrapperType = assembly.GetType(
-                WrapperNamespace + ".Wrapper_" + targetIndex.ToString(CultureInfo.InvariantCulture)
+        if (wrapperType is null)
+        {
+            return FirebreakPipeline.Err<Type>(
+                GenerationError.AtFormat(
+                    AugurDescriptors.ExecutionEmitFailed,
+                    attributeNode,
+                    target.MethodName
+                )
             );
-
-            if (wrapperType is null)
-            {
-                return FirebreakPipeline.Err<Type>(
-                    GenerationError.AtFormat(
-                        AugurDescriptors.ExecutionEmitFailed,
-                        attributeNode,
-                        target.MethodName
-                    )
-                );
-            }
-
-            return FirebreakPipeline.Ok(wrapperType);
         }
-        finally
-        {
-            if (resolver is not null)
-            {
-                AppDomain.CurrentDomain.AssemblyResolve -= resolver;
-            }
-        }
+
+        return FirebreakPipeline.Ok(wrapperType);
     }
 
     private static Result<ImmutableArray<ComputedValue>> FreezeValues(

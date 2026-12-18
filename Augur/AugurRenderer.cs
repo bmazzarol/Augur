@@ -267,6 +267,14 @@ internal static class AugurRenderer
         builder.AppendLine();
     }
 
+    private static string SwitchInput(AugurTarget target)
+    {
+        var parameter = target.Parameters[0];
+        return parameter.TypeDisplay is "char" or "byte" or "sbyte" or "ushort" or "short"
+            ? "(int)" + parameter.Name
+            : parameter.Name;
+    }
+
     private static void AppendDomainSwitch(
         StringBuilder builder,
         AugurTarget target,
@@ -277,10 +285,11 @@ internal static class AugurRenderer
         AppendAttributes(builder, value);
         AppendSignature(builder, target, interceptorName);
         builder.AppendLine("        {");
-        builder
-            .Append("            return ")
-            .Append(target.Parameters[0].Name)
-            .AppendLine(" switch");
+        // A narrow parameter type is widened before the switch. A byte domain
+        // that covers every byte leaves the fallback arm unreachable, and a char
+        // domain cannot match integer arms. Switching on int keeps both shapes
+        // legal, and the fallback stays reachable.
+        builder.Append("            return ").Append(SwitchInput(target)).AppendLine(" switch");
         builder.AppendLine("            {");
         for (var entry = 0; entry < value.Entries.Length; entry++)
         {
@@ -363,7 +372,8 @@ internal static class AugurRenderer
     }
 
     // A domain with a negative lower bound is shifted by addition, so the
-    // generated index never reads as "n - -3".
+    // generated index never reads as "n - -3". The magnitude is taken in long:
+    // Math.Abs(int.MinValue) overflows, and a domain may start at int.MinValue.
     private static string DomainOffset(int domainMin)
     {
         if (domainMin == 0)
@@ -371,9 +381,10 @@ internal static class AugurRenderer
             return string.Empty;
         }
 
+        long magnitude = domainMin < 0 ? -(long)domainMin : domainMin;
         return domainMin < 0
-            ? " + " + Math.Abs(domainMin).ToString(CultureInfo.InvariantCulture)
-            : " - " + domainMin.ToString(CultureInfo.InvariantCulture);
+            ? " + " + magnitude.ToString(CultureInfo.InvariantCulture)
+            : " - " + magnitude.ToString(CultureInfo.InvariantCulture);
     }
 
     public static string SafeName(string name)

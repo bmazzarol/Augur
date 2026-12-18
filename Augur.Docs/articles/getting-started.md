@@ -53,6 +53,10 @@ Nullary methods are the most common fit: tables, strings and settings that are
 fixed at build time.
 
 ```csharp
+using Augur;
+
+Console.WriteLine(Banner.BuildBanner()); // three lines of ten asterisks
+
 public static class Banner
 {
     [CompileTime]
@@ -67,8 +71,6 @@ public static class Banner
         return string.Join("\n", lines);
     }
 }
-
-Console.WriteLine(Banner.BuildBanner()); // three lines of ten asterisks
 ```
 
 ```text
