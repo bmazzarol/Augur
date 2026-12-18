@@ -31,7 +31,8 @@ internal readonly record struct AugurTarget(
     long ParameterTypeMin,
     long ParameterTypeMax,
     bool IsAccessible,
-    string InaccessibleSymbol
+    string InaccessibleSymbol,
+    ImmutableArray<string> SideEffects
 );
 
 /// <summary>

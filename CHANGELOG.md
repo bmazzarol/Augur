@@ -51,6 +51,14 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   as `AUGUR006` with `CS0122` quoted from a file nobody wrote. The generator now
   checks the target and every type containing it before it compiles anything, and
   names the offending symbol at the attribute.
+* `AUGUR012` rejects a `[CompileTime]` method whose body reads something outside
+  the compilation. Before this the generator ran whatever the method asked for:
+  a target that called `File.WriteAllText` wrote the file during the build, and a
+  target that called `DateTime.Now` baked the build machine's clock into the
+  source. The generator scans the method body before it compiles anything and
+  reports the offending call - the clock, randomness, the file system, the
+  environment, the network, the console - at the attribute. The rejected list is
+  in [AUGUR012](Augur.Docs/rules/AUGUR012.md).
 
 ## 0.1.0-beta.1 - 17 December 2026
 

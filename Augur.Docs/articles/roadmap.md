@@ -109,10 +109,11 @@ the target's own work being done inside the compiler.
 
 **Issues.**
 
-1. **Side effects run inside the compiler.** There is no purity check. A
-   `[CompileTime]` method that writes a file writes it during the build. The
-   probe confirmed it: the file existed after `dotnet build`, before the program
-   was run. Augur executes arbitrary code in the compiler process with no guard.
+1. **Side effects run inside the compiler.** Fixed by `AUGUR012`. There was no
+   purity check: a `[CompileTime]` method that writes a file wrote it during the
+   build. The probe confirmed it - the file existed after `dotnet build`, before
+   the program was run. The generator now reads the body of every target before it
+   compiles anything and rejects the calls that reach outside the compilation.
 2. **Argument keys are textual.** `5` and `2 + 3` group correctly because
    `FindVariableReference` walks literal trees, but the key is the expression
    text. Two spellings of one value can produce two keys, two wrapper calls and
@@ -239,7 +240,7 @@ Diagnostics are added when they ship, so this list is a plan, not a claim.
 | ID | Message | Why |
 | --- | --- | --- |
 | `AUGUR011` | The declared domain is empty, inverted, too wide or not indexable | Shipped. Guards the code generation in section 3 |
-| `AUGUR012` | Target reads outside the compilation | `DateTime.Now`, `Random`, file or network access |
+| `AUGUR012` | Target reads outside the compilation | Shipped. `DateTime.Now`, `Random`, file or network access are named at the attribute before the method is run |
 | `AUGUR013` | Target is an instance or extension method | Split out of `AUGUR001`; the reason is `CS9148`, and it is unfixable |
 | `AUGUR014` | Parameter kinds cannot be reproduced in the interceptor | `out`, `ref`, `in`, `params` mismatches |
 | `AUGUR015` | A type in the target signature is not accessible from the interceptor | Shipped. The `CS0122` that used to surface inside the generated file is now reported at the attribute |

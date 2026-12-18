@@ -239,10 +239,12 @@ public class AugurTests
 
             public static class Calculator
             {
+                public static bool OriginalMethodRan;
+
                 [CompileTime]
                 public static int Add(int a, int b)
                 {
-                    System.Console.WriteLine("original method running");
+                    OriginalMethodRan = true;
                     return a + b;
                 }
             }
@@ -252,13 +254,14 @@ public class AugurTests
                 public static void Main()
                 {
                     System.Console.WriteLine(Calculator.Add(2, 3));
+                    System.Console.WriteLine(Calculator.OriginalMethodRan);
                 }
             }
             """;
 
         var output = RunConsumer(source);
         Assert.Contains("5", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("original method running", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("True", output, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "List result is generated")]
@@ -323,10 +326,12 @@ public class AugurTests
 
             public static class Primes
             {
+                public static bool MethodRan;
+
                 [CompileTime]
                 public static List<int> UpTo(int limit)
                 {
-                    Console.WriteLine("computing primes");
+                    MethodRan = true;
                     return new List<int> { 2, 3, 5, 7, 11, 13, 17, 19 };
                 }
             }
@@ -336,13 +341,14 @@ public class AugurTests
                 public static void Main()
                 {
                     Console.WriteLine(Primes.UpTo(20).Count);
+                    Console.WriteLine(Primes.MethodRan);
                 }
             }
             """;
 
         var output = RunConsumer(source);
         Assert.Contains("8", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("computing primes", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("True", output, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "Dictionary result is generated")]
@@ -1535,10 +1541,12 @@ public class AugurTests
 
             public static class Table
             {
+                public static bool MethodRan;
+
                 [CompileTime(0, 255)]
                 public static byte[] Bytes(byte value)
                 {
-                    Console.WriteLine("real");
+                    MethodRan = true;
                     return new byte[] { value };
                 }
             }
@@ -1549,13 +1557,13 @@ public class AugurTests
                 {
                     Console.WriteLine(Table.Bytes(7).Length);
                     Console.WriteLine(Table.Bytes(byte.MaxValue).Length);
+                    Console.WriteLine(Table.MethodRan);
                 }
             }
             """;
 
         var output = RunConsumer(source);
-        Assert.Equal("1\n1", output.Trim());
-        Assert.DoesNotContain("real", output, StringComparison.Ordinal);
+        Assert.Equal("1\n1\nFalse", output.Trim());
     }
 
     // A char domain cannot be matched by integer switch arms, so the generated
@@ -1598,10 +1606,12 @@ public class AugurTests
 
             public static class Edge
             {
+                public static bool MethodRan;
+
                 [CompileTime(int.MinValue, int.MinValue + 2)]
                 public static int Describe(int value)
                 {
-                    Console.WriteLine("real");
+                    MethodRan = true;
                     return value == int.MinValue ? -1 : 1;
                 }
             }
@@ -1612,15 +1622,17 @@ public class AugurTests
                 {
                     Console.WriteLine(Edge.Describe(int.MinValue));
                     Console.WriteLine(Edge.Describe(int.MinValue + 2));
+                    Console.WriteLine(Edge.MethodRan);
                     Console.WriteLine(Edge.Describe(0));
+                    Console.WriteLine(Edge.MethodRan);
                 }
             }
             """;
 
         var output = RunConsumer(source);
-        // The two in-domain answers come from the table; the third is outside
-        // the domain, so the real method runs.
-        Assert.Equal("-1\n1\nreal\n1", output.Trim());
+        // The two in-domain answers come from the table, so the real method never
+        // runs. The third argument is outside the domain, so it does.
+        Assert.Equal("-1\n1\nFalse\n1\nTrue", output.Trim());
     }
 
     // C# attribute arguments can mix constructor positional arguments with
@@ -2394,5 +2406,386 @@ public class AugurTests
 
         var output = RunConsumer(source);
         Assert.Contains("42", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATargetThatReadsTheClockIsRejectedWithAUGUR012()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Year() => System.DateTime.Now.Year;
+
+                public static int Run()
+                {
+                    return Year();
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Year.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void ATargetThatWritesAFileIsRejectedWithAUGUR012()
+    {
+        var source = """
+            using Augur;
+            using System.IO;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int BuildNumber()
+                {
+                    File.WriteAllText("build.txt", "1");
+                    return 1;
+                }
+            }
+            """;
+
+        var diagnostic = RunGenerator(source)
+            .Diagnostics.Where(candidate =>
+                string.Equals(candidate.Id, "AUGUR012", StringComparison.Ordinal)
+            )
+            .Single();
+        Assert.Contains(
+            "System.IO.File",
+            diagnostic.GetMessage(CultureInfo.InvariantCulture),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void ATargetThatUsesRandomIsRejectedWithAUGUR012()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Roll()
+                {
+                    return new Random().Next(1, 6);
+                }
+            }
+            """;
+
+        Assert.Contains(
+            RunGenerator(source).Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void ATargetThatReadsTheEnvironmentIsRejectedWithAUGUR012()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static string Machine()
+                {
+                    return System.Environment.GetEnvironmentVariable("HOME");
+                }
+            }
+            """;
+
+        Assert.Contains(
+            RunGenerator(source).Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void ATargetThatPrintsToTheConsoleIsRejectedWithAUGUR012()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Noisy()
+                {
+                    System.Console.WriteLine("building");
+                    return 7;
+                }
+            }
+            """;
+
+        Assert.Contains(
+            RunGenerator(source).Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void TheSideEffectDiagnosticNamesTheOffendingCall()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Year() => System.DateTime.Now.Year;
+            }
+            """;
+
+        var diagnostic = RunGenerator(source)
+            .Diagnostics.Where(candidate =>
+                string.Equals(candidate.Id, "AUGUR012", StringComparison.Ordinal)
+            )
+            .Single();
+        var message = diagnostic.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("Year", message, StringComparison.Ordinal);
+        Assert.Contains("System.DateTime.Now", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("global::", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSideEffectDiagnosticPointsAtTheAttribute()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Year() => System.DateTime.Now.Year;
+            }
+            """;
+
+        var diagnostic = RunGenerator(source)
+            .Diagnostics.First(candidate =>
+                string.Equals(candidate.Id, "AUGUR012", StringComparison.Ordinal)
+            );
+        var line = diagnostic.Location.GetLineSpan().StartLinePosition.Line;
+        Assert.Equal("[CompileTime]", source.Split('\n')[line].Trim());
+    }
+
+    [Fact]
+    public void ADateWrittenAsALiteralIsNotASideEffect()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int YearOfTheContract() => new System.DateTime(2024, 1, 1).Year;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.YearOfTheContract());
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+        Assert.Contains("2024", RunConsumer(source).Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASideEffectTargetFailsARealBuildWithAUGUR012()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Roll()
+                {
+                    return new Random().Next(1, 6);
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Calculator.Roll());
+                }
+            }
+            """;
+
+        // Without AUGUR012 the generator runs the method in the compiler, bakes the
+        // number into the source and the build succeeds. The value is a fact about
+        // that build, and nobody reading the source can tell.
+        Action run = () => RunConsumer(source);
+        var failure = Assert.Throws<InvalidOperationException>(run);
+        Assert.Contains("AUGUR012", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATargetThatReadsUtcNowIsRejectedWithAUGUR012()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public static class Report
+            {
+                [CompileTime]
+                public static string Stamp()
+                {
+                    var now = DateTime.UtcNow;
+                    return now.ToString(" yyyy-MM-dd ");
+                }
+            }
+            """;
+
+        var diagnostic = RunGenerator(source)
+            .Diagnostics.Where(candidate =>
+                string.Equals(candidate.Id, "AUGUR012", StringComparison.Ordinal)
+            )
+            .Single();
+        Assert.Contains(
+            "System.DateTime.UtcNow",
+            diagnostic.GetMessage(CultureInfo.InvariantCulture),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void ATargetThatCreatesAGuidIsRejectedWithAUGUR012()
+    {
+        var source = """
+            using Augur;
+
+            public static class Report
+            {
+                [CompileTime]
+                public static string Id() => System.Guid.NewGuid().ToString();
+            }
+            """;
+
+        Assert.Contains(
+            RunGenerator(source).Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+    }
+
+    // Augur checks the code written in the annotated method, not the code it
+    // reaches. Walking the whole call graph would need every transitively called
+    // method in the project, and the documentation says so.
+    [Fact]
+    public void ATargetThatDelegatesToAnUntouchedHelperIsNotChecked()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Year() => Stamp().Year;
+
+                private static System.DateTime Stamp() => System.DateTime.Now;
+            }
+            """;
+
+        Assert.DoesNotContain(
+            RunGenerator(source).Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+    }
+
+    // A helper that is itself annotated is checked, so the same clock read is
+    // caught when it is written in a frozen method.
+    [Fact]
+    public void AnAnnotatedHelperThatReadsTheClockIsRejectedWithAUGUR012()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Year() => Stamp().Year;
+
+                [CompileTime]
+                private static System.DateTime Stamp() => System.DateTime.Now;
+            }
+            """;
+
+        Assert.Contains(
+            RunGenerator(source).Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+    }
+
+    // The list the generator rejects has to be the list the docs publish.
+    [Fact]
+    public void TheRejectedCallsAreDocumented()
+    {
+        var page = FindDoc("Augur.Docs", "rules", "AUGUR012.md");
+        foreach (
+            var name in new[]
+            {
+                "System.DateTime.Now",
+                "System.DateTime.UtcNow",
+                "System.DateTimeOffset.Now",
+                "System.DateTimeOffset.UtcNow",
+                "System.Random",
+                "System.Guid.NewGuid",
+                "System.IO.File",
+                "System.IO.Directory",
+                "System.IO.StreamReader",
+                "System.IO.StreamWriter",
+                "System.Environment",
+                "System.Net.Http.HttpClient",
+                "System.Diagnostics.Stopwatch",
+                "System.Console",
+            }
+        )
+        {
+            Assert.Contains(name, page, StringComparison.Ordinal);
+        }
+    }
+
+    private static string FindDoc(params string[] parts)
+    {
+        var directory =
+            Path.GetDirectoryName(typeof(AugurTests).Assembly.Location)
+            ?? Environment.CurrentDirectory;
+        for (int hop = 0; hop < 8; hop++)
+        {
+            var candidate = Path.Combine(directory, Path.Join(parts));
+            if (File.Exists(candidate))
+            {
+                return File.ReadAllText(candidate);
+            }
+
+            directory = Path.GetDirectoryName(directory) ?? directory;
+        }
+
+        throw new InvalidOperationException(
+            "Could not find " + Path.Join(parts) + " from the test directory."
+        );
     }
 }
