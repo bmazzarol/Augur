@@ -4,72 +4,66 @@ Augur's ceiling is set by C# 12 interceptors, not by Augur. Everything below
 was measured against a real compiler, not guessed. Each row is a probe that
 either produced a frozen value or produced a Roslyn error.
 
-The plan is broken into numbered issues, and the issues are sequenced in the
-[worklist](worklist.md).
+The plan is broken into issues. The queue lives in the
+[issue tracker](https://github.com/bmazzarol/Augur/issues), sequenced by
+milestone, and every issue carries its own exit criteria. Labels say what kind
+of work an issue is:
+
+| Label | Meaning |
+| --- | --- |
+| `release-gate` | Phase 0. Nothing ships while these are open |
+| `diagnostics` | Phase 1. Augur explains itself better |
+| `value-surface` | Phase 2. More types can be frozen |
+| `performance` | Phase 3. Augur gets cheaper than the code it replaces |
+| `code-generation` | Phase 4. Tables and generated code, not just values |
+| `decision` | A design call that has not been made yet |
+
+## Milestones
+
+| Milestone | Contains | Definition of done |
+| --- | --- | --- |
+| v0.2 | Phase 0 and Phase 1 | Augur fails loudly, explains itself, and behaves exactly as it does today |
+| v0.3 | Phase 2 | Arrays, enums, dates and immutable collections freeze |
+| v0.4 | Phase 3 | Augur is cheaper than the code it replaces |
+| v1.0 | Phase 4 | `[CompileTime]` methods with runtime arguments generate lookup tables. This is the release the roadmap exists for |
+
+Phase 0 is the release gate. Everything after it is optional until those issues
+are closed. Phase 4 depends on Phase 0 for correctness and on Phase 3 for cost;
+it can be prototyped in parallel, but it does not ship before them.
 
 ## The measured ceiling
 
 A call is interceptable when `SemanticModel.GetInterceptableLocation(invocation)`
-returns a location and the generated interceptor's signature matches the target
-exactly. Roslyn then rewrites that one call site.
-
-| Target | Interceptable | Evidence |
-| --- | --- | --- |
-| Static ordinary method | yes | `Add(1, 2)` → `42` |
-| Nested calls, inner and outer | yes | `Add(Add(1, 1), 2)` → both sites rewritten |
-| Calls inside lambdas and LINQ bodies | yes | `Select(x => Double(x))` → `99,99,99` |
-| Field and property initialisers | yes | `static int[] Table = Sq(3);` rewritten |
-| Calls in another file | yes | location hash, not name, is the match |
-| Generic method, concrete type args at the call site | yes | `Echo(5)` frozen by `int Echo(int x)` |
-| Generic method, generic interceptor | yes | `T Echo<T>(T x)` matched `Echo(5)` |
-| Generic method, type args from an enclosing type parameter | no | `CS9144`, `P.Echo<T>(T)` vs `Echo(int)` |
-| `out` parameter | yes | signature must keep `out` |
-| `ref` / `in` parameter | yes | both work |
-| Optional parameter, omitted at the call site | yes | Roslyn passes the default value to the interceptor |
-| `params` array | yes, array form only | `Concat(params string[])` matches `Concat(string[] parts)`; arity expansion gives `CS9144` |
-| `async` method returning `Task<T>` | yes | interceptor returns `Task.FromResult(value)` |
-| Instance method | **no** | `CS9148: Interceptor must have a 'this' parameter matching parameter 'R this'` |
-| Extension method | **no** | same `CS9148`; the receiver is treated as `this` |
-| Constructor, property access, operator, method reference | **no** | `GetInterceptableLocation` returns null; not an invocation |
-| Private or nested-private types in the signature | **no** | `CS0122`, the interceptor cannot name them |
-
-Useful second-order facts:
-
-- The interceptor's **name does not have to match** the target's name. Only the
-  location hash matters. That frees the generator to emit one uniquely named
-  interceptor per call site without confusing the user.
-- **One method can carry many attributes.** 300 call sites of `Add` collapsed
-  into a single interceptor with 300 `InterceptsLocationAttribute` entries,
-  built in under four seconds.
-- The interceptor body is **ordinary C#**. Loops, LINQ and helper functions are
-  all legal. Interception is not limited to pasting a constant; it can emit
-  specialised code.
-- The interceptor must live in a namespace listed in `InterceptorsNamespaces`,
-  must be an ordinary member method, cannot be in the global namespace, and
-  cannot be `UnmanagedCallersOnly`.
+returns a location. That single fact decides everything, and it has bounds.
 
 ## 1. Widen the value surface
 
-The current serializer stops at primitives, `string`, `char`, nullables and
-collections of those. The ceiling is much wider: any value that can be written
-as a C# expression can be frozen.
+**What can freeze today.** `int`, `long`, `double`, `float`, `bool`, `string`,
+`char`, collections of those, nullables of those, and any expression that
+serialises to one of them. Each frozen value is written into the interceptor as
+a literal.
 
-Arrays freeze now. A frozen array is written as a literal inside the interceptor
-body instead of into a shared static, so each call builds its own instance and a
-caller who writes to it changes nothing but their own copy. Lists are handled the
-same way. The literal is written once per distinct argument list, not once per
-call site, so the generated file is no bigger than it was.
+**What cannot.**
 
-Enums, tuples, structs, `DateTime`, `TimeSpan` and
-`IReadOnlyList<T>` are all expressible as expressions. The blocker is
-accessibility, not capability: a private nested type in the target signature
-cannot be referenced from the generated interceptor. `AUGUR015` now names the
-symbol that is out of reach instead of leaving `CS0122` to fail inside the
-generated file.
+| Value | Why |
+| --- | --- |
+| Enum | An enum literal is `Namespace.EnumType.Value`. Roslyn rejects an attribute argument whose type is not a primitive, string, or enum literal in the interceptor's own signature position, so an enum in the target signature needs the enum type reachable from the generated file |
+| `decimal` | Not in the primitive set the interceptor accepts, so it needs casting in the emitted literal |
+| `DateTime`, `TimeSpan` | No literal form; would have to be emitted as a constructor expression |
+| Tuple | Element access expressions work, but the interceptor return type must name the tuple, and a private nested type in the signature is not accessible from the generated file |
+| `IReadOnlyList<T>` | Immutable literal lists are not expressible without a helper the generated file would have to emit |
+
+The fix for most of these is an expression emitter rather than a serialiser. An
+enum is `global::Namespace.Mode.On`. A `DateTime` is
+`new DateTime(2026, 12, 17)`. A tuple is `(x, y)`. All three are plain
+expressions, and all three are currently rejected by `AUGUR003`.
+
+**Issues.**
 
 1. **Overloads collide on the hint name.** Fixed. The hint name used to be
-   `{TypeName}.{MethodName}.CompileTime.g.cs`, so two overloads of the same method
-   produce the same name and Firebreak's `HintNameRegistry` drops the second:
+   `{TypeName}.{MethodName}.CompileTime.g.cs`, so two overloads of the same
+   method produce the same name and Firebreak's `HintNameRegistry` drops the
+   second:
 
    ```text
    error FB0002: Calculator.Add.CompileTime.g.cs would be generated more than
@@ -119,8 +113,8 @@ the target's own work being done inside the compiler.
    text. Two spellings of one value can produce two keys, two wrapper calls and
    two cached fields.
 3. **Nothing survives a rebuild.** Every build re-emits and re-executes every
-   target. Roslyn's incremental caching only helps when the target symbol and
-   the invocation list are byte-identical.
+   target. Roslyn's incremental caching only helps when the target symbol and the
+   invocation list are byte-identical.
 4. **Non-round-trippable values are frozen silently.** A `double` whose literal
    does not reproduce the same value at runtime is baked in without warning.
 5. **The execution machinery is a private dependency of the generator.**
@@ -258,20 +252,16 @@ interceptor lives in a namespace that the project has not opted in, and the
 message already contains the exact line to add to the project. Augur has nothing
 to add to that.
 
-## How this was measured
+## Before writing anything
 
-The ceiling table came from a throwaway incremental generator that walks every
-`InvocationExpressionSyntax` in the compilation, calls
-`SemanticModel.GetInterceptableLocation(invocation)`, and emits
-`location.GetInterceptsLocationAttributeSyntax()` on a candidate interceptor
-whose body is supplied by the probe. Hand written attribute data does not work;
-`CS9234` reports that no matching file was found in the compilation. The
-attribute has to come from Roslyn.
+Build the probe first. A probe is a console project with the analyzer attached,
+one `[CompileTime]` method, and a call site, run with
 
-The domain probes used the same generator with a table, a bounds check and a
-fallback call in the interceptor body. The cost numbers came from timing
-`dotnet build` on generated console projects with and without the analyzer
-attached, three runs each, taking the best.
+```bash
+dotnet build -p:EmitCompilerGeneratedFiles=true -p:GeneratedFilesOutputPath=gen
+```
+
+and then read `gen`. That is how every claim in this document was produced.
 
 Build each case with `-p:UseSharedCompilation=false`. The shared compiler
 process caches incremental generator output, so a probe run that reuses
