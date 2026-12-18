@@ -161,4 +161,19 @@ internal static class AugurDescriptors
         isEnabledByDefault: true,
         description: "Some calls cannot be intercepted by Roslyn. The frozen value is not used for that call site."
     );
+
+    /// <summary>
+    /// Augur calls the method from namespaces it generates, so a target those
+    /// namespaces cannot name has to be reported before the host compilation fails
+    /// inside generated code.
+    /// </summary>
+    public static readonly DiagnosticDescriptor TargetNotAccessible = new DiagnosticDescriptor(
+        "AUGUR015",
+        "The target is not accessible from the generated code",
+        "[CompileTime] method '{0}' cannot be frozen because {1}. Augur calls the method from namespaces it generates, so the method and every type that contains it must be public or internal.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur runs the method from namespace 'Augur.Internal.Execution' and replaces the call from namespace 'Augur.Interceptors'. Private, protected and file scoped declarations are invisible to those namespaces, so they cannot be executed at compile time."
+    );
 }
