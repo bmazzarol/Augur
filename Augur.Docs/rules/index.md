@@ -18,6 +18,7 @@ method or the call site that caused it.
 | AUGUR009 | Interceptors need C# 12 | error | [AUGUR009](AUGUR009.md) |
 | AUGUR010 | The call cannot be intercepted | warning | [AUGUR010](AUGUR010.md) |
 | AUGUR011 | The frozen domain is not usable | error | [AUGUR011](AUGUR011.md) |
+| AUGUR015 | The target is not accessible from the generated code | error | [AUGUR015](AUGUR015.md) |
 
 ## The two rules worth memorising
 

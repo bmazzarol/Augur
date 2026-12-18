@@ -23,3 +23,5 @@ items:
     href: AUGUR010.md
   - name: (AUGUR011) Frozen domain is not usable
     href: AUGUR011.md
+  - name: (AUGUR015) Target is not accessible
+    href: AUGUR015.md

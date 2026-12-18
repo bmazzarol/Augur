@@ -196,6 +196,7 @@ namespace Augur
         var fullyQualifiedType = containingType.ToDisplayString(
             SymbolDisplayFormat.FullyQualifiedFormat
         );
+        var accessibility = TargetAccessibility(symbol, method);
 
         var parameterSyntax = method.ParameterList.Parameters;
         var parameters = new List<ParameterInfo>(symbol.Parameters.Length);
@@ -248,7 +249,9 @@ namespace Augur
             domain.Text,
             domain.IsValid,
             parameterTypeMin,
-            parameterTypeMax
+            parameterTypeMax,
+            accessibility.IsAccessible,
+            accessibility.InaccessibleSymbol
         );
     }
 
@@ -708,6 +711,18 @@ namespace Augur
             );
         }
 
+        if (!target.IsAccessible)
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    AugurDescriptors.TargetNotAccessible,
+                    node,
+                    target.MethodName,
+                    target.InaccessibleSymbol
+                )
+            );
+        }
+
         if (target.HasDomain)
         {
             var size = (long)target.DomainMax - target.DomainMin + 1;
@@ -740,6 +755,96 @@ namespace Augur
             ? FirebreakPipeline.Ok(target)
             : FirebreakPipeline.Err<AugurTarget>(errors);
     }
+
+    // Augur runs the method from namespace Augur.Internal.Execution and names it
+    // again in the interceptor it generates in namespace Augur.Interceptors, both
+    // in files the author never wrote. A target those namespaces cannot name can
+    // never be frozen, so the generator says so at the attribute instead of
+    // letting Roslyn fail inside the generated code with CS0122.
+    private static (bool IsAccessible, string InaccessibleSymbol) TargetAccessibility(
+        IMethodSymbol symbol,
+        MethodDeclarationSyntax method
+    )
+    {
+        var signature = new List<ISymbol> { symbol, symbol.ReturnType };
+        signature.AddRange(symbol.Parameters.Select(parameter => parameter.Type));
+
+        foreach (var candidate in signature)
+        {
+            for (
+                var current = candidate;
+                current is not null && current.Kind != SymbolKind.Namespace;
+                current = current.ContainingSymbol
+            )
+            {
+                if (
+                    current.DeclaredAccessibility
+                    is Accessibility.Private
+                        or Accessibility.Protected
+                        or Accessibility.ProtectedAndInternal
+                )
+                {
+                    return (
+                        false,
+                        $"'{QualifiedName(current)}' is {AccessibilityText(current.DeclaredAccessibility)}"
+                    );
+                }
+            }
+        }
+
+        var fileScoped = FileScopedType(method);
+        return fileScoped is null
+            ? (true, string.Empty)
+            : (false, $"'{fileScoped}' is file scoped");
+    }
+
+    // A file scoped type is reported by Roslyn as internal, but it is visible only
+    // inside the file that declares it, and the interceptor Augur generates is a
+    // different file. The keyword survives only in the syntax tree.
+    private static string? FileScopedType(MethodDeclarationSyntax method)
+    {
+        for (var node = method.Parent; node is not null; node = node.Parent)
+        {
+            if (node is TypeDeclarationSyntax type && IsFileScoped(type.Modifiers))
+            {
+                return type.Identifier.ValueText;
+            }
+
+            if (node is EnumDeclarationSyntax member && IsFileScoped(member.Modifiers))
+            {
+                return member.Identifier.ValueText;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsFileScoped(SyntaxTokenList modifiers) =>
+        modifiers.Any(static modifier => modifier.IsKind(SyntaxKind.FileKeyword));
+
+    private static string QualifiedName(ISymbol symbol)
+    {
+        var parts = new List<string>();
+        for (
+            var current = symbol;
+            current is not null && current.Kind != SymbolKind.Namespace;
+            current = current.ContainingSymbol
+        )
+        {
+            parts.Insert(0, current.Name);
+        }
+
+        return string.Join(".", parts);
+    }
+
+    private static string AccessibilityText(Accessibility accessibility) =>
+        accessibility switch
+        {
+            Accessibility.Private => "private",
+            Accessibility.Protected => "protected",
+            Accessibility.ProtectedAndInternal => "private protected",
+            _ => accessibility.ToString().ToLowerInvariant(),
+        };
 
     private static bool IsIntegralDisplay(string typeDisplay)
     {

@@ -63,8 +63,9 @@ call site, so the generated file is no bigger than it was.
 Enums, tuples, structs, `DateTime`, `TimeSpan` and
 `IReadOnlyList<T>` are all expressible as expressions. The blocker is
 accessibility, not capability: a private nested type in the target signature
-cannot be referenced from the generated interceptor, so the generator has to
-detect that and report it rather than emit broken code.
+cannot be referenced from the generated interceptor. `AUGUR015` now names the
+symbol that is out of reach instead of leaving `CS0122` to fail inside the
+generated file.
 
 1. **Overloads collide on the hint name.** Fixed. The hint name used to be
    `{TypeName}.{MethodName}.CompileTime.g.cs`, so two overloads of the same method
@@ -82,10 +83,10 @@ detect that and report it rather than emit broken code.
    types in different outer types both render into `Calculator_Add`, but the
    generated type is `file static class`, which is scoped to its own file, so
    the two files coexist.
-3. **Accessibility is discovered by accident.** A private nested type in the
-   target signature produces `CS0122` inside the generated file rather than an
-   Augur diagnostic. The generator has to test accessibility from the
-   interceptor's position and report it cleanly.
+3. **Accessibility was discovered by accident.** Fixed. A private, protected or
+   file scoped target used to produce `CS0122` inside the generated file rather
+   than an Augur diagnostic. `AUGUR015` is reported at the attribute now, before
+   the generator compiles anything.
 4. **Collections are frozen as literals.** `AUGUR004` is now a size guard rather
    than a ban: a frozen value that serialises to more than 8192 characters is
    refused. Anything larger makes the generated file slower to compile than the
@@ -241,7 +242,7 @@ Diagnostics are added when they ship, so this list is a plan, not a claim.
 | `AUGUR012` | Target reads outside the compilation | `DateTime.Now`, `Random`, file or network access |
 | `AUGUR013` | Target is an instance or extension method | Split out of `AUGUR001`; the reason is `CS9148`, and it is unfixable |
 | `AUGUR014` | Parameter kinds cannot be reproduced in the interceptor | `out`, `ref`, `in`, `params` mismatches |
-| `AUGUR015` | A type in the target signature is not accessible from the interceptor | `CS0122` / `CS0051` |
+| `AUGUR015` | A type in the target signature is not accessible from the interceptor | Shipped. The `CS0122` that used to surface inside the generated file is now reported at the attribute |
 | `AUGUR016` | Generic call site has type arguments from an enclosing type parameter | `CS9144` |
 | `AUGUR017` | Two interceptors target the same call site | Generator bug or user-written attribute |
 | `AUGUR018` | `async` target | Interception works, synchronous execution in the compiler does not |

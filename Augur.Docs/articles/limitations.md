@@ -6,6 +6,10 @@ Augur is Tier 1. These are the edges, and what to do about them.
 
 - **Instance methods.** `AUGUR001`. Augur has no object to invoke the method
   on.
+- **Private and file scoped methods.** `AUGUR015`. Augur calls the method from
+  namespaces it generates, so the target and every type containing it have to be
+  public or internal. A `file` scoped type is visible only in its own file, and
+  the interceptor is another file.
 - **Local functions.** A function declared inside a statement is not a method
   declaration, so Augur skips it. Put the frozen code on a type.
 - **Generic methods.** `AUGUR002`. Each frozen value is one concrete value;
