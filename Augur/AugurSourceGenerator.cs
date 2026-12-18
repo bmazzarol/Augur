@@ -57,6 +57,41 @@ public sealed class AugurSourceGenerator : IIncrementalGenerator
     // single frozen value because it is emitted once, not at every call site.
     private const int MaxDomainSerializedLength = 65536;
 
+    // A [CompileTime] method is executed by the compiler. Anything it reads from the
+    // machine, the clock or the network is baked into the generated source, so the
+    // build stops there instead of emitting a value that is true only for the
+    // machine that ran the build.
+    private static readonly HashSet<string> OutsideTheCompilation = new HashSet<string>(
+        StringComparer.Ordinal
+    )
+    {
+        "global::System.Random",
+        "global::System.IO.File",
+        "global::System.IO.Directory",
+        "global::System.IO.FileInfo",
+        "global::System.IO.StreamReader",
+        "global::System.IO.StreamWriter",
+        "global::System.Environment",
+        "global::System.Net.Http.HttpClient",
+        "global::System.Diagnostics.Stopwatch",
+        "global::System.Console",
+        "global::System.Threading.Thread",
+        "global::System.Diagnostics.Process",
+    };
+
+    // Members rather than whole types. DateTime.Parse("2024-01-01") is a constant in
+    // every sense; DateTime.Now is not.
+    private static readonly HashSet<string> ReadsTheClock = new HashSet<string>(
+        StringComparer.Ordinal
+    )
+    {
+        "global::System.DateTime.Now",
+        "global::System.DateTime.UtcNow",
+        "global::System.DateTimeOffset.Now",
+        "global::System.DateTimeOffset.UtcNow",
+        "global::System.Guid.NewGuid",
+    };
+
     // A frozen value as it will be written: the literal, the per-domain entries
     // (empty for a single value), and the type the call returned.
     private readonly record struct FrozenResult(
@@ -197,6 +232,7 @@ namespace Augur
             SymbolDisplayFormat.FullyQualifiedFormat
         );
         var accessibility = TargetAccessibility(symbol, method);
+        var sideEffects = SideEffects(method, context.SemanticModel);
 
         var parameterSyntax = method.ParameterList.Parameters;
         var parameters = new List<ParameterInfo>(symbol.Parameters.Length);
@@ -251,7 +287,8 @@ namespace Augur
             parameterTypeMin,
             parameterTypeMax,
             accessibility.IsAccessible,
-            accessibility.InaccessibleSymbol
+            accessibility.InaccessibleSymbol,
+            sideEffects
         );
     }
 
@@ -723,6 +760,18 @@ namespace Augur
             );
         }
 
+        if (!target.SideEffects.IsEmpty)
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    AugurDescriptors.TargetHasSideEffects,
+                    node,
+                    target.MethodName,
+                    string.Join(", ", target.SideEffects)
+                )
+            );
+        }
+
         if (target.HasDomain)
         {
             var size = (long)target.DomainMax - target.DomainMin + 1;
@@ -796,6 +845,87 @@ namespace Augur
         return fileScoped is null
             ? (true, string.Empty)
             : (false, $"'{fileScoped}' is file scoped");
+    }
+
+    // Augur executes the target in the compiler process, and the result is written
+    // back into the source as a literal. A body that reads the clock, the machine,
+    // the file system or a random number freezes a fact about the build instead of
+    // a fact about the code. The scan is deliberately shallow: it looks at the calls
+    // written in the body, not at what those calls do in turn.
+    private static ImmutableArray<string> SideEffects(
+        MethodDeclarationSyntax method,
+        SemanticModel model
+    )
+    {
+        var body = (SyntaxNode?)method.Body ?? method.ExpressionBody;
+        if (body is null)
+        {
+            return ImmutableArray<string>.Empty;
+        }
+
+        var found = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in body.DescendantNodes())
+        {
+            if (
+                node is not InvocationExpressionSyntax
+                && node is not MemberAccessExpressionSyntax
+                && node is not ObjectCreationExpressionSyntax
+            )
+            {
+                continue;
+            }
+
+            var info = model.GetSymbolInfo(node);
+            var symbol = info.Symbol;
+            if (symbol is null && !info.CandidateSymbols.IsEmpty)
+            {
+                symbol = info.CandidateSymbols[0];
+            }
+
+            if (symbol is null)
+            {
+                continue;
+            }
+
+            var offender = OffendingSymbol(symbol);
+            if (offender is null || !seen.Add(offender))
+            {
+                continue;
+            }
+
+            found.Add(offender);
+        }
+
+        return found.Count == 0 ? ImmutableArray<string>.Empty : found.ToImmutableArray();
+    }
+
+    // The name Augur reports is the one the author sees in the editor, not the
+    // display string Roslyn uses internally, so the diagnostic reads
+    // "System.DateTime.Now" instead of a global namespace prefix.
+    private static string? OffendingSymbol(ISymbol symbol)
+    {
+        var container = symbol.ContainingSymbol;
+        if (container is null)
+        {
+            return null;
+        }
+
+        var containingType = container.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var member = containingType + "." + symbol.Name;
+        if (ReadsTheClock.Contains(member))
+        {
+            return Shorten(member);
+        }
+
+        return OutsideTheCompilation.Contains(containingType) ? Shorten(containingType) : null;
+    }
+
+    private static string Shorten(string qualified)
+    {
+        return qualified.StartsWith("global::", StringComparison.Ordinal)
+            ? qualified.Substring(8)
+            : qualified;
     }
 
     // A file scoped type is reported by Roslyn as internal, but it is visible only

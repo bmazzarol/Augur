@@ -36,8 +36,12 @@ Augur is Tier 1. These are the edges, and what to do about them.
   and no caller can corrupt another's view.
 - **Async methods.** A `[CompileTime]` method runs synchronously in the compiler
   process.
-- **Side effects.** Augur assumes the method is pure. Reads from the file
-  system or the network are not reproducible and may throw `AUGUR007`.
+- **Side effects.** `AUGUR012`. Augur refuses a `[CompileTime]` method that reads
+  the clock, randomness, the file system, the environment, the network or the
+  console, because the value baked into the source would be a fact about the
+  machine that built it. The check looks at the code written in the method, not at
+  what that method eventually calls: a target that hands the work to an ordinary
+  private helper is not inspected.
 
 ## Compile-time cost
 
