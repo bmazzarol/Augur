@@ -1345,6 +1345,60 @@ public class AugurTests
         );
     }
 
+    [Fact]
+    public void ADomainThatCoversTheWholeParameterTypeStillFallsBackSafely()
+    {
+        var source = """
+            using Augur;
+
+            public static class Digits
+            {
+                [CompileTime(byte.MinValue, byte.MaxValue)]
+                public static int Squared(byte b) => b * b;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Digits.Squared(0));
+                    System.Console.WriteLine(Digits.Squared(255));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("0", output, StringComparison.Ordinal);
+        Assert.Contains("65025", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheWidestAllowedDomainIsFrozen()
+    {
+        var source = """
+            using Augur;
+
+            public static class Table
+            {
+                [CompileTime(0, 4095)]
+                public static int PlusOne(int n) => n + 1;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Table.PlusOne(4095));
+                    System.Console.WriteLine(Table.PlusOne(4096));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("4096", output, StringComparison.Ordinal);
+        Assert.Contains("4097", output, StringComparison.Ordinal);
+    }
+
     private static string GeneratedDomain(string source)
     {
         CSharpGeneratorDriver
