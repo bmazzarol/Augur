@@ -46,6 +46,11 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   share one instance between call sites, so it is emitted as a `switch` over the
   domain rather than a table. Out-of-domain arguments still fall back to the
   original method.
+* `AUGUR015` reports a `[CompileTime]` method the generated code cannot reach.
+  A private, protected, private protected or `file` scoped target used to fail
+  as `AUGUR006` with `CS0122` quoted from a file nobody wrote. The generator now
+  checks the target and every type containing it before it compiles anything, and
+  names the offending symbol at the attribute.
 
 ## 0.1.0-beta.1 - 17 December 2026
 
