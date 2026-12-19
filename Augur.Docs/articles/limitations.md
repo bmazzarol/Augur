@@ -50,6 +50,10 @@ Augur is Tier 1. These are the edges, and what to do about them.
   that a method is pure, so a deeper scan would only replace one guess with a more
   expensive one. A target that hands its work to a private helper reading
   `DateTime.Now` freezes the build machine's clock, and nothing is reported.
+- **Compile time assets.** `AUGUR012` refuses a body that reads a file, and
+  `AUGUR004` caps a frozen value at 8192 serialised characters. Measured: 700
+  bytes of inline data fit, 800 do not. A binary asset therefore has no
+  compile time story, and there is no asset pipeline. Load assets at run time.
 - **Targets inside a generic type.** `Box<int>.Twice(21)` is not an interceptable
   call, so a `[CompileTime]` method declared inside a generic type is collected,
   validated, and then produces nothing. `AUGUR022` reports it at the attribute
