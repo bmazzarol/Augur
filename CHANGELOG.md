@@ -61,7 +61,9 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   in [AUGUR012](Augur.Docs/rules/AUGUR012.md). `nameof(...)` is not a read, a
   target that reaches a rejected target through a call is refused before either
   runs, and the scan catches a type named through `using static` and a target
-  typed `new(...)` as well as a qualified call.
+  typed `new(...)` as well as a qualified call. The boundary is stated in the
+  diagnostic itself: Augur cannot prove that a method is pure, so it stops at the
+  body it was given, and anything a target calls is the author's responsibility.
 
 ## 0.1.0-beta.1 - 17 December 2026
 

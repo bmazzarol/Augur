@@ -173,7 +173,7 @@ internal static class AugurDescriptors
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Augur executes the annotated method during the build. A value that comes from the clock, the environment, the file system, the network or a random number is not the same on the next build, on the next machine, or in the next run. The calls Augur rejects are System.DateTime.Now, System.DateTime.UtcNow, System.DateTimeOffset.Now, System.DateTimeOffset.UtcNow, System.Guid.NewGuid, System.Random, System.IO.File, System.IO.Directory, System.IO.FileInfo, System.IO.StreamReader, System.IO.StreamWriter, System.Environment, System.Net.Http.HttpClient, System.Diagnostics.Stopwatch and System.Console. Augur looks at the calls written in the target body; a helper method that does the reading is checked in its own right only if it is annotated too."
+        description: "Augur executes the annotated method during the build. A value that comes from the clock, the environment, the file system, the network or a random number is not the same on the next build, on the next machine, or in the next run. The calls Augur rejects are System.DateTime.Now, System.DateTime.UtcNow, System.DateTimeOffset.Now, System.DateTimeOffset.UtcNow, System.Guid.NewGuid, System.Random, System.IO.File, System.IO.Directory, System.IO.FileInfo, System.IO.StreamReader, System.IO.StreamWriter, System.Environment, System.Net.Http.HttpClient, System.Diagnostics.Stopwatch and System.Console. Augur looks at the calls written in the target body; a helper that does the reading is checked only if it is annotated too. Augur cannot prove that a method is pure, so it stops at what it can see."
     );
 
     /// <summary>

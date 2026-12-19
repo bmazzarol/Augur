@@ -46,10 +46,14 @@ public static int Year() => Stamp().Year;   // passes, but Stamp() reads the clo
 private static DateTime Stamp() => DateTime.Now;
 ```
 
-That is deliberate: walking the whole graph would need every transitively called
-method in the project, and it would reject code the compiler could happily run.
-The rule is documented so the list is not a surprise, and the two obvious cases
-are caught outright.
+That is deliberate. C# has no way to prove that a method is pure, so a deeper
+scan would not be a proof either - it would be a second guess, made slower. Augur
+reports what it can see and states the rest as a rule.
+
+If you want the check to reach a helper, annotate the helper. An annotated method
+is a target, every target in the compilation is validated before any of them run,
+so a helper that reads the clock fails the build instead of feeding a value to the
+method that called it.
 
 Two details make the shallow scan stronger than it looks.
 

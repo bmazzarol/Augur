@@ -112,11 +112,14 @@ the target's own work being done inside the compiler.
    compiles anything, validates every target before any target runs, and rejects
    the calls that reach outside the compilation.
 
-   The scan is shallow: it reads the body written at the attribute, not the bodies
-   of the unannotated helpers that body calls. A target that hands its work to a
-   private helper reading `DateTime.Now` still freezes the build machine's clock,
-   with no diagnostic. Whether that is a bug or a documented responsibility is an
-   open decision - see [#38](https://github.com/bmazzarol/Augur/issues/38).
+   The scan is shallow by design. It reads the body written at the attribute, not
+   the bodies of the unannotated helpers that body calls, and a target that hands
+   its work to a private helper reading `DateTime.Now` still freezes the build
+   machine's clock with no diagnostic. Augur is not going to chase that. C# has no
+   way to prove that a method is pure, so a deeper scan would be a second best
+   guess on top of the first one. The boundary is stated instead of enforced: the
+   author owns everything the target calls - see
+   [#38](https://github.com/bmazzarol/Augur/issues/38).
 2. **Argument keys are textual.** `5` and `2 + 3` group correctly because
    `FindVariableReference` walks literal trees, but the key is the expression
    text. Two spellings of one value can produce two keys, two wrapper calls and
