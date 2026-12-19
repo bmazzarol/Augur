@@ -2746,6 +2746,40 @@ public class Program
     }
 
     [Fact]
+    public void AnUnannotatedHelperIsNotScannedForSideEffects()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Clock() => ReadClock();
+
+                private static int ReadClock() => System.DateTime.Now.Second;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Clock());
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            HintNames(result),
+            hintName => hintName.EndsWith("Clock.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
     public void ASideEffectTargetFailsARealBuildWithAUGUR012()
     {
         var source = """

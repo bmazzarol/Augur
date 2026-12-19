@@ -46,15 +46,31 @@ Augur is Tier 1. These are the edges, and what to do about them.
 - **Side effects.** `AUGUR012`. Augur refuses a `[CompileTime]` method that reads
   the clock, randomness, the file system, the environment, the network or the
   console, because the value baked into the source would be a fact about the
-  machine that built it. The check looks at the code written in the method, not at
-  what that method eventually calls: a target that hands the work to an ordinary
-  private helper is not inspected, and a helper that reads the clock will sneak a
-  machine fact into the frozen value. Making the scan transitive is an open
-  decision.
+  machine that built it. The check reads the body written at the attribute. It does
+  not follow calls into unannotated helpers, and it cannot: C# has no way to prove
+  that a method is pure, so a deeper scan would only replace one guess with a more
+  expensive one. A target that hands its work to a private helper reading
+  `DateTime.Now` freezes the build machine's clock, and nothing is reported.
 
 - **Targets inside a generic type.** `Box<int>.Twice(21)` is not an interceptable
   call, so a `[CompileTime]` method declared inside a generic type is collected,
   validated, and then quietly produces nothing.
+
+## Purity is the author's responsibility
+
+Augur cannot prove that a target is pure, so it checks what it can see and leaves
+the rest to you. Two rules keep a freeze honest:
+
+1. Nothing in the call graph reads the clock, the file system, the environment, the
+   network, the console or a random number.
+2. A helper that does read one of those is annotated with `[CompileTime]` as well.
+   Annotated targets are all validated before any of them run, so a helper that
+   fails `AUGUR012` stops the whole freeze rather than sneaking a value through the
+   target that calls it.
+
+An unannotated helper is not checked, and it is not the generator's job to guess
+what it does. `AUGUR012` rejects the calls it can name in the body it was given.
+Everything below that line is yours.
 
 ## Compile-time cost
 
