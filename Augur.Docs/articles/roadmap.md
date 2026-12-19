@@ -48,10 +48,12 @@ a literal.
 | Value | Why |
 | --- | --- |
 | Enum | An enum literal is `Namespace.EnumType.Value`. Roslyn rejects an attribute argument whose type is not a primitive, string, or enum literal in the interceptor's own signature position, so an enum in the target signature needs the enum type reachable from the generated file |
-| `decimal` | Not in the primitive set the interceptor accepts, so it needs casting in the emitted literal |
 | `DateTime`, `TimeSpan` | No literal form; would have to be emitted as a constructor expression |
 | Tuple | Element access expressions work, but the interceptor return type must name the tuple, and a private nested type in the signature is not accessible from the generated file |
-| `IReadOnlyList<T>` | Immutable literal lists are not expressible without a helper the generated file would have to emit |
+| Struct | Measured: refused by `AUGUR003`. A struct with serialisable fields could be emitted as a constructor expression |
+| `IReadOnlyList<T>` | Freezes today, but as a `new List<T> { ... }` literal, so the caller can mutate a value the interceptor presented as frozen |
+
+`decimal` and `char` are not in that table because they already round-trip. Probes printed `1.2345678901234567890123456789m` and `'}'` from the frozen literal and got the same value from the real method.
 
 The fix for most of these is an expression emitter rather than a serialiser. An
 enum is `global::Namespace.Mode.On`. A `DateTime` is
@@ -85,9 +87,9 @@ expressions, and all three are currently rejected by `AUGUR003`.
    than a ban: a frozen value that serialises to more than 8192 characters is
    refused. Anything larger makes the generated file slower to compile than the
    code it replaces.
-5. **Enums, `DateTime`, `TimeSpan`, `decimal`, tuples and structs are all
-   rejected today** with `AUGUR003`, even though each is writable as an
-   expression.
+5. **Enums, `DateTime`, `TimeSpan`, tuples and structs are all rejected today**
+   with `AUGUR003`, even though each is writable as an expression. `decimal`
+   and `char` are not part of this list: they already serialise.
 
 ## 2. Make compile-time execution cheap
 
@@ -107,7 +109,14 @@ the target's own work being done inside the compiler.
    purity check: a `[CompileTime]` method that writes a file wrote it during the
    build. The probe confirmed it - the file existed after `dotnet build`, before
    the program was run. The generator now reads the body of every target before it
-   compiles anything and rejects the calls that reach outside the compilation.
+   compiles anything, validates every target before any target runs, and rejects
+   the calls that reach outside the compilation.
+
+   The scan is shallow: it reads the body written at the attribute, not the bodies
+   of the unannotated helpers that body calls. A target that hands its work to a
+   private helper reading `DateTime.Now` still freezes the build machine's clock,
+   with no diagnostic. Whether that is a bug or a documented responsibility is an
+   open decision - see [#38](https://github.com/bmazzarol/Augur/issues/38).
 2. **Argument keys are textual.** `5` and `2 + 3` group correctly because
    `FindVariableReference` walks literal trees, but the key is the expression
    text. Two spellings of one value can produce two keys, two wrapper calls and
@@ -115,8 +124,12 @@ the target's own work being done inside the compiler.
 3. **Nothing survives a rebuild.** Every build re-emits and re-executes every
    target. Roslyn's incremental caching only helps when the target symbol and the
    invocation list are byte-identical.
-4. **Non-round-trippable values are frozen silently.** A `double` whose literal
-   does not reproduce the same value at runtime is baked in without warning.
+4. **Numeric round-tripping is correct and untested.** `double` serialises with
+   `"R"` plus `d`, `float` with `"G9"` plus `f`, `decimal` with an invariant string
+   plus `m`. Probes printed `0.30000000000000004`, `1.4e-323` and
+   `1.2345678901234567890123456789` from the frozen literal, bit for bit identical
+   to the computed value. No test in `Augur.Tests` asserts it - see
+   [#35](https://github.com/bmazzarol/Augur/issues/35).
 5. **The execution machinery is a private dependency of the generator.**
    `Firebreak.dll` has to travel in the analyzer folder next to `Augur.dll`, or
    the generator dies with `CS8785`. The packaging target that copies it is
@@ -203,9 +216,11 @@ namespace Augur.Interceptors
 
 **Still open.**
 
-1. **Enum and `char` domains.** Enums and chars are indexable and are the natural
-   next step; strings are explicitly refused because a dictionary lookup is not
-   cheaper than the original call.
+1. **Enum domains.** `char` domains already ship, indexed by code point. An enum
+   parameter is not indexable yet: `[CompileTime(0, 2)]` on a `Mode` parameter is
+   refused by `AUGUR011` even when the bounds are cast to `int`. Strings are
+   explicitly refused because a dictionary lookup is not cheaper than the original
+   call.
 2. **Per-parameter domains.** A method with two parameters could freeze the pair
    as a nested table when the product fits the budget. The budget has to be
    stated before the product is computed.
@@ -217,12 +232,16 @@ namespace Augur.Interceptors
 
 These are not deferred; they are outside what the platform allows.
 
-- **Instance methods and extension methods.** An interceptor must declare a
-  matching `this` parameter. A generated class cannot be the user's class, so
-  there is no way to satisfy `CS9148`.
+- **Instance methods.** An interceptor must declare a matching `this` parameter.
+  A generated class cannot be the user's class, so there is no way to satisfy
+  `CS9148`. Extension methods are not on this list: measured, a
+  `[CompileTime]` extension method intercepts and freezes normally.
 - **Constructors, property access and operators.** They are not invocations, so
   Roslyn never produces an interceptable location for them.
 - **Local functions.** Interceptors must be ordinary member methods of a type.
+  Today Augur says nothing at all when the attribute lands on one, which is the
+  bug; the refusal is the feature - see
+  [#37](https://github.com/bmazzarol/Augur/issues/37).
 - **Arbitrary code at build time.** Augur will not become a scripting engine.
   `[CompileTime]` methods are compiled and executed, but they are still C#, and
   they must be pure for the result to mean anything.
@@ -240,9 +259,11 @@ Diagnostics are added when they ship, so this list is a plan, not a claim.
 | `AUGUR015` | A type in the target signature is not accessible from the interceptor | Shipped. The `CS0122` that used to surface inside the generated file is now reported at the attribute |
 | `AUGUR016` | Generic call site has type arguments from an enclosing type parameter | `CS9144` |
 | `AUGUR017` | Two interceptors target the same call site | Generator bug or user-written attribute |
-| `AUGUR018` | `async` target | Interception works, synchronous execution in the compiler does not |
+| `AUGUR018` | `async` target | The wrapper is compiled and its synchronous prefix runs in the compiler; nothing awaits the task, so the value is an `AsyncStateMachineBox` and the refusal currently comes from `AUGUR003` |
 | `AUGUR019` | Debug dump of the frozen value and its call sites | A debug flag, for people who need to see what got baked in |
 | `AUGUR020` | A multi-parameter domain is larger than the budget | The cartesian product of the parameter domains |
+| `AUGUR021` | Target is a local function | The attribute is on a declaration Roslyn cannot intercept. Silent today - [#37](https://github.com/bmazzarol/Augur/issues/37) |
+| `AUGUR022` | The target has no interceptable call site | Nothing was frozen, and the author is not told. Silent for targets inside generic types - [#39](https://github.com/bmazzarol/Augur/issues/39) |
 
 `AUGUR004` is already taken. It used to reject arrays; it now refuses a frozen
 value that is too large to write into the generated file.
