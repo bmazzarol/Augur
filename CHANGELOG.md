@@ -70,6 +70,10 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 * `AUGUR022` reports a `[CompileTime]` target with no call site the generator can
   intercept - a method nobody calls, or one whose calls never match the collected
   declaration, as with a target declared inside a generic type.
+* Frozen numbers are checked bit for bit. `FrozenNumbersRoundTripBitForBit` runs a
+  real consumer project and compares the literal written into the interceptor with
+  the value the compiler computes at run time for a subnormal `double`, a 28 digit
+  `decimal`, a subnormal `float` and a non-ASCII `char`.
 
 ## 0.1.0-beta.1 - 17 December 2026
 

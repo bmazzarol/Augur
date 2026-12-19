@@ -343,6 +343,55 @@ public class Program
         Assert.Contains("5\n5\n9", output, StringComparison.Ordinal);
     }
 
+    // A frozen number is written back as a literal, so it round trips only if the
+    // serialiser prints enough digits to rebuild the same bits. Each line compares
+    // the literal the interceptor returns with the value the compiler would have
+    // computed at run time.
+    [Fact]
+    public void FrozenNumbersRoundTripBitForBit()
+    {
+        var source = """
+            using Augur;
+
+            public static class Numbers
+            {
+                [CompileTime]
+                public static double Same(double value) => value;
+
+                [CompileTime]
+                public static float Same(float value) => value;
+
+                [CompileTime]
+                public static decimal Same(decimal value) => value;
+
+                [CompileTime]
+                public static char Same(char value) => value;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Numbers.Same(0.30000000000000004) == 0.30000000000000004);
+                    System.Console.WriteLine(Numbers.Same(1.4e-323) == 1.4e-323);
+                    System.Console.WriteLine(Numbers.Same(double.MinValue) == double.MinValue);
+                    System.Console.WriteLine(Numbers.Same(double.MaxValue) == double.MaxValue);
+                    System.Console.WriteLine(Numbers.Same(0.1f) == 0.1f);
+                    System.Console.WriteLine(Numbers.Same(1.4012944e-45f) == 1.4012944e-45f);
+                    System.Console.WriteLine(Numbers.Same(1.2345678901234567890123456789m) == 1.2345678901234567890123456789m);
+                    System.Console.WriteLine(Numbers.Same('\u20ac') == '\u20ac');
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains(
+            "True\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue",
+            output,
+            StringComparison.Ordinal
+        );
+    }
+
     [Fact(DisplayName = "Top level statements are intercepted")]
     public void Case3()
     {

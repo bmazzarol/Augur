@@ -127,12 +127,12 @@ the target's own work being done inside the compiler.
 3. **Nothing survives a rebuild.** Every build re-emits and re-executes every
    target. Roslyn's incremental caching only helps when the target symbol and the
    invocation list are byte-identical.
-4. **Numeric round-tripping is correct and untested.** `double` serialises with
+4. **Numeric round-tripping is pinned by a test.** `double` serialises with
    `"R"` plus `d`, `float` with `"G9"` plus `f`, `decimal` with an invariant string
-   plus `m`. Probes printed `0.30000000000000004`, `1.4e-323` and
-   `1.2345678901234567890123456789` from the frozen literal, bit for bit identical
-   to the computed value. No test in `Augur.Tests` asserts it - see
-   [#35](https://github.com/bmazzarol/Augur/issues/35).
+   plus `m`. `FrozenNumbersRoundTripBitForBit` freezes a subnormal double, a
+   `double.MaxValue`, a subnormal float, a 28 digit decimal and a non ASCII char
+   and compares each frozen literal with the value the compiler computes at run
+   time. Every one of them is bit for bit identical.
 5. **The execution machinery is a private dependency of the generator.**
    `Firebreak.dll` has to travel in the analyzer folder next to `Augur.dll`, or
    the generator dies with `CS8785`. The packaging target that copies it is
