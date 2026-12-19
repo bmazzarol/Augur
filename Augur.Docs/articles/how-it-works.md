@@ -80,7 +80,9 @@ did not touch keeps its frozen values.
 
 ## What to expect from the compiler
 
-- `[CompileTime]` methods should be pure functions of their arguments.
+- `[CompileTime]` methods have to be pure functions of their arguments. A body
+  that reads the clock, the file system, the environment, the network or a random
+  number is refused with `AUGUR012` before the method is ever run.
 - Compile time grows a little: each frozen call adds a small amount of work to
   the generator.
 - The binary carries the frozen values as literal source, not as data loaded
