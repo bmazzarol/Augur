@@ -243,8 +243,7 @@ These are not deferred; they are outside what the platform allows.
   Roslyn never produces an interceptable location for them.
 - **Local functions.** Interceptors must be ordinary member methods of a type.
   Today Augur says nothing at all when the attribute lands on one, which is the
-  bug; the refusal is the feature - see
-  [#37](https://github.com/bmazzarol/Augur/issues/37).
+  bug; the refusal is `AUGUR021`.
 - **Arbitrary code at build time.** Augur will not become a scripting engine.
   `[CompileTime]` methods are compiled and executed, but they are still C#, and
   they must be pure for the result to mean anything.
@@ -265,8 +264,8 @@ Diagnostics are added when they ship, so this list is a plan, not a claim.
 | `AUGUR018` | `async` target | The wrapper is compiled and its synchronous prefix runs in the compiler; nothing awaits the task, so the value is an `AsyncStateMachineBox` and the refusal currently comes from `AUGUR003` |
 | `AUGUR019` | Debug dump of the frozen value and its call sites | A debug flag, for people who need to see what got baked in |
 | `AUGUR020` | A multi-parameter domain is larger than the budget | The cartesian product of the parameter domains |
-| `AUGUR021` | Target is a local function | The attribute is on a declaration Roslyn cannot intercept. Silent today - [#37](https://github.com/bmazzarol/Augur/issues/37) |
-| `AUGUR022` | The target has no interceptable call site | Nothing was frozen, and the author is not told. Silent for targets inside generic types - [#39](https://github.com/bmazzarol/Augur/issues/39) |
+| `AUGUR021` | Target is a local function | Shipped. The attribute is on a declaration Roslyn cannot intercept |
+| `AUGUR022` | The target has no call site to intercept | Shipped. Nothing was frozen, and the author is told - including for targets inside generic types |
 
 `AUGUR004` is already taken. It used to reject arrays; it now refuses a frozen
 value that is too large to write into the generated file.

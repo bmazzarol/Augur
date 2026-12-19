@@ -2780,6 +2780,114 @@ public class Program
     }
 
     [Fact]
+    public void ALocalFunctionTargetIsRejectedWithAUGUR021()
+    {
+        var source = """
+            using Augur;
+
+            public static class Program
+            {
+                public static void Main()
+                {
+                    [CompileTime]
+                    static int Twice(int x) => x * 2;
+                    System.Console.WriteLine(Twice(21));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR021", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Twice.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void TheLocalFunctionDiagnosticPointsAtTheAttribute()
+    {
+        var source = """
+            using Augur;
+
+            public static class Program
+            {
+                public static void Main()
+                {
+                    [CompileTime]
+                    static int Twice(int x) => x * 2;
+                }
+            }
+            """;
+
+        var diagnostic = RunGenerator(source)
+            .Diagnostics.First(candidate =>
+                string.Equals(candidate.Id, "AUGUR021", StringComparison.Ordinal)
+            );
+        var line = diagnostic.Location.GetLineSpan().StartLinePosition.Line;
+        Assert.Equal("[CompileTime]", source.Split('\n')[line].Trim());
+    }
+
+    [Fact]
+    public void ATargetWithNoCallSiteIsReportedWithAUGUR022()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Answer() => 42;
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR022", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Answer.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void ATargetReachedOnlyThroughAGenericTypeIsReportedWithAUGUR022()
+    {
+        var source = """
+            using Augur;
+
+            public static class Box<T>
+            {
+                [CompileTime]
+                public static int Inside(int x) => x + 41;
+            }
+
+            public static class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Box<int>.Inside(1));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR022", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Inside.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
     public void ASideEffectTargetFailsARealBuildWithAUGUR012()
     {
         var source = """

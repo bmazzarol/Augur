@@ -10,10 +10,9 @@ Augur is Tier 1. These are the edges, and what to do about them.
   namespaces it generates, so the target and every type containing it have to be
   public or internal. A `file` scoped type is visible only in its own file, and
   the interceptor is another file.
-- **Local functions.** A function declared inside a statement is not a method
-  declaration, so Roslyn cannot intercept it. Augur currently says nothing when
-  the attribute is put on one: no diagnostic, nothing frozen. Put the frozen code
-  on a type, and expect a diagnostic here soon.
+- **Local functions.** `AUGUR021`. A function declared inside a statement is not a
+  method declaration, so Roslyn cannot intercept it. Augur now reports the
+  attribute instead of saying nothing.
 - **Generic methods.** `AUGUR002`. Each frozen value is one concrete value;
   type arguments would need a value per instantiation.
 - **Runtime arguments.** `AUGUR005`. Only literals, `const` values and enum
@@ -54,7 +53,8 @@ Augur is Tier 1. These are the edges, and what to do about them.
 
 - **Targets inside a generic type.** `Box<int>.Twice(21)` is not an interceptable
   call, so a `[CompileTime]` method declared inside a generic type is collected,
-  validated, and then quietly produces nothing.
+  validated, and then produces nothing. `AUGUR022` reports it at the attribute
+  instead of staying silent.
 
 ## Purity is the author's responsibility
 

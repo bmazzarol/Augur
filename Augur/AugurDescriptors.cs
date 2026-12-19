@@ -190,4 +190,33 @@ internal static class AugurDescriptors
         isEnabledByDefault: true,
         description: "Augur runs the method from namespace 'Augur.Internal.Execution' and replaces the call from namespace 'Augur.Interceptors'. Private, protected and file scoped declarations are invisible to those namespaces, so they cannot be executed at compile time."
     );
+
+    /// <summary>
+    /// A local function carries the attribute, but Roslyn cannot intercept a
+    /// call to it, so the attribute does nothing and the author is left guessing.
+    /// </summary>
+    public static readonly DiagnosticDescriptor LocalFunctionNotSupported =
+        new DiagnosticDescriptor(
+            "AUGUR021",
+            "The target is a local function",
+            "[CompileTime] local function '{0}' cannot be frozen. Roslyn intercepts calls to methods declared on a type, and a function declared inside a statement has no call site a generator can rewrite. Declare it on a type instead.",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Augur freezes a value by replacing a call with an interceptor. A local function is not a member of a type, so there is no interceptor to generate and the attribute has no effect."
+        );
+
+    /// <summary>
+    /// A target with no call site has nothing to freeze, and the attribute is
+    /// doing nothing without saying so.
+    /// </summary>
+    public static readonly DiagnosticDescriptor TargetHasNoCallSite = new DiagnosticDescriptor(
+        "AUGUR022",
+        "The target has no call site Augur can intercept",
+        "[CompileTime] method '{0}' has no call site Augur can intercept, so nothing is frozen from it. Either the method is never called, or no call matched the declaration Augur collected, as with a method declared inside a generic type.",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "Augur freezes a value by replacing a call with an interceptor. With no call to replace, the attribute has no effect and the method runs at runtime."
+    );
 }

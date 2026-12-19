@@ -64,6 +64,12 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   typed `new(...)` as well as a qualified call. The boundary is stated in the
   diagnostic itself: Augur cannot prove that a method is pure, so it stops at the
   body it was given, and anything a target calls is the author's responsibility.
+* `AUGUR021` reports a `[CompileTime]` attribute on a local function. Roslyn
+  intercepts calls to methods declared on a type, so a function inside a statement
+  has nothing to intercept. It used to be collected and ignored in silence.
+* `AUGUR022` reports a `[CompileTime]` target with no call site the generator can
+  intercept - a method nobody calls, or one whose calls never match the collected
+  declaration, as with a target declared inside a generic type.
 
 ## 0.1.0-beta.1 - 17 December 2026
 

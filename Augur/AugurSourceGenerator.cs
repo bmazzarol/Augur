@@ -179,7 +179,12 @@ namespace Augur
             .Where(static invocation => invocation.HasValue)
             .Collect();
 
-        // 3. Everything meets in the source output stage.
+        // 3. An attribute on a local function is a declaration Roslyn cannot
+        //    intercept. Nothing is frozen and nothing used to be said about it, so
+        //    it is reported on its own rather than passing through the pipeline.
+        RegisterLocalFunctionStage(context);
+
+        // 4. Everything meets in the source output stage.
         var combined = context.CompilationProvider.Combine(targets).Combine(invocations);
 
         context.RegisterSourceOutput(
@@ -236,6 +241,54 @@ namespace Augur
         );
     }
 
+    private static void RegisterLocalFunctionStage(
+        IncrementalGeneratorInitializationContext context
+    )
+    {
+        var unreachableTargets = context
+            .SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is LocalFunctionStatementSyntax,
+                static (ctx, _) => LocalFunctionError(ctx)
+            )
+            .Where(static error => error is not null)
+            .Collect();
+
+        context.RegisterSourceOutput(
+            unreachableTargets,
+            static (spc, errors) =>
+            {
+                foreach (var error in errors.Where(error => error is not null))
+                {
+                    spc.ReportDiagnostic(error!.ToDiagnostic());
+                }
+            }
+        );
+    }
+
+    // An attribute on a local function is a declaration Roslyn cannot intercept:
+    // interceptors are ordinary member methods of a type. The generator used to
+    // collect nothing and report nothing, which left the author looking for a
+    // frozen value that was never written.
+    private static GenerationError? LocalFunctionError(GeneratorSyntaxContext context)
+    {
+        var function = (LocalFunctionStatementSyntax)context.Node;
+        var attribute = FindCompileTimeAttribute(
+            function.AttributeLists.SelectMany(attributeList => attributeList.Attributes),
+            context.SemanticModel
+        );
+
+        if (attribute is null)
+        {
+            return null;
+        }
+
+        return GenerationError.AtFormat(
+            AugurDescriptors.LocalFunctionNotSupported,
+            attribute,
+            function.Identifier.Text
+        );
+    }
+
     private static AugurTarget? ToTarget(GeneratorAttributeSyntaxContext context)
     {
         var method = (MethodDeclarationSyntax)context.TargetNode;
@@ -249,7 +302,10 @@ namespace Augur
         // is already on the context. Searching the written name instead would
         // miss [global::Augur.CompileTime(...)] or an imported alias, and the
         // method would then be treated as having no domain.
-        var attributeSyntax = FindCompileTimeAttribute(method, context.SemanticModel);
+        var attributeSyntax = FindCompileTimeAttribute(
+            method.AttributeLists.SelectMany(attributeList => attributeList.Attributes),
+            context.SemanticModel
+        );
 
         var domain = ReadDomain(attributeSyntax, context.SemanticModel);
 
@@ -303,7 +359,7 @@ namespace Augur
             symbol.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
             parameters.ToImmutableArray(),
             method.SyntaxTree,
-            attributeSyntax is not null ? attributeSyntax.Span : method.Span,
+            attributeSyntax is not null ? (SyntaxNode)attributeSyntax : method,
             method.Span,
             domain.HasDomain,
             domain.Min,
@@ -635,6 +691,19 @@ namespace Augur
         var methodInvocations = InvocationsForTarget(invocations, target);
         if (methodInvocations.Count == 0)
         {
+            // The method is never called, or every call is bound in a form the
+            // generator cannot match, so the attribute is doing nothing. Saying so
+            // is cheaper than letting the author hunt for a frozen value that was
+            // never written.
+            context.ReportDiagnostic(
+                GenerationError
+                    .AtFormat(
+                        AugurDescriptors.TargetHasNoCallSite,
+                        target.AttributeNode,
+                        target.MethodName
+                    )
+                    .ToDiagnostic()
+            );
             return;
         }
 
@@ -658,12 +727,7 @@ namespace Augur
 
         var hintName = HintName(target, targets);
         var source = FirebreakPipeline.Ok(AugurRenderer.Render(target, execution.Unwrap()));
-        context.AddSourceOrReport(
-            hintNames,
-            hintName,
-            source,
-            target.Tree.GetRoot().FindNode(target.AttributeSpan)
-        );
+        context.AddSourceOrReport(hintNames, hintName, source, target.AttributeNode);
     }
 
     // A hint name is a file name, so it has to be unique for every target.
@@ -753,7 +817,7 @@ namespace Augur
 
     private static Result<AugurTarget> ValidateTarget(AugurTarget target)
     {
-        var node = target.Tree.GetRoot().FindNode(target.AttributeSpan);
+        var node = target.AttributeNode;
         var errors = new List<GenerationError>();
 
         if (!target.IsStatic)
@@ -894,44 +958,45 @@ namespace Augur
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in body.DescendantNodes())
         {
-            if (unevaluated.Contains(node))
+            var offender = SideEffectAt(node, model, unevaluated);
+            if (offender is not null && seen.Add(offender))
             {
-                continue;
+                found.Add(offender);
             }
-
-            if (
-                node is not InvocationExpressionSyntax
-                && node is not MemberAccessExpressionSyntax
-                && node is not ObjectCreationExpressionSyntax
-                && node is not ImplicitObjectCreationExpressionSyntax
-                && node is not IdentifierNameSyntax
-            )
-            {
-                continue;
-            }
-
-            var info = model.GetSymbolInfo(node);
-            var symbol = info.Symbol;
-            if (symbol is null && !info.CandidateSymbols.IsEmpty)
-            {
-                symbol = info.CandidateSymbols[0];
-            }
-
-            if (symbol is null)
-            {
-                continue;
-            }
-
-            var offender = OffendingSymbol(symbol);
-            if (offender is null || !seen.Add(offender))
-            {
-                continue;
-            }
-
-            found.Add(offender);
         }
 
         return found.Count == 0 ? ImmutableArray<string>.Empty : found.ToImmutableArray();
+    }
+
+    // A node is a candidate when it reads something: a call, a property, an
+    // object creation, or a bare type name reached through "using static".
+    private static string? SideEffectAt(
+        SyntaxNode node,
+        SemanticModel model,
+        HashSet<SyntaxNode> unevaluated
+    )
+    {
+        if (unevaluated.Contains(node))
+        {
+            return null;
+        }
+
+        if (
+            node is not InvocationExpressionSyntax
+            && node is not MemberAccessExpressionSyntax
+            && node is not ObjectCreationExpressionSyntax
+            && node is not ImplicitObjectCreationExpressionSyntax
+            && node is not IdentifierNameSyntax
+        )
+        {
+            return null;
+        }
+
+        var info = model.GetSymbolInfo(node);
+        var symbol =
+            info.Symbol ?? (info.CandidateSymbols.IsEmpty ? null : info.CandidateSymbols[0]);
+
+        return symbol is null ? null : OffendingSymbol(symbol);
     }
 
     // nameof(x) is a compile time string, not a read of x, so the symbols written
@@ -1123,7 +1188,7 @@ namespace Augur
         var groups = target.HasDomain
             ? new List<ArgumentGroup> { new ArgumentGroup("domain", invocations[0], invocations) }
             : GroupByArguments(invocations);
-        var attributeNode = target.Tree.GetRoot().FindNode(target.AttributeSpan);
+        var attributeNode = target.AttributeNode;
 
         // The wrapper is executed inside the compiler process, so its referenced
         // assemblies have to resolve while the frozen values are computed. The
@@ -1682,14 +1747,10 @@ namespace Augur
     // attribute that happens to be spelled CompileTime. Reading the wrong one
     // would quietly drop the domain and report AUGUR005 at every call site.
     private static AttributeSyntax? FindCompileTimeAttribute(
-        MethodDeclarationSyntax method,
+        IEnumerable<AttributeSyntax> attributes,
         SemanticModel semanticModel
     )
     {
-        var attributes = method.AttributeLists.SelectMany(attributeList =>
-            attributeList.Attributes
-        );
-
         foreach (var attribute in attributes)
         {
             var attributeType = (
