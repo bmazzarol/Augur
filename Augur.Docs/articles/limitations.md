@@ -50,7 +50,6 @@ Augur is Tier 1. These are the edges, and what to do about them.
   that a method is pure, so a deeper scan would only replace one guess with a more
   expensive one. A target that hands its work to a private helper reading
   `DateTime.Now` freezes the build machine's clock, and nothing is reported.
-
 - **Targets inside a generic type.** `Box<int>.Twice(21)` is not an interceptable
   call, so a `[CompileTime]` method declared inside a generic type is collected,
   validated, and then produces nothing. `AUGUR022` reports it at the attribute

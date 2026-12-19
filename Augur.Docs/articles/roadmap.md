@@ -242,8 +242,9 @@ These are not deferred; they are outside what the platform allows.
 - **Constructors, property access and operators.** They are not invocations, so
   Roslyn never produces an interceptable location for them.
 - **Local functions.** Interceptors must be ordinary member methods of a type.
-  Today Augur says nothing at all when the attribute lands on one, which is the
-  bug; the refusal is `AUGUR021`.
+  A `[CompileTime]` attribute on a local function is refused with `AUGUR021` at
+  the attribute, so the author is not left looking for a frozen value that was
+  never written.
 - **Arbitrary code at build time.** Augur will not become a scripting engine.
   `[CompileTime]` methods are compiled and executed, but they are still C#, and
   they must be pure for the result to mean anything.
