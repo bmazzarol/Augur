@@ -34,16 +34,66 @@
     find assemblies that process has already loaded. Every assembly the generator
     code touches has to travel in this package's analyzer folder next to the
     generator itself, otherwise the generator fails to initialise (CS8784).
+
+    Only Firebreak.dll is staged here. Firebreak carries no generator, so a
+    second copy of it in the compiler process is inert.
+
+    Cutout.dll is not staged: it is a generator, and its template output is
+    compiled into this assembly, so a consumer never needs it. Shipping a copy
+    of it anyway would be worse than useless: Roslyn dedupes generators by
+    path, not by assembly, so a bundled generator next to the copy a consumer's
+    own Cutout reference provides runs twice in one compilation, and every
+    emitted attribute and helper is defined twice (CS0101, CS0111, CS0579).
   -->
   <Target
     Name="PackGeneratorDependencies"
     AfterTargets="Compile"
     Condition="'$(IsPackable)' == 'true'"
   >
+    <PropertyGroup>
+      <GeneratorDependencyFolder>$(IntermediateOutputPath)generator-dependencies</GeneratorDependencyFolder>
+    </PropertyGroup>
     <ItemGroup>
-      <None
+      <GeneratorDependencyDll
         Include="@(Analyzer)"
         Condition="'%(Filename)%(Extension)' == 'Firebreak.dll'"
+      />
+      <!--
+        @(Analyzer) can hold the same file name more than once: Cutout bundles
+        its own copy of Firebreak.dll. Two items landing on
+        analyzers/dotnet/cs/Firebreak.dll makes NuGet refuse the package with
+        NU5118, and whichever copy happens to arrive first is the one consumers
+        run. @(ReferencePath) is the assembly the generator was actually bound
+        against, so it is staged last and wins the name.
+      -->
+      <GeneratorDependencyBoundDll
+        Include="@(ReferencePath)"
+        Condition="'%(Filename)%(Extension)' == 'Firebreak.dll'"
+      />
+    </ItemGroup>
+    <!--
+      A previous pack can leave dlls in the staging folder. They would ride into
+      the package even though nothing stages them any more, so the folder is
+      emptied before the copies run.
+    -->
+    <ItemGroup>
+      <StaleGeneratorDependencyDll Include="$(GeneratorDependencyFolder)/*.dll" />
+    </ItemGroup>
+    <Delete Files="@(StaleGeneratorDependencyDll)" />
+    <MakeDir Directories="$(GeneratorDependencyFolder)" />
+    <Copy
+      SourceFiles="@(GeneratorDependencyDll)"
+      DestinationFolder="$(GeneratorDependencyFolder)"
+      SkipUnchangedFiles="false"
+    />
+    <Copy
+      SourceFiles="@(GeneratorDependencyBoundDll)"
+      DestinationFolder="$(GeneratorDependencyFolder)"
+      SkipUnchangedFiles="false"
+    />
+    <ItemGroup>
+      <None
+        Include="$(GeneratorDependencyFolder)/*.dll"
         Pack="true"
         PackagePath="analyzers/dotnet/cs"
         Visible="false"
@@ -63,6 +113,30 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <!--
+    Cutout renders the generated interceptor file from a compile-time template.
+    It is itself a source generator, so its output is compiled into this
+    assembly and no Cutout runtime dependency travels with the package. The
+    template is an additional file: the template_method option in .editorconfig
+    binds InterceptorFile.cs.liquid to the RenderInterceptorFile method.
+  -->
+  <ItemGroup>
+    <AdditionalFiles Include="InterceptorFile.cs.liquid" />
+    <PackageReference
+      Include="Cutout"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+      Condition="$(BuiltInMonoRepo) != 'true'"
+    />
+    <ProjectReference
+      Include="..\..\Cutout\Cutout\Cutout.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+      Condition="$(BuiltInMonoRepo) == 'true'"
+    />
   </ItemGroup>
   <ItemGroup>
     <!--
