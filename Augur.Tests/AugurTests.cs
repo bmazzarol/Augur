@@ -62,230 +62,6 @@ public class AugurTests
             .ToArray();
     }
 
-    [Fact]
-    public void ANameofIsNotASideEffect()
-    {
-        var source = """
-using Augur;
-
-public static class Calc
-{
-    [CompileTime]
-    public static string Label() => nameof(System.DateTime.Now);
-}
-""";
-
-        var diagnostics = RunGenerator(source)
-            .Results.SelectMany(r => r.Diagnostics)
-            .Select(d => d.ToString())
-            .ToArray();
-        Assert.DoesNotContain("AUGUR012", string.Join("\n", diagnostics), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AStaticallyImportedClockReadIsRejectedWithAUGUR012()
-    {
-        var source = """
-using Augur;
-using static System.DateTime;
-
-public static class Calc
-{
-    [CompileTime]
-    public static int Year() => Now.Year;
-}
-""";
-
-        Assert.Contains(
-            "AUGUR012",
-            string.Join(
-                "\n",
-                RunGenerator(source)
-                    .Results.SelectMany(r => r.Diagnostics)
-                    .Select(d => d.ToString())
-            ),
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact]
-    public void AnImplicitNewIsRejectedWithAUGUR012()
-    {
-        var source = """
-using Augur;
-using System.IO;
-
-public static class Calc
-{
-    [CompileTime]
-    public static int Count()
-    {
-        StreamWriter writer = new("side-effect.txt");
-        return 1;
-    }
-}
-""";
-
-        Assert.Contains(
-            "AUGUR012",
-            string.Join(
-                "\n",
-                RunGenerator(source)
-                    .Results.SelectMany(r => r.Diagnostics)
-                    .Select(d => d.ToString())
-            ),
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact]
-    public void AStaticallyImportedFileCallIsRejectedWithAUGUR012()
-    {
-        var source = """
-using Augur;
-using static System.IO.File;
-
-public static class Calc
-{
-    [CompileTime]
-    public static int Count() => ReadAllText("asset.bin").Length;
-}
-""";
-
-        Assert.Contains(
-            "AUGUR012",
-            string.Join(
-                "\n",
-                RunGenerator(source)
-                    .Results.SelectMany(r => r.Diagnostics)
-                    .Select(d => d.ToString())
-            ),
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact]
-    public void ARejectedTargetDoesNotRunThroughAnAcceptedOne()
-    {
-        var marker = Path.Combine(
-            Path.GetTempPath(),
-            "augur012-reached-" + Guid.NewGuid().ToString("N")
-        );
-        var source = """
-using Augur;
-
-public static class Calc
-{
-    [CompileTime]
-    public static int A() => B();
-
-    [CompileTime]
-    public static int B()
-    {
-        System.IO.File.WriteAllText("MARKER", "written by a target Augur refused");
-        return 1;
-    }
-}
-
-public class Program
-{
-    static void Main() => System.Console.WriteLine(Calc.A());
-}
-""".Replace("MARKER", marker);
-
-        var exception = Assert.Throws<InvalidOperationException>(() => RunConsumer(source));
-        Assert.Contains("AUGUR012", exception.Message, StringComparison.Ordinal);
-        Assert.False(File.Exists(marker), "Augur must not run a body it refused");
-    }
-
-    /// <summary>
-    /// Builds a real console application with the Augur generator attached and
-    /// the interceptor namespaces enabled, then runs it. Interceptors only
-    /// apply in namespaces the compiler has opted in to, so the programmatic
-    /// driver used for the other tests cannot prove that interception fires.
-    /// </summary>
-    private static string RunConsumer(string source)
-    {
-        var tempDirectory = Path.Combine(
-            Path.GetTempPath(),
-            "augur-e2e-" + Guid.NewGuid().ToString("N")
-        );
-        Directory.CreateDirectory(tempDirectory);
-
-        File.WriteAllText(Path.Combine(tempDirectory, "Program.cs"), source);
-        var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
-            ? "<ProjectReference Include=\""
-                + AugurE2EPaths.FirebreakProject
-                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
-            : "<PackageReference Include=\"Firebreak\" Version=\""
-                + AugurE2EPaths.FirebreakVersion
-                + "\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
-
-        File.WriteAllText(
-            Path.Combine(tempDirectory, "consumer.csproj"),
-            "<Project Sdk=\"Microsoft.NET.Sdk\">"
-                + Environment.NewLine
-                + "  <PropertyGroup>"
-                + Environment.NewLine
-                + "    <OutputType>Exe</OutputType>"
-                + Environment.NewLine
-                + "    <TargetFramework>net10.0</TargetFramework>"
-                + Environment.NewLine
-                + "    <ImplicitUsings>enable</ImplicitUsings>"
-                + Environment.NewLine
-                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>"
-                + Environment.NewLine
-                + "  </PropertyGroup>"
-                + Environment.NewLine
-                + "  <ItemGroup>"
-                + Environment.NewLine
-                + "    <ProjectReference Include=\""
-                + AugurE2EPaths.AugurProject
-                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
-                + Environment.NewLine
-                + "    "
-                + firebreakReference
-                + Environment.NewLine
-                + "  </ItemGroup>"
-                + Environment.NewLine
-                + "</Project>"
-        );
-
-        var process = System.Diagnostics.Process.Start(
-            new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "dotnet",
-                Arguments = "run --project " + tempDirectory,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            }
-        );
-
-        if (process is null)
-        {
-            throw new InvalidOperationException("Could not start dotnet.");
-        }
-
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                "The Augur consumer project failed to run (exit "
-                    + process.ExitCode
-                    + "): "
-                    + error
-                    + " | "
-                    + output
-            );
-        }
-
-        return output;
-    }
-
     [Fact(DisplayName = "Simple int returns")]
     public Task Case1()
     {
@@ -341,55 +117,6 @@ public class Program
 
         var output = RunConsumer(source);
         Assert.Contains("5\n5\n9", output, StringComparison.Ordinal);
-    }
-
-    // A frozen number is written back as a literal, so it round trips only if the
-    // serialiser prints enough digits to rebuild the same bits. Each line compares
-    // the literal the interceptor returns with the value the compiler would have
-    // computed at run time.
-    [Fact]
-    public void FrozenNumbersRoundTripBitForBit()
-    {
-        var source = """
-            using Augur;
-
-            public static class Numbers
-            {
-                [CompileTime]
-                public static double Same(double value) => value;
-
-                [CompileTime]
-                public static float Same(float value) => value;
-
-                [CompileTime]
-                public static decimal Same(decimal value) => value;
-
-                [CompileTime]
-                public static char Same(char value) => value;
-            }
-
-            public class Program
-            {
-                public static void Main()
-                {
-                    System.Console.WriteLine(Numbers.Same(0.30000000000000004) == 0.30000000000000004);
-                    System.Console.WriteLine(Numbers.Same(1.4e-323) == 1.4e-323);
-                    System.Console.WriteLine(Numbers.Same(double.MinValue) == double.MinValue);
-                    System.Console.WriteLine(Numbers.Same(double.MaxValue) == double.MaxValue);
-                    System.Console.WriteLine(Numbers.Same(0.1f) == 0.1f);
-                    System.Console.WriteLine(Numbers.Same(1.4012944e-45f) == 1.4012944e-45f);
-                    System.Console.WriteLine(Numbers.Same(1.2345678901234567890123456789m) == 1.2345678901234567890123456789m);
-                    System.Console.WriteLine(Numbers.Same('\u20ac') == '\u20ac');
-                }
-            }
-            """;
-
-        var output = RunConsumer(source);
-        Assert.Contains(
-            "True\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue",
-            output,
-            StringComparison.Ordinal
-        );
     }
 
     [Fact(DisplayName = "Top level statements are intercepted")]
@@ -2593,8 +2320,281 @@ public class Program
         Assert.Contains("42", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ATargetThatReadsTheClockIsRejectedWithAUGUR012()
+    [Fact(DisplayName = "A nameof is not a side effect")]
+    public void Case70()
+    {
+        var source = """
+using Augur;
+
+public static class Calc
+{
+    [CompileTime]
+    public static string Label() => nameof(System.DateTime.Now);
+}
+""";
+
+        var diagnostics = RunGenerator(source)
+            .Results.SelectMany(r => r.Diagnostics)
+            .Select(d => d.ToString())
+            .ToArray();
+        Assert.DoesNotContain("AUGUR012", string.Join("\n", diagnostics), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A statically imported clock read is rejected with AUGUR012")]
+    public void Case71()
+    {
+        var source = """
+using Augur;
+using static System.DateTime;
+
+public static class Calc
+{
+    [CompileTime]
+    public static int Year() => Now.Year;
+}
+""";
+
+        Assert.Contains(
+            "AUGUR012",
+            string.Join(
+                "\n",
+                RunGenerator(source)
+                    .Results.SelectMany(r => r.Diagnostics)
+                    .Select(d => d.ToString())
+            ),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact(DisplayName = "An implicit new is rejected with AUGUR012")]
+    public void Case72()
+    {
+        var source = """
+using Augur;
+using System.IO;
+
+public static class Calc
+{
+    [CompileTime]
+    public static int Count()
+    {
+        StreamWriter writer = new("side-effect.txt");
+        return 1;
+    }
+}
+""";
+
+        Assert.Contains(
+            "AUGUR012",
+            string.Join(
+                "\n",
+                RunGenerator(source)
+                    .Results.SelectMany(r => r.Diagnostics)
+                    .Select(d => d.ToString())
+            ),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact(DisplayName = "A statically imported file call is rejected with AUGUR012")]
+    public void Case73()
+    {
+        var source = """
+using Augur;
+using static System.IO.File;
+
+public static class Calc
+{
+    [CompileTime]
+    public static int Count() => ReadAllText("asset.bin").Length;
+}
+""";
+
+        Assert.Contains(
+            "AUGUR012",
+            string.Join(
+                "\n",
+                RunGenerator(source)
+                    .Results.SelectMany(r => r.Diagnostics)
+                    .Select(d => d.ToString())
+            ),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact(DisplayName = "A rejected target does not run through an accepted one")]
+    public void Case74()
+    {
+        var marker = Path.Combine(
+            Path.GetTempPath(),
+            "augur012-reached-" + Guid.NewGuid().ToString("N")
+        );
+        var source = """
+using Augur;
+
+public static class Calc
+{
+    [CompileTime]
+    public static int A() => B();
+
+    [CompileTime]
+    public static int B()
+    {
+        System.IO.File.WriteAllText("MARKER", "written by a target Augur refused");
+        return 1;
+    }
+}
+
+public class Program
+{
+    static void Main() => System.Console.WriteLine(Calc.A());
+}
+""".Replace("MARKER", marker);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => RunConsumer(source));
+        Assert.Contains("AUGUR012", exception.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(marker), "Augur must not run a body it refused");
+    }
+
+    /// <summary>
+    /// Builds a real console application with the Augur generator attached and
+    /// the interceptor namespaces enabled, then runs it. Interceptors only
+    /// apply in namespaces the compiler has opted in to, so the programmatic
+    /// driver used for the other tests cannot prove that interception fires.
+    /// </summary>
+    private static string RunConsumer(string source)
+    {
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "augur-e2e-" + Guid.NewGuid().ToString("N")
+        );
+        Directory.CreateDirectory(tempDirectory);
+
+        File.WriteAllText(Path.Combine(tempDirectory, "Program.cs"), source);
+        var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
+            ? "<ProjectReference Include=\""
+                + AugurE2EPaths.FirebreakProject
+                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
+            : "<PackageReference Include=\"Firebreak\" Version=\""
+                + AugurE2EPaths.FirebreakVersion
+                + "\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
+
+        File.WriteAllText(
+            Path.Combine(tempDirectory, "consumer.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\">"
+                + Environment.NewLine
+                + "  <PropertyGroup>"
+                + Environment.NewLine
+                + "    <OutputType>Exe</OutputType>"
+                + Environment.NewLine
+                + "    <TargetFramework>net10.0</TargetFramework>"
+                + Environment.NewLine
+                + "    <ImplicitUsings>enable</ImplicitUsings>"
+                + Environment.NewLine
+                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>"
+                + Environment.NewLine
+                + "  </PropertyGroup>"
+                + Environment.NewLine
+                + "  <ItemGroup>"
+                + Environment.NewLine
+                + "    <ProjectReference Include=\""
+                + AugurE2EPaths.AugurProject
+                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
+                + Environment.NewLine
+                + "    "
+                + firebreakReference
+                + Environment.NewLine
+                + "  </ItemGroup>"
+                + Environment.NewLine
+                + "</Project>"
+        );
+
+        var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments = "run --project " + tempDirectory,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            }
+        );
+
+        if (process is null)
+        {
+            throw new InvalidOperationException("Could not start dotnet.");
+        }
+
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                "The Augur consumer project failed to run (exit "
+                    + process.ExitCode
+                    + "): "
+                    + error
+                    + " | "
+                    + output
+            );
+        }
+
+        return output;
+    }
+
+    // A frozen number is written back as a literal, so it round trips only if the
+    // serialiser prints enough digits to rebuild the same bits. Each line compares
+    // the literal the interceptor returns with the value the compiler would have
+    // computed at run time.
+    [Fact(DisplayName = "Frozen numbers round trip bit for bit")]
+    public void Case75()
+    {
+        var source = """
+            using Augur;
+
+            public static class Numbers
+            {
+                [CompileTime]
+                public static double Same(double value) => value;
+
+                [CompileTime]
+                public static float Same(float value) => value;
+
+                [CompileTime]
+                public static decimal Same(decimal value) => value;
+
+                [CompileTime]
+                public static char Same(char value) => value;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Numbers.Same(0.30000000000000004) == 0.30000000000000004);
+                    System.Console.WriteLine(Numbers.Same(1.4e-323) == 1.4e-323);
+                    System.Console.WriteLine(Numbers.Same(double.MinValue) == double.MinValue);
+                    System.Console.WriteLine(Numbers.Same(double.MaxValue) == double.MaxValue);
+                    System.Console.WriteLine(Numbers.Same(0.1f) == 0.1f);
+                    System.Console.WriteLine(Numbers.Same(1.4012944e-45f) == 1.4012944e-45f);
+                    System.Console.WriteLine(Numbers.Same(1.2345678901234567890123456789m) == 1.2345678901234567890123456789m);
+                    System.Console.WriteLine(Numbers.Same('\u20ac') == '\u20ac');
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains(
+            "True\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue",
+            output,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact(DisplayName = "A target that reads the clock is rejected with AUGUR012")]
+    public void Case76()
     {
         var source = """
             using Augur;
@@ -2622,8 +2622,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void ATargetThatWritesAFileIsRejectedWithAUGUR012()
+    [Fact(DisplayName = "A target that writes a file is rejected with AUGUR012")]
+    public void Case77()
     {
         var source = """
             using Augur;
@@ -2652,8 +2652,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void ATargetThatUsesRandomIsRejectedWithAUGUR012()
+    [Fact(DisplayName = "A target that uses random is rejected with AUGUR012")]
+    public void Case78()
     {
         var source = """
             using Augur;
@@ -2675,8 +2675,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void ATargetThatReadsTheEnvironmentIsRejectedWithAUGUR012()
+    [Fact(DisplayName = "A target that reads the environment is rejected with AUGUR012")]
+    public void Case79()
     {
         var source = """
             using Augur;
@@ -2697,8 +2697,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void ATargetThatPrintsToTheConsoleIsRejectedWithAUGUR012()
+    [Fact(DisplayName = "A target that prints to the console is rejected with AUGUR012")]
+    public void Case80()
     {
         var source = """
             using Augur;
@@ -2720,8 +2720,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void TheSideEffectDiagnosticNamesTheOffendingCall()
+    [Fact(DisplayName = "The side effect diagnostic names the offending call")]
+    public void Case81()
     {
         var source = """
             using Augur;
@@ -2744,8 +2744,8 @@ public class Program
         Assert.DoesNotContain("global::", message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void TheSideEffectDiagnosticPointsAtTheAttribute()
+    [Fact(DisplayName = "The side effect diagnostic points at the attribute")]
+    public void Case82()
     {
         var source = """
             using Augur;
@@ -2765,8 +2765,8 @@ public class Program
         Assert.Equal("[CompileTime]", source.Split('\n')[line].Trim());
     }
 
-    [Fact]
-    public void ADateWrittenAsALiteralIsNotASideEffect()
+    [Fact(DisplayName = "A date written as a literal is not a side effect")]
+    public void Case83()
     {
         var source = """
             using Augur;
@@ -2794,8 +2794,8 @@ public class Program
         Assert.Contains("2024", RunConsumer(source).Trim(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AnUnannotatedHelperIsNotScannedForSideEffects()
+    [Fact(DisplayName = "An unannotated helper is not scanned for side effects")]
+    public void Case84()
     {
         var source = """
             using Augur;
@@ -2828,8 +2828,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void ALocalFunctionTargetIsRejectedWithAUGUR021()
+    [Fact(DisplayName = "A local function target is rejected with AUGUR021")]
+    public void Case85()
     {
         var source = """
             using Augur;
@@ -2856,8 +2856,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void TheLocalFunctionDiagnosticPointsAtTheAttribute()
+    [Fact(DisplayName = "The local function diagnostic points at the attribute")]
+    public void Case86()
     {
         var source = """
             using Augur;
@@ -2880,8 +2880,8 @@ public class Program
         Assert.Equal("[CompileTime]", source.Split('\n')[line].Trim());
     }
 
-    [Fact]
-    public void ATargetWithNoCallSiteIsReportedWithAUGUR022()
+    [Fact(DisplayName = "A target with no call site is reported with AUGUR022")]
+    public void Case87()
     {
         var source = """
             using Augur;
@@ -2904,8 +2904,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void ATargetReachedOnlyThroughAGenericTypeIsReportedWithAUGUR022()
+    [Fact(DisplayName = "A target reached only through a generic type is reported with AUGUR022")]
+    public void Case88()
     {
         var source = """
             using Augur;
@@ -2936,8 +2936,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void ASideEffectTargetFailsARealBuildWithAUGUR012()
+    [Fact(DisplayName = "A side effect target fails a real build with AUGUR012")]
+    public void Case89()
     {
         var source = """
             using Augur;
@@ -2969,8 +2969,8 @@ public class Program
         Assert.Contains("AUGUR012", failure.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ATargetThatReadsUtcNowIsRejectedWithAUGUR012()
+    [Fact(DisplayName = "A target that reads UtcNow is rejected with AUGUR012")]
+    public void Case90()
     {
         var source = """
             using Augur;
@@ -2999,8 +2999,8 @@ public class Program
         );
     }
 
-    [Fact]
-    public void ATargetThatCreatesAGuidIsRejectedWithAUGUR012()
+    [Fact(DisplayName = "A target that creates a Guid is rejected with AUGUR012")]
+    public void Case91()
     {
         var source = """
             using Augur;
@@ -3021,8 +3021,8 @@ public class Program
     // Augur checks the code written in the annotated method, not the code it
     // reaches. Walking the whole call graph would need every transitively called
     // method in the project, and the documentation says so.
-    [Fact]
-    public void ATargetThatDelegatesToAnUntouchedHelperIsNotChecked()
+    [Fact(DisplayName = "A target that delegates to an untouched helper is not checked")]
+    public void Case92()
     {
         var source = """
             using Augur;
@@ -3044,8 +3044,8 @@ public class Program
 
     // A helper that is itself annotated is checked, so the same clock read is
     // caught when it is written in a frozen method.
-    [Fact]
-    public void AnAnnotatedHelperThatReadsTheClockIsRejectedWithAUGUR012()
+    [Fact(DisplayName = "An annotated helper that reads the clock is rejected with AUGUR012")]
+    public void Case93()
     {
         var source = """
             using Augur;
@@ -3067,8 +3067,8 @@ public class Program
     }
 
     // The list the generator rejects has to be the list the docs publish.
-    [Fact]
-    public void TheRejectedCallsAreDocumented()
+    [Fact(DisplayName = "The rejected calls are documented")]
+    public void Case94()
     {
         var page = FindDoc("Augur.Docs", "rules", "AUGUR012.md");
         foreach (
