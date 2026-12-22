@@ -17,6 +17,7 @@
       Condition="$(BuiltInMonoRepo) != 'true'"
     />
     <PackageVersion Include="Firebreak" Version="1.0.5" Condition="$(BuiltInMonoRepo) != 'true'" />
+    <PackageVersion Include="Cutout" Version="1.0.9" Condition="$(BuiltInMonoRepo) != 'true'" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.403" />
     <PackageVersion Include="Microsoft.Build.Tasks.Git" Version="10.0.403" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11" />
