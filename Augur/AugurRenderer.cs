@@ -2,6 +2,7 @@ using System;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using Firebreak;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
@@ -19,7 +20,7 @@ internal readonly record struct AugurTarget(
     bool IsStatic,
     bool IsGeneric,
     string ReturnTypeDisplay,
-    ImmutableArray<ParameterInfo> Parameters,
+    EquatableArray<ParameterInfo> Parameters,
     SyntaxTree Tree,
     TextSpan AttributeSpan,
     TextSpan MethodSpan,
@@ -50,8 +51,8 @@ internal readonly record struct ParameterInfo(
 /// </summary>
 internal readonly record struct AugurInvocation(
     string MethodKey,
-    ImmutableArray<string> ArgumentExpressions,
-    ImmutableArray<string> InterceptsAttributes,
+    EquatableArray<string> ArgumentExpressions,
+    EquatableArray<string> InterceptsAttributes,
     SyntaxTree Tree,
     TextSpan Span,
     string? InvalidArgument,
@@ -63,10 +64,10 @@ internal readonly record struct AugurInvocation(
 /// </summary>
 internal readonly record struct ComputedValue(
     string Serialized,
-    ImmutableArray<string> InterceptsAttributes,
+    EquatableArray<string> InterceptsAttributes,
     bool IsMutable,
     bool IsTable,
-    ImmutableArray<string> Entries
+    EquatableArray<string> Entries
 );
 
 /// <summary>
@@ -75,8 +76,9 @@ internal readonly record struct ComputedValue(
 /// that Roslyn wires to the call sites. Interceptors live in a dedicated
 /// namespace because C# refuses interceptors declared in the global namespace.
 /// The shape of the file is a Cutout template, rendered at compile time; the
-/// string munging (safe names, parameter lists, index expressions) stays in
-/// ordinary C# helpers that the template calls.
+/// parameter list is a nested Cutout template of its own, invoked with a
+/// {% call %} statement, and the remaining string munging (safe names, index
+/// expressions) stays in ordinary C# helpers that the template calls.
 /// </summary>
 internal static partial class AugurRenderer
 {
@@ -87,15 +89,6 @@ internal static partial class AugurRenderer
         return builder.ToString();
     }
 
-    // The template lives in InterceptorFile.cs.liquid, wired to this method by the
-    // template_method option in .editorconfig and read at compile time as an
-    // additional file. Cutout whitespace control lands every branch exactly on
-    // the generated line structure: a `{%-` tag swallows the whitespace before
-    // it, a plain tag contributes its own line's newline, and a `-%}` would also
-    // swallow the next line's indentation, so none are used. Branches therefore
-    // open with the newline of their opening tag and close on the method's
-    // closing brace; the loop tags then supply the blank lines that separate one
-    // interceptor from the next.
     [Cutout.FileTemplate]
     private static partial void RenderInterceptorFile(
         this StringBuilder builder,
@@ -103,10 +96,6 @@ internal static partial class AugurRenderer
         ImmutableArray<ComputedValue> values
     );
 
-    // A narrow parameter type is widened before the switch. A byte domain
-    // that covers every byte leaves the fallback arm unreachable, and a char
-    // domain cannot match integer arms. Switching on int keeps both shapes
-    // legal, and the fallback stays reachable.
     private static string SwitchInput(AugurTarget target)
     {
         var parameter = target.Parameters[0];
@@ -115,43 +104,24 @@ internal static partial class AugurRenderer
             : parameter.Name;
     }
 
-    private static string RenderParameters(ImmutableArray<ParameterInfo> parameters)
-    {
-        var builder = new StringBuilder();
-        for (var i = 0; i < parameters.Length; i++)
-        {
-            var parameter = parameters[i];
-            if (i > 0)
-            {
-                builder.Append(", ");
-            }
+    [Cutout.Template(
+        """
+            {% for i = 0; i < parameters.Count; i++ %}
+            {%- if i > 0 %}, {% end -%}
+            {%- if parameters[i].RefKindKeyword.Length > 0 %}{{ parameters[i].RefKindKeyword }} {% end -%}
+            {{ parameters[i].TypeDisplay }} {{ parameters[i].Name }}
+            {%- if parameters[i].DefaultValue.Length > 0 %} = {{ parameters[i].DefaultValue }}{% end -%}
+            {%- end -%}
+            """
+    )]
+    private static partial void RenderParameters(
+        this StringBuilder builder,
+        EquatableArray<ParameterInfo> parameters
+    );
 
-            if (parameter.RefKindKeyword.Length > 0)
-            {
-                builder.Append(parameter.RefKindKeyword).Append(' ');
-            }
-
-            builder.Append(parameter.TypeDisplay).Append(' ').Append(parameter.Name);
-
-            if (parameter.DefaultValue.Length > 0)
-            {
-                builder.Append(" = ").Append(parameter.DefaultValue);
-            }
-        }
-
-        return builder.ToString();
-    }
-
-    // Numbers in the generated file are formatted invariantly. StringBuilder's
-    // numeric overloads follow the current culture, and under cultures such as
-    // fa-IR or ar-EG a negative bound renders with a non-ASCII minus sign and
-    // invisible bidi marks, which the consumer's compiler cannot read. The
-    // template calls this for every number it writes.
     private static string FormatInvariant(int value) =>
         value.ToString(CultureInfo.InvariantCulture);
 
-    // A domain table is indexed by the parameter. Only an `int` parameter with
-    // a zero lower bound indexes directly; anything else is shifted and cast.
     private static string IndexExpression(AugurTarget target)
     {
         var parameter = target.Parameters[0];
@@ -166,9 +136,6 @@ internal static partial class AugurRenderer
         return "(int)(" + parameter.Name + DomainOffset(target.DomainMin) + ")";
     }
 
-    // A domain with a negative lower bound is shifted by addition, so the
-    // generated index never reads as "n - -3". The magnitude is taken in long:
-    // Math.Abs(int.MinValue) overflows, and a domain may start at int.MinValue.
     private static string DomainOffset(int domainMin)
     {
         if (domainMin == 0)

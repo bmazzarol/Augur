@@ -728,7 +728,7 @@ namespace Augur
             var size = (long)target.DomainMax - target.DomainMin + 1;
             var domainIsUsable =
                 target.DomainBoundsAreReadable
-                && target.Parameters.Length == 1
+                && target.Parameters.Count == 1
                 && target.Parameters[0].RefKindKeyword.Length == 0
                 && target.Parameters[0].DefaultValue.Length == 0
                 && IsIntegralDisplay(target.Parameters[0].TypeDisplay)
