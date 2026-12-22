@@ -820,6 +820,38 @@ public class AugurTests
         return Verify(RunGenerator(source));
     }
 
+    // A domain whose frozen values are mutable cannot share a static table,
+    // because one caller's edit would show up in the next, so the generator
+    // writes switch arms that build a fresh value at each call. A char
+    // parameter is widened to int before the switch.
+    [Fact]
+    public Task AMutableDomainWritesSwitchArmsSoCallersDoNotShareTheTable()
+    {
+        var source = """
+            using System;
+            using Augur;
+
+            public static class Rule
+            {
+                [CompileTime('a', 'c')]
+                public static char[] Match(char letter)
+                {
+                    return new char[] { letter };
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Rule.Match('b')[0]);
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
     [Fact]
     public void ArgumentOutsideTheDomainFallsBackToTheRealMethod()
     {

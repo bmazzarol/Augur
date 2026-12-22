@@ -117,9 +117,12 @@
   <!--
     Cutout renders the generated interceptor file from a compile-time template.
     It is itself a source generator, so its output is compiled into this
-    assembly and no Cutout runtime dependency travels with the package.
+    assembly and no Cutout runtime dependency travels with the package. The
+    template is an additional file: the template_method option in .editorconfig
+    binds InterceptorFile.liquid to the RenderInterceptorFile method.
   -->
   <ItemGroup>
+    <AdditionalFiles Include="InterceptorFile.liquid" />
     <PackageReference
       Include="Cutout"
       OutputItemType="Analyzer"
