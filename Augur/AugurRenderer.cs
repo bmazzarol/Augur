@@ -87,7 +87,7 @@ internal static partial class AugurRenderer
         return builder.ToString();
     }
 
-    // The template lives in InterceptorFile.liquid, wired to this method by the
+    // The template lives in InterceptorFile.cs.liquid, wired to this method by the
     // template_method option in .editorconfig and read at compile time as an
     // additional file. Cutout whitespace control lands every branch exactly on
     // the generated line structure: a `{%-` tag swallows the whitespace before

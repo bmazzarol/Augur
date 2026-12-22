@@ -820,12 +820,8 @@ public class AugurTests
         return Verify(RunGenerator(source));
     }
 
-    // A domain whose frozen values are mutable cannot share a static table,
-    // because one caller's edit would show up in the next, so the generator
-    // writes switch arms that build a fresh value at each call. A char
-    // parameter is widened to int before the switch.
-    [Fact]
-    public Task AMutableDomainWritesSwitchArmsSoCallersDoNotShareTheTable()
+    [Fact(DisplayName = "A mutable domain writes switch arms so callers do not share the table")]
+    public Task Case1()
     {
         var source = """
             using System;
