@@ -72,11 +72,9 @@ The full docs live at [bmazzarol.github.io/Augur](https://bmazzarol.github.io/Au
 how the generator works, which types it can freeze, every diagnostic, and the
 limits of the current release.
 
-The [roadmap](https://bmazzarol.github.io/Augur/articles/roadmap.html) is the
-measured ceiling of C# 12 interceptors: what a call site can be rewritten, what
-cannot, and what Augur builds next because of it. The
-[issue tracker](https://github.com/bmazzarol/Augur/issues) is the queue, sequenced
-by milestone, and every issue carries its own exit criteria.
+The [issue tracker](https://github.com/bmazzarol/Augur/issues) is the roadmap:
+the queue is sequenced by milestone, and every issue carries its own exit
+criteria.
 
 ## Prior art
 
