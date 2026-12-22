@@ -51,19 +51,6 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   as `AUGUR006` with `CS0122` quoted from a file nobody wrote. The generator now
   checks the target and every type containing it before it compiles anything, and
   names the offending symbol at the attribute.
-* `AUGUR012` rejects a `[CompileTime]` method whose body reads something outside
-  the compilation. Before this the generator ran whatever the method asked for:
-  a target that called `File.WriteAllText` wrote the file during the build, and a
-  target that called `DateTime.Now` baked the build machine's clock into the
-  source. The generator scans the method body before it compiles anything and
-  reports the offending call - the clock, randomness, the file system, the
-  environment, the network, the console - at the attribute. The rejected list is
-  in [AUGUR012](Augur.Docs/rules/AUGUR012.md). `nameof(...)` is not a read, a
-  target that reaches a rejected target through a call is refused before either
-  runs, and the scan catches a type named through `using static` and a target
-  typed `new(...)` as well as a qualified call. The boundary is stated in the
-  diagnostic itself: Augur cannot prove that a method is pure, so it stops at the
-  body it was given, and anything a target calls is the author's responsibility.
 * `AUGUR021` reports a `[CompileTime]` attribute on a local function. Roslyn
   intercepts calls to methods declared on a type, so a function inside a statement
   has nothing to intercept. It used to be collected and ignored in silence.

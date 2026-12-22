@@ -62,6 +62,88 @@ public class AugurTests
             .ToArray();
     }
 
+    private static string RunConsumer(string source)
+    {
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "augur-e2e-" + Guid.NewGuid().ToString("N")
+        );
+        Directory.CreateDirectory(tempDirectory);
+
+        File.WriteAllText(Path.Combine(tempDirectory, "Program.cs"), source);
+        var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
+            ? "<ProjectReference Include=\""
+                + AugurE2EPaths.FirebreakProject
+                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
+            : "<PackageReference Include=\"Firebreak\" Version=\""
+                + AugurE2EPaths.FirebreakVersion
+                + "\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
+
+        File.WriteAllText(
+            Path.Combine(tempDirectory, "consumer.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\">"
+                + Environment.NewLine
+                + "  <PropertyGroup>"
+                + Environment.NewLine
+                + "    <OutputType>Exe</OutputType>"
+                + Environment.NewLine
+                + "    <TargetFramework>net10.0</TargetFramework>"
+                + Environment.NewLine
+                + "    <ImplicitUsings>enable</ImplicitUsings>"
+                + Environment.NewLine
+                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>"
+                + Environment.NewLine
+                + "  </PropertyGroup>"
+                + Environment.NewLine
+                + "  <ItemGroup>"
+                + Environment.NewLine
+                + "    <ProjectReference Include=\""
+                + AugurE2EPaths.AugurProject
+                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
+                + Environment.NewLine
+                + "    "
+                + firebreakReference
+                + Environment.NewLine
+                + "  </ItemGroup>"
+                + Environment.NewLine
+                + "</Project>"
+        );
+
+        var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments = "run --project " + tempDirectory,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            }
+        );
+
+        if (process is null)
+        {
+            throw new InvalidOperationException("Could not start dotnet.");
+        }
+
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                "The Augur consumer project failed to run (exit "
+                    + process.ExitCode
+                    + "): "
+                    + error
+                    + " | "
+                    + output
+            );
+        }
+
+        return output;
+    }
+
     [Fact(DisplayName = "Simple int returns")]
     public Task Case1()
     {
@@ -2320,236 +2402,12 @@ public class AugurTests
         Assert.Contains("42", output, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "A nameof is not a side effect")]
-    public void Case70()
-    {
-        var source = """
-using Augur;
-
-public static class Calc
-{
-    [CompileTime]
-    public static string Label() => nameof(System.DateTime.Now);
-}
-""";
-
-        var diagnostics = RunGenerator(source)
-            .Results.SelectMany(r => r.Diagnostics)
-            .Select(d => d.ToString())
-            .ToArray();
-        Assert.DoesNotContain("AUGUR012", string.Join("\n", diagnostics), StringComparison.Ordinal);
-    }
-
-    [Fact(DisplayName = "A statically imported clock read is rejected with AUGUR012")]
-    public void Case71()
-    {
-        var source = """
-using Augur;
-using static System.DateTime;
-
-public static class Calc
-{
-    [CompileTime]
-    public static int Year() => Now.Year;
-}
-""";
-
-        Assert.Contains(
-            "AUGUR012",
-            string.Join(
-                "\n",
-                RunGenerator(source)
-                    .Results.SelectMany(r => r.Diagnostics)
-                    .Select(d => d.ToString())
-            ),
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact(DisplayName = "An implicit new is rejected with AUGUR012")]
-    public void Case72()
-    {
-        var source = """
-using Augur;
-using System.IO;
-
-public static class Calc
-{
-    [CompileTime]
-    public static int Count()
-    {
-        StreamWriter writer = new("side-effect.txt");
-        return 1;
-    }
-}
-""";
-
-        Assert.Contains(
-            "AUGUR012",
-            string.Join(
-                "\n",
-                RunGenerator(source)
-                    .Results.SelectMany(r => r.Diagnostics)
-                    .Select(d => d.ToString())
-            ),
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact(DisplayName = "A statically imported file call is rejected with AUGUR012")]
-    public void Case73()
-    {
-        var source = """
-using Augur;
-using static System.IO.File;
-
-public static class Calc
-{
-    [CompileTime]
-    public static int Count() => ReadAllText("asset.bin").Length;
-}
-""";
-
-        Assert.Contains(
-            "AUGUR012",
-            string.Join(
-                "\n",
-                RunGenerator(source)
-                    .Results.SelectMany(r => r.Diagnostics)
-                    .Select(d => d.ToString())
-            ),
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact(DisplayName = "A rejected target does not run through an accepted one")]
-    public void Case74()
-    {
-        var marker = Path.Combine(
-            Path.GetTempPath(),
-            "augur012-reached-" + Guid.NewGuid().ToString("N")
-        );
-        var source = """
-using Augur;
-
-public static class Calc
-{
-    [CompileTime]
-    public static int A() => B();
-
-    [CompileTime]
-    public static int B()
-    {
-        System.IO.File.WriteAllText("MARKER", "written by a target Augur refused");
-        return 1;
-    }
-}
-
-public class Program
-{
-    static void Main() => System.Console.WriteLine(Calc.A());
-}
-""".Replace("MARKER", marker);
-
-        var exception = Assert.Throws<InvalidOperationException>(() => RunConsumer(source));
-        Assert.Contains("AUGUR012", exception.Message, StringComparison.Ordinal);
-        Assert.False(File.Exists(marker), "Augur must not run a body it refused");
-    }
-
-    /// <summary>
-    /// Builds a real console application with the Augur generator attached and
-    /// the interceptor namespaces enabled, then runs it. Interceptors only
-    /// apply in namespaces the compiler has opted in to, so the programmatic
-    /// driver used for the other tests cannot prove that interception fires.
-    /// </summary>
-    private static string RunConsumer(string source)
-    {
-        var tempDirectory = Path.Combine(
-            Path.GetTempPath(),
-            "augur-e2e-" + Guid.NewGuid().ToString("N")
-        );
-        Directory.CreateDirectory(tempDirectory);
-
-        File.WriteAllText(Path.Combine(tempDirectory, "Program.cs"), source);
-        var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
-            ? "<ProjectReference Include=\""
-                + AugurE2EPaths.FirebreakProject
-                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
-            : "<PackageReference Include=\"Firebreak\" Version=\""
-                + AugurE2EPaths.FirebreakVersion
-                + "\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
-
-        File.WriteAllText(
-            Path.Combine(tempDirectory, "consumer.csproj"),
-            "<Project Sdk=\"Microsoft.NET.Sdk\">"
-                + Environment.NewLine
-                + "  <PropertyGroup>"
-                + Environment.NewLine
-                + "    <OutputType>Exe</OutputType>"
-                + Environment.NewLine
-                + "    <TargetFramework>net10.0</TargetFramework>"
-                + Environment.NewLine
-                + "    <ImplicitUsings>enable</ImplicitUsings>"
-                + Environment.NewLine
-                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>"
-                + Environment.NewLine
-                + "  </PropertyGroup>"
-                + Environment.NewLine
-                + "  <ItemGroup>"
-                + Environment.NewLine
-                + "    <ProjectReference Include=\""
-                + AugurE2EPaths.AugurProject
-                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
-                + Environment.NewLine
-                + "    "
-                + firebreakReference
-                + Environment.NewLine
-                + "  </ItemGroup>"
-                + Environment.NewLine
-                + "</Project>"
-        );
-
-        var process = System.Diagnostics.Process.Start(
-            new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "dotnet",
-                Arguments = "run --project " + tempDirectory,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            }
-        );
-
-        if (process is null)
-        {
-            throw new InvalidOperationException("Could not start dotnet.");
-        }
-
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                "The Augur consumer project failed to run (exit "
-                    + process.ExitCode
-                    + "): "
-                    + error
-                    + " | "
-                    + output
-            );
-        }
-
-        return output;
-    }
-
     // A frozen number is written back as a literal, so it round trips only if the
     // serialiser prints enough digits to rebuild the same bits. Each line compares
     // the literal the interceptor returns with the value the compiler would have
     // computed at run time.
     [Fact(DisplayName = "Frozen numbers round trip bit for bit")]
-    public void Case75()
+    public void Case70()
     {
         var source = """
             using Augur;
@@ -2593,243 +2451,8 @@ public class Program
         );
     }
 
-    [Fact(DisplayName = "A target that reads the clock is rejected with AUGUR012")]
-    public void Case76()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Year() => System.DateTime.Now.Year;
-
-                public static int Run()
-                {
-                    return Year();
-                }
-            }
-            """;
-
-        var result = RunGenerator(source);
-        Assert.Contains(
-            result.Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-        Assert.DoesNotContain(
-            HintNames(result),
-            hintName => hintName.EndsWith("Year.CompileTime.g.cs", StringComparison.Ordinal)
-        );
-    }
-
-    [Fact(DisplayName = "A target that writes a file is rejected with AUGUR012")]
-    public void Case77()
-    {
-        var source = """
-            using Augur;
-            using System.IO;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int BuildNumber()
-                {
-                    File.WriteAllText("build.txt", "1");
-                    return 1;
-                }
-            }
-            """;
-
-        var diagnostic = RunGenerator(source)
-            .Diagnostics.Where(candidate =>
-                string.Equals(candidate.Id, "AUGUR012", StringComparison.Ordinal)
-            )
-            .Single();
-        Assert.Contains(
-            "System.IO.File",
-            diagnostic.GetMessage(CultureInfo.InvariantCulture),
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact(DisplayName = "A target that uses random is rejected with AUGUR012")]
-    public void Case78()
-    {
-        var source = """
-            using Augur;
-            using System;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Roll()
-                {
-                    return new Random().Next(1, 6);
-                }
-            }
-            """;
-
-        Assert.Contains(
-            RunGenerator(source).Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-    }
-
-    [Fact(DisplayName = "A target that reads the environment is rejected with AUGUR012")]
-    public void Case79()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static string Machine()
-                {
-                    return System.Environment.GetEnvironmentVariable("HOME");
-                }
-            }
-            """;
-
-        Assert.Contains(
-            RunGenerator(source).Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-    }
-
-    [Fact(DisplayName = "A target that prints to the console is rejected with AUGUR012")]
-    public void Case80()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Noisy()
-                {
-                    System.Console.WriteLine("building");
-                    return 7;
-                }
-            }
-            """;
-
-        Assert.Contains(
-            RunGenerator(source).Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-    }
-
-    [Fact(DisplayName = "The side effect diagnostic names the offending call")]
-    public void Case81()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Year() => System.DateTime.Now.Year;
-            }
-            """;
-
-        var diagnostic = RunGenerator(source)
-            .Diagnostics.Where(candidate =>
-                string.Equals(candidate.Id, "AUGUR012", StringComparison.Ordinal)
-            )
-            .Single();
-        var message = diagnostic.GetMessage(CultureInfo.InvariantCulture);
-        Assert.Contains("Year", message, StringComparison.Ordinal);
-        Assert.Contains("System.DateTime.Now", message, StringComparison.Ordinal);
-        Assert.DoesNotContain("global::", message, StringComparison.Ordinal);
-    }
-
-    [Fact(DisplayName = "The side effect diagnostic points at the attribute")]
-    public void Case82()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Year() => System.DateTime.Now.Year;
-            }
-            """;
-
-        var diagnostic = RunGenerator(source)
-            .Diagnostics.First(candidate =>
-                string.Equals(candidate.Id, "AUGUR012", StringComparison.Ordinal)
-            );
-        var line = diagnostic.Location.GetLineSpan().StartLinePosition.Line;
-        Assert.Equal("[CompileTime]", source.Split('\n')[line].Trim());
-    }
-
-    [Fact(DisplayName = "A date written as a literal is not a side effect")]
-    public void Case83()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int YearOfTheContract() => new System.DateTime(2024, 1, 1).Year;
-            }
-
-            public class Program
-            {
-                public static void Main()
-                {
-                    System.Console.WriteLine(Calculator.YearOfTheContract());
-                }
-            }
-            """;
-
-        var result = RunGenerator(source);
-        Assert.DoesNotContain(
-            result.Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-        Assert.Contains("2024", RunConsumer(source).Trim(), StringComparison.Ordinal);
-    }
-
-    [Fact(DisplayName = "An unannotated helper is not scanned for side effects")]
-    public void Case84()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Clock() => ReadClock();
-
-                private static int ReadClock() => System.DateTime.Now.Second;
-            }
-
-            public class Program
-            {
-                public static void Main()
-                {
-                    System.Console.WriteLine(Calculator.Clock());
-                }
-            }
-            """;
-
-        var result = RunGenerator(source);
-        Assert.DoesNotContain(
-            result.Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-        Assert.Contains(
-            HintNames(result),
-            hintName => hintName.EndsWith("Clock.CompileTime.g.cs", StringComparison.Ordinal)
-        );
-    }
-
     [Fact(DisplayName = "A local function target is rejected with AUGUR021")]
-    public void Case85()
+    public void Case71()
     {
         var source = """
             using Augur;
@@ -2857,7 +2480,7 @@ public class Program
     }
 
     [Fact(DisplayName = "The local function diagnostic points at the attribute")]
-    public void Case86()
+    public void Case72()
     {
         var source = """
             using Augur;
@@ -2881,7 +2504,7 @@ public class Program
     }
 
     [Fact(DisplayName = "A target with no call site is reported with AUGUR022")]
-    public void Case87()
+    public void Case73()
     {
         var source = """
             using Augur;
@@ -2905,7 +2528,7 @@ public class Program
     }
 
     [Fact(DisplayName = "A target reached only through a generic type is reported with AUGUR022")]
-    public void Case88()
+    public void Case74()
     {
         var source = """
             using Augur;
@@ -2936,167 +2559,8 @@ public class Program
         );
     }
 
-    [Fact(DisplayName = "A side effect target fails a real build with AUGUR012")]
-    public void Case89()
-    {
-        var source = """
-            using Augur;
-            using System;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Roll()
-                {
-                    return new Random().Next(1, 6);
-                }
-            }
-
-            public class Program
-            {
-                public static void Main()
-                {
-                    Console.WriteLine(Calculator.Roll());
-                }
-            }
-            """;
-
-        // Without AUGUR012 the generator runs the method in the compiler, bakes the
-        // number into the source and the build succeeds. The value is a fact about
-        // that build, and nobody reading the source can tell.
-        Action run = () => RunConsumer(source);
-        var failure = Assert.Throws<InvalidOperationException>(run);
-        Assert.Contains("AUGUR012", failure.Message, StringComparison.Ordinal);
-    }
-
-    [Fact(DisplayName = "A target that reads UtcNow is rejected with AUGUR012")]
-    public void Case90()
-    {
-        var source = """
-            using Augur;
-            using System;
-
-            public static class Report
-            {
-                [CompileTime]
-                public static string Stamp()
-                {
-                    var now = DateTime.UtcNow;
-                    return now.ToString(" yyyy-MM-dd ");
-                }
-            }
-            """;
-
-        var diagnostic = RunGenerator(source)
-            .Diagnostics.Where(candidate =>
-                string.Equals(candidate.Id, "AUGUR012", StringComparison.Ordinal)
-            )
-            .Single();
-        Assert.Contains(
-            "System.DateTime.UtcNow",
-            diagnostic.GetMessage(CultureInfo.InvariantCulture),
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact(DisplayName = "A target that creates a Guid is rejected with AUGUR012")]
-    public void Case91()
-    {
-        var source = """
-            using Augur;
-
-            public static class Report
-            {
-                [CompileTime]
-                public static string Id() => System.Guid.NewGuid().ToString();
-            }
-            """;
-
-        Assert.Contains(
-            RunGenerator(source).Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-    }
-
-    // Augur checks the code written in the annotated method, not the code it
-    // reaches. Walking the whole call graph would need every transitively called
-    // method in the project, and the documentation says so.
-    [Fact(DisplayName = "A target that delegates to an untouched helper is not checked")]
-    public void Case92()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Year() => Stamp().Year;
-
-                private static System.DateTime Stamp() => System.DateTime.Now;
-            }
-            """;
-
-        Assert.DoesNotContain(
-            RunGenerator(source).Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-    }
-
-    // A helper that is itself annotated is checked, so the same clock read is
-    // caught when it is written in a frozen method.
-    [Fact(DisplayName = "An annotated helper that reads the clock is rejected with AUGUR012")]
-    public void Case93()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Year() => Stamp().Year;
-
-                [CompileTime]
-                private static System.DateTime Stamp() => System.DateTime.Now;
-            }
-            """;
-
-        Assert.Contains(
-            RunGenerator(source).Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-    }
-
-    // The list the generator rejects has to be the list the docs publish.
-    [Fact(DisplayName = "The rejected calls are documented")]
-    public void Case94()
-    {
-        var page = FindDoc("Augur.Docs", "rules", "AUGUR012.md");
-        foreach (
-            var name in new[]
-            {
-                "System.DateTime.Now",
-                "System.DateTime.UtcNow",
-                "System.DateTimeOffset.Now",
-                "System.DateTimeOffset.UtcNow",
-                "System.Random",
-                "System.Guid.NewGuid",
-                "System.IO.File",
-                "System.IO.Directory",
-                "System.IO.StreamReader",
-                "System.IO.StreamWriter",
-                "System.Environment",
-                "System.Net.Http.HttpClient",
-                "System.Diagnostics.Stopwatch",
-                "System.Console",
-            }
-        )
-        {
-            Assert.Contains(name, page, StringComparison.Ordinal);
-        }
-    }
-
     [Fact(DisplayName = "A foreign CompileTime attribute on a local function is not AUGUR021")]
-    public void Case95()
+    public void Case75()
     {
         var source = """
             using Augur;
@@ -3123,95 +2587,6 @@ public class Program
         Assert.DoesNotContain(
             result.Diagnostics,
             diagnostic => string.Equals(diagnostic.Id, "AUGUR021", StringComparison.Ordinal)
-        );
-    }
-
-    [Fact(DisplayName = "A method named nameof is not the nameof operator")]
-    public void Case96()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static int Year() => nameof(System.DateTime.Now.Year);
-
-                public static int Run()
-                {
-                    return Year();
-                }
-
-                private static int nameof(int value) => value;
-            }
-            """;
-
-        var result = RunGenerator(source);
-        Assert.Contains(
-            result.Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-        Assert.DoesNotContain(
-            HintNames(result),
-            hintName => hintName.EndsWith("Year.CompileTime.g.cs", StringComparison.Ordinal)
-        );
-    }
-
-    [Fact(DisplayName = "A typeof type reference is not an external-state access")]
-    public void Case97()
-    {
-        var source = """
-            using Augur;
-
-            public static class Calculator
-            {
-                [CompileTime]
-                public static string Name() => typeof(System.IO.File).Name;
-
-                public static int Run()
-                {
-                    return Name().Length;
-                }
-            }
-
-            public class Program
-            {
-                public static void Main()
-                {
-                    System.Console.WriteLine(Calculator.Run());
-                }
-            }
-            """;
-
-        var result = RunGenerator(source);
-        Assert.DoesNotContain(
-            result.Diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
-        );
-        Assert.Contains(
-            HintNames(result),
-            hintName => hintName.EndsWith("Name.CompileTime.g.cs", StringComparison.Ordinal)
-        );
-    }
-
-    private static string FindDoc(params string[] parts)
-    {
-        var directory =
-            Path.GetDirectoryName(typeof(AugurTests).Assembly.Location)
-            ?? Environment.CurrentDirectory;
-        for (int hop = 0; hop < 8; hop++)
-        {
-            var candidate = Path.Combine(directory, Path.Join(parts));
-            if (File.Exists(candidate))
-            {
-                return File.ReadAllText(candidate);
-            }
-
-            directory = Path.GetDirectoryName(directory) ?? directory;
-        }
-
-        throw new InvalidOperationException(
-            "Could not find " + Path.Join(parts) + " from the test directory."
         );
     }
 }

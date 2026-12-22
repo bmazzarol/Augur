@@ -18,7 +18,6 @@ method or the call site that caused it.
 | AUGUR009 | Interceptors need C# 12 | error | [AUGUR009](AUGUR009.md) |
 | AUGUR010 | The call cannot be intercepted | warning | [AUGUR010](AUGUR010.md) |
 | AUGUR011 | The frozen domain is not usable | error | [AUGUR011](AUGUR011.md) |
-| AUGUR012 | The target reads outside the compilation | error | [AUGUR012](AUGUR012.md) |
 | AUGUR015 | The target is not accessible from the generated code | error | [AUGUR015](AUGUR015.md) |
 | AUGUR021 | The target is a local function | error | [AUGUR021](AUGUR021.md) |
 | AUGUR022 | The target has no call site to intercept | warning | [AUGUR022](AUGUR022.md) |
@@ -29,9 +28,10 @@ A `[CompileTime]` method has to be **static** and **non-generic**, and it has to
 return something that can be written back as a literal: primitives, `string`,
 `char`, `null`, and collections of those.
 
-It also has to read nothing outside the compilation. `AUGUR012` refuses a body
-that touches the clock, the file system, the environment, the network, a random
-number or the console.
+What the body reads is the author's responsibility: the method runs in the
+compiler and whatever it returns is frozen into the source, so a body that reads
+the clock or writes a file bakes that fact in. Augur does not check purity - see
+[Limitations](../articles/limitations.md).
 
 Everything else is a diagnostic with a specific fix.
 

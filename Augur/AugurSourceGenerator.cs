@@ -57,41 +57,6 @@ public sealed class AugurSourceGenerator : IIncrementalGenerator
     // single frozen value because it is emitted once, not at every call site.
     private const int MaxDomainSerializedLength = 65536;
 
-    // A [CompileTime] method is executed by the compiler. Anything it reads from the
-    // machine, the clock or the network is baked into the generated source, so the
-    // build stops there instead of emitting a value that is true only for the
-    // machine that ran the build.
-    private static readonly HashSet<string> OutsideTheCompilation = new HashSet<string>(
-        StringComparer.Ordinal
-    )
-    {
-        "global::System.Random",
-        "global::System.IO.File",
-        "global::System.IO.Directory",
-        "global::System.IO.FileInfo",
-        "global::System.IO.StreamReader",
-        "global::System.IO.StreamWriter",
-        "global::System.Environment",
-        "global::System.Net.Http.HttpClient",
-        "global::System.Diagnostics.Stopwatch",
-        "global::System.Console",
-        "global::System.Threading.Thread",
-        "global::System.Diagnostics.Process",
-    };
-
-    // Members rather than whole types. DateTime.Parse("2024-01-01") is a constant in
-    // every sense; DateTime.Now is not.
-    private static readonly HashSet<string> ReadsTheClock = new HashSet<string>(
-        StringComparer.Ordinal
-    )
-    {
-        "global::System.DateTime.Now",
-        "global::System.DateTime.UtcNow",
-        "global::System.DateTimeOffset.Now",
-        "global::System.DateTimeOffset.UtcNow",
-        "global::System.Guid.NewGuid",
-    };
-
     // A frozen value as it will be written: the literal, the per-domain entries
     // (empty for a single value), and the type the call returned.
     private readonly record struct FrozenResult(
@@ -314,7 +279,6 @@ namespace Augur
             SymbolDisplayFormat.FullyQualifiedFormat
         );
         var accessibility = TargetAccessibility(symbol, method);
-        var sideEffects = SideEffects(method, context.SemanticModel);
 
         var parameterSyntax = method.ParameterList.Parameters;
         var parameters = new List<ParameterInfo>(symbol.Parameters.Length);
@@ -369,8 +333,7 @@ namespace Augur
             parameterTypeMin,
             parameterTypeMax,
             accessibility.IsAccessible,
-            accessibility.InaccessibleSymbol,
-            sideEffects
+            accessibility.InaccessibleSymbol
         );
     }
 
@@ -850,18 +813,6 @@ namespace Augur
             );
         }
 
-        if (!target.SideEffects.IsEmpty)
-        {
-            errors.Add(
-                GenerationError.AtFormat(
-                    AugurDescriptors.TargetHasSideEffects,
-                    node,
-                    target.MethodName,
-                    string.Join(", ", target.SideEffects)
-                )
-            );
-        }
-
         if (target.HasDomain)
         {
             var size = (long)target.DomainMax - target.DomainMin + 1;
@@ -935,161 +886,6 @@ namespace Augur
         return fileScoped is null
             ? (true, string.Empty)
             : (false, $"'{fileScoped}' is file scoped");
-    }
-
-    // Augur executes the target in the compiler process, and the result is written
-    // back into the source as a literal. A body that reads the clock, the machine,
-    // the file system or a random number freezes a fact about the build instead of
-    // a fact about the code. The scan is deliberately shallow: it looks at the calls
-    // written in the body, not at what those calls do in turn.
-    private static ImmutableArray<string> SideEffects(
-        MethodDeclarationSyntax method,
-        SemanticModel model
-    )
-    {
-        var body = (SyntaxNode?)method.Body ?? method.ExpressionBody;
-        if (body is null)
-        {
-            return ImmutableArray<string>.Empty;
-        }
-
-        var unevaluated = UnevaluatedOperands(body, model);
-        var found = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var node in body.DescendantNodes())
-        {
-            var offender = SideEffectAt(node, model, unevaluated);
-            if (offender is not null && seen.Add(offender))
-            {
-                found.Add(offender);
-            }
-        }
-
-        return found.Count == 0 ? ImmutableArray<string>.Empty : found.ToImmutableArray();
-    }
-
-    // A node is a candidate when it reads something: a call, a property, an
-    // object creation, or a bare type name reached through "using static".
-    private static string? SideEffectAt(
-        SyntaxNode node,
-        SemanticModel model,
-        HashSet<SyntaxNode> unevaluated
-    )
-    {
-        if (unevaluated.Contains(node))
-        {
-            return null;
-        }
-
-        if (
-            node is not InvocationExpressionSyntax
-            && node is not MemberAccessExpressionSyntax
-            && node is not ObjectCreationExpressionSyntax
-            && node is not ImplicitObjectCreationExpressionSyntax
-            && node is not IdentifierNameSyntax
-        )
-        {
-            return null;
-        }
-
-        // A type written in a type position - typeof, default, a cast, a generic
-        // argument - names a type without touching it. typeof(System.IO.File).Name
-        // returns "File" and performs no file operation, so the type reference
-        // inside it is not an external-state access. Only the ancestors count:
-        // an IdentifierNameSyntax is itself a TypeSyntax, so testing the node
-        // would skip every bare identifier in an expression.
-        if (node.Ancestors().OfType<TypeSyntax>().Any())
-        {
-            return null;
-        }
-
-        var info = model.GetSymbolInfo(node);
-        var symbol =
-            info.Symbol ?? (info.CandidateSymbols.IsEmpty ? null : info.CandidateSymbols[0]);
-
-        return symbol is null ? null : OffendingSymbol(symbol);
-    }
-
-    // nameof(x) is a compile time string, not a read of x, so the symbols written
-    // inside it are not calls the compiler will make. Skipping them keeps
-    // nameof(System.DateTime.Now) out of trouble. A method named nameof outranks
-    // the operator (C# 12.8.22) and evaluates its argument, so the written name
-    // is not enough: the invocation must bind to no method.
-    private static HashSet<SyntaxNode> UnevaluatedOperands(SyntaxNode body, SemanticModel model)
-    {
-        var skipped = new HashSet<SyntaxNode>();
-        foreach (var node in body.DescendantNodes())
-        {
-            if (node is not InvocationExpressionSyntax invocation)
-            {
-                continue;
-            }
-
-            if (
-                invocation.Expression is not IdentifierNameSyntax identifier
-                || !string.Equals(
-                    identifier.Identifier.ValueText,
-                    "nameof",
-                    StringComparison.Ordinal
-                )
-            )
-            {
-                continue;
-            }
-
-            // The operator binds to no symbol; a method named nameof does, and
-            // its argument is a real read.
-            if (model.GetSymbolInfo(invocation).Symbol is IMethodSymbol)
-            {
-                continue;
-            }
-
-            foreach (var argument in invocation.ArgumentList.Arguments)
-            {
-                foreach (var operand in argument.DescendantNodesAndSelf())
-                {
-                    skipped.Add(operand);
-                }
-            }
-        }
-
-        return skipped;
-    }
-
-    // The name Augur reports is the one the author sees in the editor, not the
-    // display string Roslyn uses internally, so the diagnostic reads
-    // "System.DateTime.Now" instead of a global namespace prefix.
-    private static string? OffendingSymbol(ISymbol symbol)
-    {
-        // A bare type name is a side effect too, which is how "Random" reached
-        // the body without a call through "using static".
-        if (symbol is INamedTypeSymbol type)
-        {
-            var qualified = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            return OutsideTheCompilation.Contains(qualified) ? Shorten(qualified) : null;
-        }
-
-        var container = symbol.ContainingSymbol;
-        if (container is null)
-        {
-            return null;
-        }
-
-        var containingType = container.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var member = containingType + "." + symbol.Name;
-        if (ReadsTheClock.Contains(member))
-        {
-            return Shorten(member);
-        }
-
-        return OutsideTheCompilation.Contains(containingType) ? Shorten(containingType) : null;
-    }
-
-    private static string Shorten(string qualified)
-    {
-        return qualified.StartsWith("global::", StringComparison.Ordinal)
-            ? qualified.Substring(8)
-            : qualified;
     }
 
     // A file scoped type is reported by Roslyn as internal, but it is visible only

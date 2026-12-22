@@ -42,16 +42,15 @@ Augur is Tier 1. These are the edges, and what to do about them.
   box, not the result, and the refusal surfaces as `AUGUR003` naming an
   `AsyncStateMachineBox`. A plain "async is not supported" diagnostic is tracked
   as `AUGUR018`.
-- **Side effects.** `AUGUR012`. Augur refuses a `[CompileTime]` method that reads
-  the clock, randomness, the file system, the environment, the network or the
-  console, because the value baked into the source would be a fact about the
-  machine that built it. The check reads the body written at the attribute. It does
-  not follow calls into unannotated helpers, and it cannot: C# has no way to prove
-  that a method is pure, so a deeper scan would only replace one guess with a more
-  expensive one. A target that hands its work to a private helper reading
-  `DateTime.Now` freezes the build machine's clock, and nothing is reported.
-- **Compile time assets.** `AUGUR012` refuses a body that reads a file, and
-  `AUGUR004` caps a frozen value at 8192 serialised characters. Measured: 700
+- **Purity.** Augur does not check what a `[CompileTime]` method reads. The
+  method is executed in the compiler and the result is written back as a literal,
+  so a body that reads the clock, the file system, the environment, the network or
+  a random number freezes a fact about the build machine. C# cannot prove that a
+  method is pure, and a scan would only ever cover the body written at the
+  attribute, not the helpers it calls. Purity is the author's responsibility - see
+  the section below.
+- **Compile time assets.** `AUGUR004` caps a frozen value at 8192 serialised
+  characters. Measured: 700
   bytes of inline data fit, 800 do not. A binary asset therefore has no
   compile time story, and there is no asset pipeline. Load assets at run time.
 - **Targets inside a generic type.** `Box<int>.Twice(21)` is not an interceptable
@@ -61,19 +60,16 @@ Augur is Tier 1. These are the edges, and what to do about them.
 
 ## Purity is the author's responsibility
 
-Augur cannot prove that a target is pure, so it checks what it can see and leaves
-the rest to you. Two rules keep a freeze honest:
+Augur executes a target in the compiler and writes the result back into the
+source, so a target that reads the clock, the file system, the environment, the
+network or a random number freezes a fact about the build machine into every
+binary built from it. Augur does not check for this, and it cannot honestly
+claim to: C# has no way to prove that a method is pure, and a scan would only
+ever cover the body written at the attribute, not the helpers that body calls.
 
-1. Nothing in the call graph reads the clock, the file system, the environment, the
-   network, the console or a random number.
-2. A helper that does read one of those is annotated with `[CompileTime]` as well.
-   Annotated targets are all validated before any of them run, so a helper that
-   fails `AUGUR012` stops the whole freeze rather than sneaking a value through the
-   target that calls it.
-
-An unannotated helper is not checked, and it is not the generator's job to guess
-what it does. `AUGUR012` rejects the calls it can name in the body it was given.
-Everything below that line is yours.
+The whole call graph is yours. If a target's result is to mean something on
+every machine, nothing it reaches may read the machine - the clock, the file
+system, the environment, the network, the console or a random number.
 
 ## Compile-time cost
 

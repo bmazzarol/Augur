@@ -80,9 +80,10 @@ did not touch keeps its frozen values.
 
 ## What to expect from the compiler
 
-- `[CompileTime]` methods have to be pure functions of their arguments. A body
-  that reads the clock, the file system, the environment, the network or a random
-  number is refused with `AUGUR012` before the method is ever run.
+- `[CompileTime]` methods have to be pure functions of their arguments. Augur does
+  not check this: the method runs in the compiler and the result is frozen, so a
+  body that reads the clock or the file system bakes that fact into the source.
+  Purity is the author's responsibility.
 - Compile time grows a little: each frozen call adds a small amount of work to
   the generator.
 - The binary carries the frozen values as literal source, not as data loaded

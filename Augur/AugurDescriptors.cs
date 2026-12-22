@@ -163,20 +163,6 @@ internal static class AugurDescriptors
     );
 
     /// <summary>
-    /// A target whose body reads something outside the compilation produces a
-    /// frozen value that is a fact about the build machine, not about the code.
-    /// </summary>
-    public static readonly DiagnosticDescriptor TargetHasSideEffects = new DiagnosticDescriptor(
-        "AUGUR012",
-        "The target reads or writes outside the compilation",
-        "[CompileTime] method '{0}' cannot be frozen because its body uses {1}. Augur runs the method in the compiler and writes the result into the source, so the frozen value would be a fact about the machine that built the code.",
-        Category,
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "Augur executes the annotated method during the build. A value that comes from the clock, the environment, the file system, the network or a random number is not the same on the next build, on the next machine, or in the next run. The calls Augur rejects are System.DateTime.Now, System.DateTime.UtcNow, System.DateTimeOffset.Now, System.DateTimeOffset.UtcNow, System.Guid.NewGuid, System.Random, System.IO.File, System.IO.Directory, System.IO.FileInfo, System.IO.StreamReader, System.IO.StreamWriter, System.Environment, System.Net.Http.HttpClient, System.Diagnostics.Stopwatch and System.Console. Augur looks at the calls written in the target body; a helper that does the reading is checked only if it is annotated too. Augur cannot prove that a method is pure, so it stops at what it can see."
-    );
-
-    /// <summary>
     /// Augur calls the method from namespaces it generates, so a target those
     /// namespaces cannot name has to be reported before the host compilation fails
     /// inside generated code.
