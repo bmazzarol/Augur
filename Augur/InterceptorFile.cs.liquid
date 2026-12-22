@@ -11,11 +11,11 @@ namespace Augur.Interceptors
         {%- foreach attribute in values[i].InterceptsAttributes %}
         {{ attribute }}
         {%- end %}
-        public static {{ target.ReturnTypeDisplay }} {{ target.MethodName }}_CompileTime{{ FormatInvariant(i) }}({{ RenderParameters(target.Parameters) }})
+        public static {{ target.ReturnTypeDisplay }} {{ target.MethodName }}_CompileTime{{ FormatInvariant(i) }}({% call RenderParameters(target.Parameters) %})
         {
             return {{ SwitchInput(target) }} switch
             {
-{%- for e = 0; e < values[i].Entries.Length; e++ %}
+{%- for e = 0; e < values[i].Entries.Count; e++ %}
                 {{ FormatInvariant(target.DomainMin + e) }} => {{ values[i].Entries[e] }},
 {%- end %}
                 _ => {{ target.FullyQualifiedName }}({{ target.Parameters[0].Name }})
@@ -26,7 +26,7 @@ namespace Augur.Interceptors
 {% foreach attribute in values[i].InterceptsAttributes %}
         {{ attribute }}
 {%- end %}
-        public static {{ target.ReturnTypeDisplay }} {{ target.MethodName }}_CompileTime{{ FormatInvariant(i) }}({{ RenderParameters(target.Parameters) }})
+        public static {{ target.ReturnTypeDisplay }} {{ target.MethodName }}_CompileTime{{ FormatInvariant(i) }}({% call RenderParameters(target.Parameters) %})
         {
             if ({{ target.Parameters[0].Name }} < {{ FormatInvariant(target.DomainMin) }} || {{ target.Parameters[0].Name }} > {{ FormatInvariant(target.DomainMax) }})
             {
@@ -38,7 +38,7 @@ namespace Augur.Interceptors
         {%- foreach attribute in values[i].InterceptsAttributes %}
         {{ attribute }}
         {%- end %}
-        public static {{ target.ReturnTypeDisplay }} {{ target.MethodName }}_CompileTime{{ FormatInvariant(i) }}({{ RenderParameters(target.Parameters) }})
+        public static {{ target.ReturnTypeDisplay }} {{ target.MethodName }}_CompileTime{{ FormatInvariant(i) }}({% call RenderParameters(target.Parameters) %})
         {
             return {{ values[i].Serialized }};
         }
@@ -47,7 +47,7 @@ namespace Augur.Interceptors
 {% foreach attribute in values[i].InterceptsAttributes %}
         {{ attribute }}
 {%- end %}
-        public static {{ target.ReturnTypeDisplay }} {{ target.MethodName }}_CompileTime{{ FormatInvariant(i) }}({{ RenderParameters(target.Parameters) }})
+        public static {{ target.ReturnTypeDisplay }} {{ target.MethodName }}_CompileTime{{ FormatInvariant(i) }}({% call RenderParameters(target.Parameters) %})
         {
             return _compileTime_{{ FormatInvariant(i) }};
         }
