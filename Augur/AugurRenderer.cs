@@ -142,6 +142,14 @@ internal static partial class AugurRenderer
         return builder.ToString();
     }
 
+    // Numbers in the generated file are formatted invariantly. StringBuilder's
+    // numeric overloads follow the current culture, and under cultures such as
+    // fa-IR or ar-EG a negative bound renders with a non-ASCII minus sign and
+    // invisible bidi marks, which the consumer's compiler cannot read. The
+    // template calls this for every number it writes.
+    private static string FormatInvariant(int value) =>
+        value.ToString(CultureInfo.InvariantCulture);
+
     // A domain table is indexed by the parameter. Only an `int` parameter with
     // a zero lower bound indexes directly; anything else is shifted and cast.
     private static string IndexExpression(AugurTarget target)

@@ -15,7 +15,7 @@ namespace Augur.Interceptors
                 97 => new char[] { 'a' },
                 98 => new char[] { 'b' },
                 99 => new char[] { 'c' },
-                _ => global::Rule.Match(letter),
+                _ => global::Rule.Match(letter)
             };
         }
 
