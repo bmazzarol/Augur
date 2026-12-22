@@ -953,7 +953,7 @@ namespace Augur
             return ImmutableArray<string>.Empty;
         }
 
-        var unevaluated = UnevaluatedOperands(body);
+        var unevaluated = UnevaluatedOperands(body, model);
         var found = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in body.DescendantNodes())
@@ -992,6 +992,17 @@ namespace Augur
             return null;
         }
 
+        // A type written in a type position - typeof, default, a cast, a generic
+        // argument - names a type without touching it. typeof(System.IO.File).Name
+        // returns "File" and performs no file operation, so the type reference
+        // inside it is not an external-state access. Only the ancestors count:
+        // an IdentifierNameSyntax is itself a TypeSyntax, so testing the node
+        // would skip every bare identifier in an expression.
+        if (node.Ancestors().OfType<TypeSyntax>().Any())
+        {
+            return null;
+        }
+
         var info = model.GetSymbolInfo(node);
         var symbol =
             info.Symbol ?? (info.CandidateSymbols.IsEmpty ? null : info.CandidateSymbols[0]);
@@ -1001,8 +1012,10 @@ namespace Augur
 
     // nameof(x) is a compile time string, not a read of x, so the symbols written
     // inside it are not calls the compiler will make. Skipping them keeps
-    // nameof(System.DateTime.Now) out of trouble.
-    private static HashSet<SyntaxNode> UnevaluatedOperands(SyntaxNode body)
+    // nameof(System.DateTime.Now) out of trouble. A method named nameof outranks
+    // the operator (C# 12.8.22) and evaluates its argument, so the written name
+    // is not enough: the invocation must bind to no method.
+    private static HashSet<SyntaxNode> UnevaluatedOperands(SyntaxNode body, SemanticModel model)
     {
         var skipped = new HashSet<SyntaxNode>();
         foreach (var node in body.DescendantNodes())
@@ -1020,6 +1033,13 @@ namespace Augur
                     StringComparison.Ordinal
                 )
             )
+            {
+                continue;
+            }
+
+            // The operator binds to no symbol; a method named nameof does, and
+            // its argument is a real read.
+            if (model.GetSymbolInfo(invocation).Symbol is IMethodSymbol)
             {
                 continue;
             }
@@ -1753,20 +1773,35 @@ namespace Augur
     {
         foreach (var attribute in attributes)
         {
-            var attributeType = (
-                semanticModel.GetSymbolInfo(attribute).Symbol as IMethodSymbol
-            )?.ContainingType;
-            if (attributeType is not null && IsCompileTimeAttributeType(attributeType))
+            var symbol = semanticModel.GetSymbolInfo(attribute).Symbol;
+            var attributeType =
+                symbol is IMethodSymbol method
+                ? (ISymbol?)method.ContainingType
+                : symbol as ITypeSymbol;
+            if (attributeType is ITypeSymbol type)
+            {
+                if (IsCompileTimeAttributeType(type))
+                {
+                    return attribute;
+                }
+
+                // Resolved to another type: the written name means nothing. A
+                // foreign CompileTimeAttribute is not Augur's, and matching it
+                // by name would report AUGUR021 for someone else's attribute.
+                continue;
+            }
+
+            // The semantic model can still be unresolved while the generator
+            // runs on a broken compilation, so fall back to the written name -
+            // but only for an attribute that did not resolve to a different
+            // type.
+            if (IsCompileTimeAttribute(attribute.Name.ToString()))
             {
                 return attribute;
             }
         }
 
-        // The semantic model can still be unresolved while the generator runs on
-        // a broken compilation, so fall back to the written name.
-        return attributes.FirstOrDefault(attribute =>
-            IsCompileTimeAttribute(attribute.Name.ToString())
-        );
+        return null;
     }
 
     private static bool IsCompileTimeAttributeType(ITypeSymbol type)

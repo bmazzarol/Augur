@@ -3095,6 +3095,105 @@ public class Program
         }
     }
 
+    [Fact(DisplayName = "A foreign CompileTime attribute on a local function is not AUGUR021")]
+    public void Case95()
+    {
+        var source = """
+            using Augur;
+
+            namespace Other
+            {
+                public class CompileTimeAttribute : Attribute
+                {
+                }
+            }
+
+            public static class Program
+            {
+                public static void Main()
+                {
+                    [Other.CompileTime]
+                    static int Twice(int x) => x * 2;
+                    System.Console.WriteLine(Twice(21));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR021", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "A method named nameof is not the nameof operator")]
+    public void Case96()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Year() => nameof(System.DateTime.Now.Year);
+
+                public static int Run()
+                {
+                    return Year();
+                }
+
+                private static int nameof(int value) => value;
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Year.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "A typeof type reference is not an external-state access")]
+    public void Case97()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static string Name() => typeof(System.IO.File).Name;
+
+                public static int Run()
+                {
+                    return Name().Length;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Run());
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR012", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            HintNames(result),
+            hintName => hintName.EndsWith("Name.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
     private static string FindDoc(params string[] parts)
     {
         var directory =
