@@ -150,8 +150,8 @@ public class AugurTests
         return output;
     }
 
-    [Fact]
-    public Task SimpleIntReturns()
+    [Fact(DisplayName = "Simple int returns")]
+    public Task Case1()
     {
         var source = """
             using Augur;
@@ -177,8 +177,8 @@ public class AugurTests
         return Verify(RunGenerator(source));
     }
 
-    [Fact]
-    public void SimpleIntReturnsInterceptedValue()
+    [Fact(DisplayName = "Simple int returns intercepted value")]
+    public void Case2()
     {
         var source = """
             using Augur;
@@ -207,8 +207,8 @@ public class AugurTests
         Assert.Contains("5\n5\n9", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void TopLevelStatementsAreIntercepted()
+    [Fact(DisplayName = "Top level statements are intercepted")]
+    public void Case3()
     {
         var source = """
             using Augur;
@@ -231,8 +231,8 @@ public class AugurTests
         Assert.Contains("5\n000\n1000", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void OriginalMethodIsNotCalledAtRuntime()
+    [Fact(DisplayName = "Original method is not called at runtime")]
+    public void Case4()
     {
         var source = """
             using Augur;
@@ -261,8 +261,8 @@ public class AugurTests
         Assert.DoesNotContain("original method running", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ListResultIsGenerated()
+    [Fact(DisplayName = "List result is generated")]
+    public void Case5()
     {
         var source = """
             using Augur;
@@ -313,8 +313,8 @@ public class AugurTests
         Assert.Contains("2 3 5 7 11 13 17 19", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ListResultUsesGeneratedCache()
+    [Fact(DisplayName = "List result uses generated cache")]
+    public void Case6()
     {
         var source = """
             using Augur;
@@ -345,8 +345,8 @@ public class AugurTests
         Assert.DoesNotContain("computing primes", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void DictionaryResultIsGenerated()
+    [Fact(DisplayName = "Dictionary result is generated")]
+    public void Case7()
     {
         var source = """
             using Augur;
@@ -374,8 +374,8 @@ public class AugurTests
         Assert.Contains("2", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void StringResultIsGenerated()
+    [Fact(DisplayName = "String result is generated")]
+    public void Case8()
     {
         var source = """
             using Augur;
@@ -402,8 +402,8 @@ public class AugurTests
         Assert.Contains("hello world", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void NestedAugurCallsAreInlined()
+    [Fact(DisplayName = "Nested augur calls are inlined")]
+    public void Case9()
     {
         var source = """
             using Augur;
@@ -436,8 +436,8 @@ public class AugurTests
         Assert.Contains("84", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void NullableResultIsGenerated()
+    [Fact(DisplayName = "Nullable result is generated")]
+    public void Case10()
     {
         var source = """
             using Augur;
@@ -466,8 +466,8 @@ public class AugurTests
         Assert.Contains("missing", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void GenericMethodIsRejected()
+    [Fact(DisplayName = "Generic method is rejected")]
+    public void Case11()
     {
         var source = """
             using Augur;
@@ -497,8 +497,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void NonStaticMethodIsRejected()
+    [Fact(DisplayName = "Non static method is rejected")]
+    public void Case12()
     {
         var source = """
             using Augur;
@@ -529,8 +529,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void ArrayResultIsFrozen()
+    [Fact(DisplayName = "Array result is frozen")]
+    public void Case13()
     {
         var source = """
             using Augur;
@@ -566,8 +566,8 @@ public class AugurTests
         Assert.Contains("0,1,4,9", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void FrozenValuesAreNotSharedBetweenCallSites()
+    [Fact(DisplayName = "Frozen values are not shared between call sites")]
+    public void Case14()
     {
         var source = """
             using Augur;
@@ -599,8 +599,8 @@ public class AugurTests
         Assert.Contains("\n1,2,3", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void OversizedFrozenValueIsRejected()
+    [Fact(DisplayName = "Oversized frozen value is rejected")]
+    public void Case15()
     {
         var source = """
             using Augur;
@@ -636,8 +636,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void NonConstantArgumentIsRejected()
+    [Fact(DisplayName = "Non constant argument is rejected")]
+    public void Case16()
     {
         var source = """
             using Augur;
@@ -668,8 +668,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void ThrowDuringExecutionProducesDiagnostic()
+    [Fact(DisplayName = "Throw during execution produces diagnostic")]
+    public void Case17()
     {
         var source = """
             using Augur;
@@ -699,8 +699,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public Task OverloadsGenerateSeparateFiles()
+    [Fact(DisplayName = "Overloads generate separate files")]
+    public Task Case18()
     {
         var source = """
             using Augur;
@@ -733,8 +733,8 @@ public class AugurTests
         return Verify(RunGenerator(source));
     }
 
-    [Fact]
-    public void OverloadsAreBothIntercepted()
+    [Fact(DisplayName = "Overloads are both intercepted")]
+    public void Case19()
     {
         var source = """
             using Augur;
@@ -768,8 +768,8 @@ public class AugurTests
         Assert.Contains("5\nab", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void DomainTableAnswersRuntimeArguments()
+    [Fact(DisplayName = "Domain table answers runtime arguments")]
+    public void Case20()
     {
         var source = """
             using Augur;
@@ -795,8 +795,8 @@ public class AugurTests
         Assert.Contains("10\n50", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public Task DomainGeneratesATableAndABoundsCheck()
+    [Fact(DisplayName = "Domain generates a table and a bounds check")]
+    public Task Case21()
     {
         var source = """
             using System;
@@ -821,7 +821,7 @@ public class AugurTests
     }
 
     [Fact(DisplayName = "A mutable domain writes switch arms so callers do not share the table")]
-    public Task Case1()
+    public Task Case22()
     {
         var source = """
             using System;
@@ -848,8 +848,8 @@ public class AugurTests
         return Verify(RunGenerator(source));
     }
 
-    [Fact]
-    public void ArgumentOutsideTheDomainFallsBackToTheRealMethod()
+    [Fact(DisplayName = "Argument outside the domain falls back to the real method")]
+    public void Case23()
     {
         var source = """
             using Augur;
@@ -875,8 +875,8 @@ public class AugurTests
         Assert.Contains("82\n5", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void DomainWithTwoParametersIsRejected()
+    [Fact(DisplayName = "Domain with two parameters is rejected")]
+    public void Case24()
     {
         var source = """
             using Augur;
@@ -903,8 +903,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void OversizedDomainIsRejected()
+    [Fact(DisplayName = "Oversized domain is rejected")]
+    public void Case25()
     {
         var source = """
             using Augur;
@@ -931,8 +931,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void SelfRecursiveTargetWithADomainIsFrozen()
+    [Fact(DisplayName = "Self recursive target with a domain is frozen")]
+    public void Case26()
     {
         var source = """
             using Augur;
@@ -967,8 +967,8 @@ public class AugurTests
         Assert.Contains("8\n55\n144", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void InvertedDomainIsRejected()
+    [Fact(DisplayName = "Inverted domain is rejected")]
+    public void Case27()
     {
         var source = """
             using Augur;
@@ -995,8 +995,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void NegativeDomainIsIndexedFromTheLowerBound()
+    [Fact(DisplayName = "Negative domain is indexed from the lower bound")]
+    public void Case28()
     {
         var source = """
             using Augur;
@@ -1023,8 +1023,8 @@ public class AugurTests
         Assert.Contains("4\n0\n9", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ADomainOnANarrowParameterTypeStillIntercepts()
+    [Fact(DisplayName = "A domain on a narrow parameter type still intercepts")]
+    public void Case29()
     {
         var source = """
             using Augur;
@@ -1050,8 +1050,8 @@ public class AugurTests
         Assert.Contains("144\n9", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ACharParameterDomainIsIndexedByItsCodePoint()
+    [Fact(DisplayName = "A char parameter domain is indexed by its code point")]
+    public void Case30()
     {
         var source = """
             using Augur;
@@ -1077,8 +1077,8 @@ public class AugurTests
         Assert.Contains("B\nZ", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void DomainWithMutableResultsBuildsAFreshValuePerCall()
+    [Fact(DisplayName = "Domain with mutable results builds a fresh value per call")]
+    public void Case31()
     {
         var source = """
             using System;
@@ -1115,8 +1115,8 @@ public class AugurTests
         Assert.Contains("99 0", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ADomainEmitsOneTableAndOneBoundsCheck()
+    [Fact(DisplayName = "A domain emits one table and one bounds check")]
+    public void Case32()
     {
         var source = """
             using Augur;
@@ -1161,8 +1161,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void EnumMemberBoundsHaveToBeCastToInteger()
+    [Fact(DisplayName = "Enum member bounds have to be cast to integer")]
+    public void Case33()
     {
         var source = """
             using Augur;
@@ -1196,8 +1196,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void NarrowIntegralDomainBoundsAreReadAsConstants()
+    [Fact(DisplayName = "Narrow integral domain bounds are read as constants")]
+    public void Case34()
     {
         var source = """
             using Augur;
@@ -1227,8 +1227,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void SignedByteDomainBoundsAreReadAsConstants()
+    [Fact(DisplayName = "Signed byte domain bounds are read as constants")]
+    public void Case35()
     {
         var source = """
             using Augur;
@@ -1261,8 +1261,8 @@ public class AugurTests
         Assert.Contains("_domain_0[(int)(n + 2)]", generated, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void PropertyAssignmentBoundsBindToTheirProperties()
+    [Fact(DisplayName = "Property assignment bounds bind to their properties")]
+    public void Case36()
     {
         var source = """
             using Augur;
@@ -1291,8 +1291,8 @@ public class AugurTests
         Assert.Contains("if (n < 1 || n > 3)", generated, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void PositionalBoundsFillTheParametersNamedBoundsLeaveEmpty()
+    [Fact(DisplayName = "Positional bounds fill the parameters named bounds leave empty")]
+    public void Case37()
     {
         var source = """
             using Augur;
@@ -1321,8 +1321,8 @@ public class AugurTests
         Assert.Contains("if (n < 1 || n > 3)", generated, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AnUnrelatedAttributeSpelledCompileTimeDoesNotStealTheDomain()
+    [Fact(DisplayName = "An unrelated attribute spelled CompileTime does not steal the domain")]
+    public void Case38()
     {
         var source = """
             using Augur;
@@ -1356,8 +1356,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void DomainWithOnlyOneBoundIsRejected()
+    [Fact(DisplayName = "Domain with only one bound is rejected")]
+    public void Case39()
     {
         var source = """
             using Augur;
@@ -1384,8 +1384,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void ADomainThatCoversTheWholeParameterTypeStillFallsBackSafely()
+    [Fact(DisplayName = "A domain that covers the whole parameter type still falls back safely")]
+    public void Case40()
     {
         var source = """
             using Augur;
@@ -1411,8 +1411,8 @@ public class AugurTests
         Assert.Contains("65025", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void TheWidestAllowedDomainIsFrozen()
+    [Fact(DisplayName = "The widest allowed domain is frozen")]
+    public void Case41()
     {
         var source = """
             using Augur;
@@ -1438,8 +1438,8 @@ public class AugurTests
         Assert.Contains("4097", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ADomainOnAReferenceParameterIsRejected()
+    [Fact(DisplayName = "A domain on a reference parameter is rejected")]
+    public void Case42()
     {
         var source = """
             using Augur;
@@ -1466,8 +1466,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void ADomainOnARefParameterIsRejected()
+    [Fact(DisplayName = "A domain on a ref parameter is rejected")]
+    public void Case43()
     {
         var source = """
             using Augur;
@@ -1495,8 +1495,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void ADomainOnAParameterWithADefaultValueIsRejected()
+    [Fact(DisplayName = "A domain on a parameter with a default value is rejected")]
+    public void Case44()
     {
         var source = """
             using Augur;
@@ -1527,8 +1527,8 @@ public class AugurTests
     // where the switch in the generated interceptor has no reachable fallback
     // arm. That is legal C#, but it is easy to emit a dead arm the compiler
     // rejects.
-    [Fact]
-    public void ADomainThatCoversEveryValueOfTheArgumentStillCompiles()
+    [Fact(DisplayName = "A domain that covers every value of the argument still compiles")]
+    public void Case45()
     {
         var source = """
             using Augur;
@@ -1560,8 +1560,8 @@ public class AugurTests
 
     // A char domain cannot be matched by integer switch arms, so the generated
     // interceptor widens the argument before switching.
-    [Fact]
-    public void ACharDomainWritesSwitchArmsTheArgumentTypeAccepts()
+    [Fact(DisplayName = "A char domain writes switch arms the argument type accepts")]
+    public void Case46()
     {
         var source = """
             using Augur;
@@ -1590,8 +1590,8 @@ public class AugurTests
         Assert.Contains("z", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ADomainAtTheBottomOfIntIsRenderedWithoutOverflow()
+    [Fact(DisplayName = "A domain at the bottom of int is rendered without overflow")]
+    public void Case47()
     {
         var source = """
             using Augur;
@@ -1626,8 +1626,8 @@ public class AugurTests
     // C# attribute arguments can mix constructor positional arguments with
     // property assignments, so [CompileTime(0, 3, Max = 2)] narrows to 0..2
     // rather than being rejected as a duplicate bound.
-    [Fact]
-    public void PropertyBoundsOverrideTheConstructorBounds()
+    [Fact(DisplayName = "Property bounds override the constructor bounds")]
+    public void Case48()
     {
         var source = """
             using Augur;
@@ -1657,8 +1657,8 @@ public class AugurTests
         Assert.Contains("value < 0 || value > 2", generated, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void NamedConstructorBoundsAreReadInOrder()
+    [Fact(DisplayName = "Named constructor bounds are read in order")]
+    public void Case49()
     {
         var source = """
             using Augur;
@@ -1685,8 +1685,8 @@ public class AugurTests
         Assert.Contains("value < 1 || value > 4", generated, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AFrozenDictionaryKeepsItsEntriesButNotItsComparer()
+    [Fact(DisplayName = "A frozen dictionary keeps its entries but not its comparer")]
+    public void Case50()
     {
         var source = """
             using Augur;
@@ -1738,8 +1738,8 @@ public class AugurTests
             .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void DomainBoundsTheParameterTypeCannotHoldAreRejected()
+    [Fact(DisplayName = "Domain bounds the parameter type cannot hold are rejected")]
+    public void Case51()
     {
         var source = """
             using Augur;
@@ -1766,8 +1766,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void DomainBoundsAtTheLimitOfTheParameterTypeAreAccepted()
+    [Fact(DisplayName = "Domain bounds at the limit of the parameter type are accepted")]
+    public void Case52()
     {
         var source = """
             using Augur;
@@ -1802,8 +1802,8 @@ public class AugurTests
         Assert.Contains("if (n < 0 || n > 255)", generated, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ConstantDomainBoundsAreReadFromTheConstant()
+    [Fact(DisplayName = "Constant domain bounds are read from the constant")]
+    public void Case53()
     {
         var source = """
             using Augur;
@@ -1845,8 +1845,8 @@ public class AugurTests
         Assert.Contains("if (n < 0 || n > 3)", generated, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void NamedDomainBoundsBindToTheirConstructorParameters()
+    [Fact(DisplayName = "Named domain bounds bind to their constructor parameters")]
+    public void Case54()
     {
         var source = """
             using Augur;
@@ -1886,8 +1886,8 @@ public class AugurTests
         Assert.Contains("if (n < 1 || n > 3)", generated, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AQualifiedAttributeStillCarriesItsDomain()
+    [Fact(DisplayName = "A qualified attribute still carries its domain")]
+    public void Case55()
     {
         var source = """
             using Augur;
@@ -1927,8 +1927,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void MultidimensionalArrayResultsAreRejectedBeforeSerialization()
+    [Fact(DisplayName = "Multidimensional array results are rejected before serialization")]
+    public void Case56()
     {
         var source = """
             using Augur;
@@ -1959,8 +1959,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void TargetsThatNormalizeToTheSameFileNameGetDistinctFiles()
+    [Fact(DisplayName = "Targets that normalize to the same file name get distinct files")]
+    public void Case57()
     {
         var source = """
             using Augur;
@@ -2013,8 +2013,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void SelfRecursiveTargetIsRejected()
+    [Fact(DisplayName = "Self recursive target is rejected")]
+    public void Case58()
     {
         var source = """
             using Augur;
@@ -2049,8 +2049,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void CompileTimeCallsInsideATargetBodyAreFrozen()
+    [Fact(DisplayName = "CompileTime calls inside a target body are frozen")]
+    public void Case59()
     {
         var source = """
             using Augur;
@@ -2084,8 +2084,8 @@ public class AugurTests
         Assert.Contains("14", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void SameNamedNestedTypesDoNotCollide()
+    [Fact(DisplayName = "Same named nested types do not collide")]
+    public void Case60()
     {
         var source = """
             using Augur;
@@ -2128,8 +2128,8 @@ public class AugurTests
         Assert.Contains("2\n3", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void UnsupportedReturnTypeIsRejected()
+    [Fact(DisplayName = "Unsupported return type is rejected")]
+    public void Case61()
     {
         var source = """
             using Augur;
@@ -2165,8 +2165,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void PrivateTargetIsRejectedWithAUGUR015()
+    [Fact(DisplayName = "Private target is rejected with AUGUR015")]
+    public void Case62()
     {
         var source = """
             using Augur;
@@ -2194,8 +2194,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void TargetInAPrivateNestedTypeIsRejectedWithAUGUR015()
+    [Fact(DisplayName = "Target in a private nested type is rejected with AUGUR015")]
+    public void Case63()
     {
         var source = """
             using Augur;
@@ -2226,8 +2226,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void TargetInAFileScopedTypeIsRejectedWithAUGUR015()
+    [Fact(DisplayName = "Target in a file scoped type is rejected with AUGUR015")]
+    public void Case64()
     {
         var source = """
             using Augur;
@@ -2264,8 +2264,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void ProtectedTargetIsRejectedWithAUGUR015()
+    [Fact(DisplayName = "Protected target is rejected with AUGUR015")]
+    public void Case65()
     {
         var source = """
             using Augur;
@@ -2284,8 +2284,8 @@ public class AugurTests
         );
     }
 
-    [Fact]
-    public void TheAccessibilityDiagnosticPointsAtTheAttribute()
+    [Fact(DisplayName = "The accessibility diagnostic points at the attribute")]
+    public void Case66()
     {
         var source = """
             using Augur;
@@ -2307,8 +2307,8 @@ public class AugurTests
         Assert.Equal("[CompileTime]", text);
     }
 
-    [Fact]
-    public void APrivateTargetFailsARealBuildWithAUGUR015()
+    [Fact(DisplayName = "A private target fails a real build with AUGUR015")]
+    public void Case67()
     {
         var source = """
             using Augur;
@@ -2342,8 +2342,8 @@ public class AugurTests
         Assert.DoesNotContain("AUGUR006", failure.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void InternalTargetIsFrozen()
+    [Fact(DisplayName = "Internal target is frozen")]
+    public void Case68()
     {
         var source = """
             using Augur;
@@ -2369,8 +2369,8 @@ public class AugurTests
         Assert.Contains("10\n17", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void PrivateHelperCalledByATargetStillFreezes()
+    [Fact(DisplayName = "Private helper called by a target still freezes")]
+    public void Case69()
     {
         var source = """
             using Augur;
