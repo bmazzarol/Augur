@@ -1570,8 +1570,7 @@ namespace Augur
         foreach (var attribute in attributes)
         {
             var symbol = semanticModel.GetSymbolInfo(attribute).Symbol;
-            var attributeType =
-                symbol is IMethodSymbol method
+            var attributeType = symbol is IMethodSymbol method
                 ? (ISymbol?)method.ContainingType
                 : symbol as ITypeSymbol;
             if (attributeType is ITypeSymbol type)
