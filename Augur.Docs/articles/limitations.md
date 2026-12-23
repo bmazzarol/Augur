@@ -10,8 +10,9 @@ Augur is Tier 1. These are the edges, and what to do about them.
   namespaces it generates, so the target and every type containing it have to be
   public or internal. A `file` scoped type is visible only in its own file, and
   the interceptor is another file.
-- **Local functions.** A function declared inside a statement is not a method
-  declaration, so Augur skips it. Put the frozen code on a type.
+- **Local functions.** `AUGUR021`. A function declared inside a statement is not a
+  method declaration, so Roslyn cannot intercept it. Augur now reports the
+  attribute instead of saying nothing.
 - **Generic methods.** `AUGUR002`. Each frozen value is one concrete value;
   type arguments would need a value per instantiation.
 - **Runtime arguments.** `AUGUR005`. Only literals, `const` values and enum
@@ -20,10 +21,11 @@ Augur is Tier 1. These are the edges, and what to do about them.
 - **Wide domains.** `AUGUR011`. A domain is a table, and a table costs build
   time. Augur caps it at 4096 values, and the bounds have to be constants the
   parameter type can actually represent.
-- **Custom return types.** `AUGUR003`. Structs, classes, tuples and enums are
-  not written back as literals. Neither are multidimensional arrays: a rank 2
-  or higher array has no literal form, so it is refused before the generator
-  tries to serialize it.
+- **Custom return types.** `AUGUR003`. Structs, classes, tuples, enums, `DateTime`
+  and `TimeSpan` are not written back as literals. `decimal` and `char` are, and
+  round-trip exactly. Neither are multidimensional arrays: a rank 2 or higher
+  array has no literal form, so it is refused before the generator tries to
+  serialize it.
 - **Comparers on frozen dictionaries.** A frozen `Dictionary<K, V>` is written as
   a literal, so it is rebuilt with the default comparer. A dictionary the method
   created with a custom key comparer keeps its entries but not its comparer, so
@@ -34,10 +36,40 @@ Augur is Tier 1. These are the edges, and what to do about them.
   more than 65536. Arrays, lists and dictionaries are frozen as
   literals written into the interceptor body, so each call gets its own instance
   and no caller can corrupt another's view.
-- **Async methods.** A `[CompileTime]` method runs synchronously in the compiler
-  process.
-- **Side effects.** Augur assumes the method is pure. Reads from the file
-  system or the network are not reproducible and may throw `AUGUR007`.
+- **Async methods.** The wrapper Augur builds for an `async` target is compiled
+  and executed in the compiler, and the synchronous prefix of the body runs there.
+  Nothing awaits the task, so the value Augur would freeze is the state machine
+  box, not the result, and the refusal surfaces as `AUGUR003` naming an
+  `AsyncStateMachineBox`. A plain "async is not supported" diagnostic is tracked
+  as `AUGUR018`.
+- **Purity.** Augur does not check what a `[CompileTime]` method reads. The
+  method is executed in the compiler and the result is written back as a literal,
+  so a body that reads the clock, the file system, the environment, the network or
+  a random number freezes a fact about the build machine. C# cannot prove that a
+  method is pure, and a scan would only ever cover the body written at the
+  attribute, not the helpers it calls. Purity is the author's responsibility - see
+  the section below.
+- **Compile time assets.** `AUGUR004` caps a frozen value at 8192 serialised
+  characters. Measured: 700
+  bytes of inline data fit, 800 do not. A binary asset therefore has no
+  compile time story, and there is no asset pipeline. Load assets at run time.
+- **Targets inside a generic type.** `Box<int>.Twice(21)` is not an interceptable
+  call, so a `[CompileTime]` method declared inside a generic type is collected,
+  validated, and then produces nothing. `AUGUR022` reports it at the attribute
+  instead of staying silent.
+
+## Purity is the author's responsibility
+
+Augur executes a target in the compiler and writes the result back into the
+source, so a target that reads the clock, the file system, the environment, the
+network or a random number freezes a fact about the build machine into every
+binary built from it. Augur does not check for this, and it cannot honestly
+claim to: C# has no way to prove that a method is pure, and a scan would only
+ever cover the body written at the attribute, not the helpers that body calls.
+
+The whole call graph is yours. If a target's result is to mean something on
+every machine, nothing it reaches may read the machine - the clock, the file
+system, the environment, the network, the console or a random number.
 
 ## Compile-time cost
 

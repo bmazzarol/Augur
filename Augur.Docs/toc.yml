@@ -11,10 +11,6 @@ items:
     href: rules/
   - name: Limitations
     href: articles/limitations.md
-  - name: Roadmap
-    href: articles/roadmap.md
-  - name: Worklist
-    href: articles/worklist.md
   - name: Prior Art
     href: articles/prior-art.md
   - name: .NET API Docs

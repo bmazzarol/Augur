@@ -19,12 +19,19 @@ method or the call site that caused it.
 | AUGUR010 | The call cannot be intercepted | warning | [AUGUR010](AUGUR010.md) |
 | AUGUR011 | The frozen domain is not usable | error | [AUGUR011](AUGUR011.md) |
 | AUGUR015 | The target is not accessible from the generated code | error | [AUGUR015](AUGUR015.md) |
+| AUGUR021 | The target is a local function | error | [AUGUR021](AUGUR021.md) |
+| AUGUR022 | The target has no call site to intercept | warning | [AUGUR022](AUGUR022.md) |
 
-## The two rules worth memorising
+## The rules worth memorising
 
 A `[CompileTime]` method has to be **static** and **non-generic**, and it has to
 return something that can be written back as a literal: primitives, `string`,
 `char`, `null`, and collections of those.
+
+What the body reads is the author's responsibility: the method runs in the
+compiler and whatever it returns is frozen into the source, so a body that reads
+the clock or writes a file bakes that fact in. Augur does not check purity - see
+[Limitations](../articles/limitations.md).
 
 Everything else is a diagnostic with a specific fix.
 

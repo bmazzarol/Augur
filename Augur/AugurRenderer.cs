@@ -22,7 +22,7 @@ internal readonly record struct AugurTarget(
     string ReturnTypeDisplay,
     EquatableArray<ParameterInfo> Parameters,
     SyntaxTree Tree,
-    TextSpan AttributeSpan,
+    SyntaxNode AttributeNode,
     TextSpan MethodSpan,
     bool HasDomain,
     int DomainMin,

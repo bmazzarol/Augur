@@ -62,12 +62,6 @@ public class AugurTests
             .ToArray();
     }
 
-    /// <summary>
-    /// Builds a real console application with the Augur generator attached and
-    /// the interceptor namespaces enabled, then runs it. Interceptors only
-    /// apply in namespaces the compiler has opted in to, so the programmatic
-    /// driver used for the other tests cannot prove that interception fires.
-    /// </summary>
     private static string RunConsumer(string source)
     {
         var tempDirectory = Path.Combine(
@@ -239,10 +233,12 @@ public class AugurTests
 
             public static class Calculator
             {
+                public static bool OriginalMethodRan;
+
                 [CompileTime]
                 public static int Add(int a, int b)
                 {
-                    System.Console.WriteLine("original method running");
+                    OriginalMethodRan = true;
                     return a + b;
                 }
             }
@@ -252,13 +248,14 @@ public class AugurTests
                 public static void Main()
                 {
                     System.Console.WriteLine(Calculator.Add(2, 3));
+                    System.Console.WriteLine(Calculator.OriginalMethodRan);
                 }
             }
             """;
 
         var output = RunConsumer(source);
         Assert.Contains("5", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("original method running", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("True", output, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "List result is generated")]
@@ -323,10 +320,12 @@ public class AugurTests
 
             public static class Primes
             {
+                public static bool MethodRan;
+
                 [CompileTime]
                 public static List<int> UpTo(int limit)
                 {
-                    Console.WriteLine("computing primes");
+                    MethodRan = true;
                     return new List<int> { 2, 3, 5, 7, 11, 13, 17, 19 };
                 }
             }
@@ -336,13 +335,14 @@ public class AugurTests
                 public static void Main()
                 {
                     Console.WriteLine(Primes.UpTo(20).Count);
+                    Console.WriteLine(Primes.MethodRan);
                 }
             }
             """;
 
         var output = RunConsumer(source);
         Assert.Contains("8", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("computing primes", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("True", output, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "Dictionary result is generated")]
@@ -1535,10 +1535,12 @@ public class AugurTests
 
             public static class Table
             {
+                public static bool MethodRan;
+
                 [CompileTime(0, 255)]
                 public static byte[] Bytes(byte value)
                 {
-                    Console.WriteLine("real");
+                    MethodRan = true;
                     return new byte[] { value };
                 }
             }
@@ -1549,13 +1551,13 @@ public class AugurTests
                 {
                     Console.WriteLine(Table.Bytes(7).Length);
                     Console.WriteLine(Table.Bytes(byte.MaxValue).Length);
+                    Console.WriteLine(Table.MethodRan);
                 }
             }
             """;
 
         var output = RunConsumer(source);
-        Assert.Equal("1\n1", output.Trim());
-        Assert.DoesNotContain("real", output, StringComparison.Ordinal);
+        Assert.Equal("1\n1\nFalse", output.Trim());
     }
 
     // A char domain cannot be matched by integer switch arms, so the generated
@@ -1598,10 +1600,12 @@ public class AugurTests
 
             public static class Edge
             {
+                public static bool MethodRan;
+
                 [CompileTime(int.MinValue, int.MinValue + 2)]
                 public static int Describe(int value)
                 {
-                    Console.WriteLine("real");
+                    MethodRan = true;
                     return value == int.MinValue ? -1 : 1;
                 }
             }
@@ -1612,15 +1616,17 @@ public class AugurTests
                 {
                     Console.WriteLine(Edge.Describe(int.MinValue));
                     Console.WriteLine(Edge.Describe(int.MinValue + 2));
+                    Console.WriteLine(Edge.MethodRan);
                     Console.WriteLine(Edge.Describe(0));
+                    Console.WriteLine(Edge.MethodRan);
                 }
             }
             """;
 
         var output = RunConsumer(source);
-        // The two in-domain answers come from the table; the third is outside
-        // the domain, so the real method runs.
-        Assert.Equal("-1\n1\nreal\n1", output.Trim());
+        // The two in-domain answers come from the table, so the real method never
+        // runs. The third argument is outside the domain, so it does.
+        Assert.Equal("-1\n1\nFalse\n1\nTrue", output.Trim());
     }
 
     // C# attribute arguments can mix constructor positional arguments with
@@ -2394,5 +2400,193 @@ public class AugurTests
 
         var output = RunConsumer(source);
         Assert.Contains("42", output, StringComparison.Ordinal);
+    }
+
+    // A frozen number is written back as a literal, so it round trips only if the
+    // serialiser prints enough digits to rebuild the same bits. Each line compares
+    // the literal the interceptor returns with the value the compiler would have
+    // computed at run time.
+    [Fact(DisplayName = "Frozen numbers round trip bit for bit")]
+    public void Case70()
+    {
+        var source = """
+            using Augur;
+
+            public static class Numbers
+            {
+                [CompileTime]
+                public static double Same(double value) => value;
+
+                [CompileTime]
+                public static float Same(float value) => value;
+
+                [CompileTime]
+                public static decimal Same(decimal value) => value;
+
+                [CompileTime]
+                public static char Same(char value) => value;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Numbers.Same(0.30000000000000004) == 0.30000000000000004);
+                    System.Console.WriteLine(Numbers.Same(1.4e-323) == 1.4e-323);
+                    System.Console.WriteLine(Numbers.Same(double.MinValue) == double.MinValue);
+                    System.Console.WriteLine(Numbers.Same(double.MaxValue) == double.MaxValue);
+                    System.Console.WriteLine(Numbers.Same(0.1f) == 0.1f);
+                    System.Console.WriteLine(Numbers.Same(1.4012944e-45f) == 1.4012944e-45f);
+                    System.Console.WriteLine(Numbers.Same(1.2345678901234567890123456789m) == 1.2345678901234567890123456789m);
+                    System.Console.WriteLine(Numbers.Same('\u20ac') == '\u20ac');
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains(
+            "True\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue",
+            output,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact(DisplayName = "A local function target is rejected with AUGUR021")]
+    public void Case71()
+    {
+        var source = """
+            using Augur;
+
+            public static class Program
+            {
+                public static void Main()
+                {
+                    [CompileTime]
+                    static int Twice(int x) => x * 2;
+                    System.Console.WriteLine(Twice(21));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR021", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Twice.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "The local function diagnostic points at the attribute")]
+    public void Case72()
+    {
+        var source = """
+            using Augur;
+
+            public static class Program
+            {
+                public static void Main()
+                {
+                    [CompileTime]
+                    static int Twice(int x) => x * 2;
+                }
+            }
+            """;
+
+        var diagnostic = RunGenerator(source)
+            .Diagnostics.First(candidate =>
+                string.Equals(candidate.Id, "AUGUR021", StringComparison.Ordinal)
+            );
+        var line = diagnostic.Location.GetLineSpan().StartLinePosition.Line;
+        Assert.Equal("[CompileTime]", source.Split('\n')[line].Trim());
+    }
+
+    [Fact(DisplayName = "A target with no call site is reported with AUGUR022")]
+    public void Case73()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Answer() => 42;
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR022", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Answer.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "A target reached only through a generic type is reported with AUGUR022")]
+    public void Case74()
+    {
+        var source = """
+            using Augur;
+
+            public static class Box<T>
+            {
+                [CompileTime]
+                public static int Inside(int x) => x + 41;
+            }
+
+            public static class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Box<int>.Inside(1));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR022", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.EndsWith("Inside.CompileTime.g.cs", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "A foreign CompileTime attribute on a local function is not AUGUR021")]
+    public void Case75()
+    {
+        var source = """
+            using Augur;
+
+            namespace Other
+            {
+                public class CompileTimeAttribute : Attribute
+                {
+                }
+            }
+
+            public static class Program
+            {
+                public static void Main()
+                {
+                    [Other.CompileTime]
+                    static int Twice(int x) => x * 2;
+                    System.Console.WriteLine(Twice(21));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR021", StringComparison.Ordinal)
+        );
     }
 }
