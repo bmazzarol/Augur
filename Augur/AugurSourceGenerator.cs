@@ -962,16 +962,27 @@ namespace Augur
 
             if (invocation.InvalidArgument is not null && !target.HasDomain)
             {
-                context.ReportDiagnostic(
-                    GenerationError
-                        .AtFormat(
-                            Descriptors.ArgumentNotConstant,
-                            node,
-                            invocation.InvalidArgument,
-                            target.MethodName
-                        )
-                        .ToDiagnostic()
-                );
+                // A call inside the target's own body is part of the frozen
+                // computation, not an independent call site. At runtime it runs
+                // the original method, and during the freeze the wrapper runs it
+                // natively, so a recursive call there never needs freezing and
+                // reporting it would be noise.
+                var insideOwnBody =
+                    invocation.Tree == target.Tree && target.MethodSpan.Contains(invocation.Span);
+                if (!insideOwnBody)
+                {
+                    context.ReportDiagnostic(
+                        GenerationError
+                            .AtFormat(
+                                Descriptors.ArgumentNotConstant,
+                                node,
+                                invocation.InvalidArgument,
+                                target.MethodName
+                            )
+                            .ToDiagnostic()
+                    );
+                }
+
                 continue;
             }
 

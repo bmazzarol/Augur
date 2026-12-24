@@ -16,7 +16,9 @@ Augur is Tier 1. These are the edges, and what to do about them.
 - **Generic methods.** `AUGUR002`. Each frozen value is one concrete value;
   type arguments would need a value per instantiation.
 - **Runtime arguments.** `AUGUR005`. Only literals, `const` values and enum
-  members are evaluable, unless the method declares a domain - see
+  members are evaluable. A call site that reads a runtime value is not frozen:
+  it is reported as a warning and the original method answers it, unless the
+  method declares a domain - see
   [lookup tables](getting-started.md#lookup-tables-for-runtime-arguments).
 - **Wide domains.** `AUGUR011`. A domain is a table, and a table costs build
   time. Augur caps it at 4096 values, and the bounds have to be constants the

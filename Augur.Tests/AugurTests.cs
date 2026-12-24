@@ -779,7 +779,7 @@ public class AugurTests
         );
     }
 
-    [Fact(DisplayName = "Non constant argument is rejected")]
+    [Fact(DisplayName = "Non constant argument is reported and runs at runtime")]
     public void Case16()
     {
         var source = """
@@ -2162,7 +2162,7 @@ public class AugurTests
         );
     }
 
-    [Fact(DisplayName = "Self recursive target is rejected")]
+    [Fact(DisplayName = "Self recursive target freezes the constant call site")]
     public void Case58()
     {
         var source = """
@@ -2191,11 +2191,17 @@ public class AugurTests
             }
             """;
 
+        // The recursive calls inside the body are part of the frozen
+        // computation, so they are not reported; only an unfreezable call site
+        // outside the body is.
         var diagnostics = RunGenerator(source).Diagnostics;
-        Assert.Contains(
+        Assert.DoesNotContain(
             diagnostics,
             diagnostic => string.Equals(diagnostic.Id, "AUGUR005", StringComparison.Ordinal)
         );
+
+        var output = RunConsumer(source);
+        Assert.Contains("55", output, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "CompileTime calls inside a target body are frozen")]
@@ -2843,5 +2849,42 @@ public class AugurTests
         Assert.NotEqual(0, process.ExitCode);
         var combined = output + error;
         Assert.Contains("Firebreak.dll", combined, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A frozen and a runtime call site of the same method")]
+    public void Case79()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calc
+            {
+                [CompileTime]
+                public static int Square(int n) => n * n;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calc.Square(9));
+                    int runtime = 7;
+                    System.Console.WriteLine(Calc.Square(runtime));
+                }
+            }
+            """;
+
+        // AUGUR005 is a warning: the runtime call site is left alone and runs
+        // the original method, while the constant call site is still frozen.
+        var augur005 = RunGenerator(source)
+            .Diagnostics.Where(diagnostic =>
+                string.Equals(diagnostic.Id, "AUGUR005", StringComparison.Ordinal)
+            )
+            .ToArray();
+        Assert.Single(augur005);
+        Assert.Equal(DiagnosticSeverity.Warning, augur005[0].Severity);
+
+        var output = RunConsumer(source);
+        Assert.Contains("81\n49", output, StringComparison.Ordinal);
     }
 }
