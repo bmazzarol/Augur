@@ -119,7 +119,10 @@
   >
     <ItemGroup>
       <_AnalyzerFolderPayload Include="@(None->WithMetadataValue('PackagePath', 'analyzers/dotnet/cs'))" />
-      <_PackedFirebreak Include="@(_AnalyzerFolderPayload)" Condition="'%(Filename)%(Extension)' == 'Firebreak.dll'" />
+      <_PackedFirebreak
+        Include="@(_AnalyzerFolderPayload)"
+        Condition="'%(Filename)%(Extension)' == 'Firebreak.dll'"
+      />
     </ItemGroup>
     <Error
       Condition="'@(_PackedFirebreak)' == ''"

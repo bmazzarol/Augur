@@ -183,12 +183,7 @@ public class AugurTests
         if (process.ExitCode != 0)
         {
             throw new InvalidOperationException(
-                "dotnet pack failed (exit "
-                    + process.ExitCode
-                    + "): "
-                    + error
-                    + " | "
-                    + output
+                "dotnet pack failed (exit " + process.ExitCode + "): " + error + " | " + output
             );
         }
 
