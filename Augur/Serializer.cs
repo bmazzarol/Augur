@@ -12,7 +12,7 @@ namespace Augur;
 /// Turns the result of a compile-time method call back into C# source that
 /// recreates the same value at runtime.
 /// </summary>
-internal static class AugurSerializer
+internal static class Serializer
 {
     /// <summary>
     /// Whether a frozen value of <paramref name="type" /> can be changed by the
@@ -62,7 +62,7 @@ internal static class AugurSerializer
         }
 
         // Arrays are mutable, so a frozen one is emitted as a literal at each
-        // call site rather than as a shared static. See AugurRenderer.
+        // call site rather than as a shared static. See Renderer.
         if (type.IsArray)
         {
             // A rank 2 or higher array has no literal form: there is nothing to
@@ -131,7 +131,7 @@ internal static class AugurSerializer
         catch (NotSupportedException ex)
         {
             return FirebreakPipeline.Err<string>(
-                GenerationError.Unlocated(AugurDescriptors.SerializationFailed, ex.Message)
+                GenerationError.Unlocated(Descriptors.SerializationFailed, ex.Message)
             );
         }
     }

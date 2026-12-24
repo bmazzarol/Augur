@@ -6,7 +6,7 @@ namespace Augur;
 /// Every diagnostic Augur can report, so a broken declaration points at the
 /// code that caused it instead of crashing the compiler with AD0001.
 /// </summary>
-internal static class AugurDescriptors
+internal static class Descriptors
 {
     private const string Category = "Augur";
 

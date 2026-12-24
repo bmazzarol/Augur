@@ -4,7 +4,7 @@
 
 namespace Augur.Interceptors
 {
-    file static class {{ SafeName(target.TypeName) }}_{{ SafeName(target.MethodName) }}
+    file static class {% call SafeName(target.TypeName) %}_{% call SafeName(target.MethodName) %}
     {
 {%- for i = 0; i < values.Length; i++ %}
 {%- if values[i].IsTable && values[i].IsMutable %}
@@ -13,7 +13,7 @@ namespace Augur.Interceptors
         {%- end %}
         public static {{ target.ReturnTypeDisplay }} {{ target.MethodName }}_CompileTime{{ FormatInvariant(i) }}({% call RenderParameters(target.Parameters) %})
         {
-            return {{ SwitchInput(target) }} switch
+            return {% call SwitchInput(target) %} switch
             {
 {%- for e = 0; e < values[i].Entries.Count; e++ %}
                 {{ FormatInvariant(target.DomainMin + e) }} => {{ values[i].Entries[e] }},
@@ -32,7 +32,7 @@ namespace Augur.Interceptors
             {
                 return {{ target.FullyQualifiedName }}({{ target.Parameters[0].Name }});
             }
-            return _domain_{{ FormatInvariant(i) }}[{{ IndexExpression(target) }}];
+            return _domain_{{ FormatInvariant(i) }}[{% call IndexExpression(target) %}];
         }
 {%- elseif values[i].IsMutable %}
         {%- foreach attribute in values[i].InterceptsAttributes %}
