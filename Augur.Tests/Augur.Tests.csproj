@@ -55,10 +55,17 @@
       ReferenceOutputAssembly="true"
       Condition="$(BuiltInMonoRepo) == 'true'"
     />
+    <!--
+      Standalone mode needs Firebreak at runtime (the in-process generator
+      loads it) and at compile time (SerializerTests asserts on Result and
+      GenerationError). The package also carries an analyzer asset, which the
+      test project must not take: Augur's own output folder already resolves
+      the generator's dependency next to the dll.
+    -->
     <PackageReference
       Include="Firebreak"
       PrivateAssets="all"
-      IncludeAssets="runtime"
+      IncludeAssets="runtime;compile"
       Condition="$(BuiltInMonoRepo) != 'true'"
     />
   </ItemGroup>

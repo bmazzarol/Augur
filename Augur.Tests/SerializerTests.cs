@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using Augur;
+using Firebreak;
+
+// The tests below hand the serializer inline constant arrays as the very
+// values they serialise. CA1861 wants those hoisted into static readonly
+// fields; for test data that is noise, not a win, so the rule is off here.
+#pragma warning disable CA1861
+
+namespace Augur.Tests;
+
+// The end-to-end cases prove interception through a consumer process, which
+// the coverage report cannot see: the generator runs inside the child
+// compiler, not inside this test run. These unit tests pin the serializer
+// directly, so every literal form and every refusal is covered in process.
+public class SerializerTests
+{
+    private static string Serialize(object? value)
+    {
+        var result = Serializer.Serialize(value);
+        Assert.True(result.IsOk, "expected the serializer to succeed");
+        return result.Unwrap();
+    }
+
+    private static GenerationError Failure(object? value)
+    {
+        var result = Serializer.Serialize(value);
+        Assert.True(result.IsErr, "expected the serializer to fail");
+        var error = Assert.IsType<Err<string>>(result).Errors[0];
+        Assert.Equal("AUGUR008", error.Descriptor.Id);
+        return error;
+    }
+
+    [Fact(DisplayName = "Primitives serialize to their C# literal form")]
+    public void Case1()
+    {
+        Assert.Equal("true", Serialize(true));
+        Assert.Equal("false", Serialize(false));
+        Assert.Equal("(byte)200", Serialize((byte)200));
+        Assert.Equal("(sbyte)-100", Serialize((sbyte)-100));
+        Assert.Equal("(short)30000", Serialize((short)30000));
+        Assert.Equal("(ushort)60000", Serialize((ushort)60000));
+        Assert.Equal("42", Serialize(42));
+        Assert.Equal("42u", Serialize(42u));
+        Assert.Equal("42L", Serialize(42L));
+        Assert.Equal("42UL", Serialize(42UL));
+        Assert.Equal("1.5f", Serialize(1.5f));
+        Assert.Equal("2.5d", Serialize(2.5d));
+        Assert.Equal("1.5m", Serialize(1.5m));
+        Assert.Equal("'x'", Serialize('x'));
+        Assert.Equal("\"hello\"", Serialize("hello"));
+        Assert.Equal("\"a\\\"b\"", Serialize("a\"b"));
+    }
+
+    [Fact(DisplayName = "Special floating-point values serialize to named constants")]
+    public void Case2()
+    {
+        Assert.Equal("float.NaN", Serialize(float.NaN));
+        Assert.Equal("float.PositiveInfinity", Serialize(float.PositiveInfinity));
+        Assert.Equal("float.NegativeInfinity", Serialize(float.NegativeInfinity));
+        Assert.Equal("double.NaN", Serialize(double.NaN));
+        Assert.Equal("double.PositiveInfinity", Serialize(double.PositiveInfinity));
+        Assert.Equal("double.NegativeInfinity", Serialize(double.NegativeInfinity));
+    }
+
+    [Fact(DisplayName = "Null serializes to null")]
+    public void Case3()
+    {
+        Assert.Equal("null", Serialize(null));
+    }
+
+    [Fact(DisplayName = "Arrays serialize every element type with its literal form")]
+    public void Case4()
+    {
+        Assert.Equal("new bool[] { true, false }", Serialize(new[] { true, false }));
+        Assert.Equal("new byte[] { (byte)1 }", Serialize(new[] { (byte)1 }));
+        Assert.Equal("new sbyte[] { (sbyte)-1 }", Serialize(new[] { (sbyte)-1 }));
+        Assert.Equal("new short[] { (short)2 }", Serialize(new[] { (short)2 }));
+        Assert.Equal("new ushort[] { (ushort)3 }", Serialize(new[] { (ushort)3 }));
+        Assert.Equal("new int[] { 4 }", Serialize(new[] { 4 }));
+        Assert.Equal("new uint[] { 5u }", Serialize(new[] { 5u }));
+        Assert.Equal("new long[] { 6L }", Serialize(new[] { 6L }));
+        Assert.Equal("new ulong[] { 7UL }", Serialize(new[] { 7UL }));
+        Assert.Equal("new float[] { 1.5f }", Serialize(new[] { 1.5f }));
+        Assert.Equal("new double[] { 2.5d }", Serialize(new[] { 2.5d }));
+        Assert.Equal("new decimal[] { 3.5m }", Serialize(new[] { 3.5m }));
+        Assert.Equal("new char[] { 'x' }", Serialize(new[] { 'x' }));
+        Assert.Equal("new string[] { \"a\", \"b\" }", Serialize(new[] { "a", "b" }));
+    }
+
+    [Fact(DisplayName = "Empty and nested arrays serialize as empty and nested literals")]
+    public void Case5()
+    {
+        Assert.Equal("new int[] {  }", Serialize(Array.Empty<int>()));
+        Assert.Equal(
+            "new int[][] { new int[] { 1 }, new int[] { 2, 3 } }",
+            Serialize(new[] { new[] { 1 }, new[] { 2, 3 } })
+        );
+    }
+
+    [Fact(DisplayName = "Lists serialize as List<T> literals")]
+    public void Case6()
+    {
+        Assert.Equal(
+            "new global::System.Collections.Generic.List<int> { 1, 2, 3 }",
+            Serialize(new List<int> { 1, 2, 3 })
+        );
+        Assert.Equal(
+            "new global::System.Collections.Generic.List<string> {  }",
+            Serialize(new List<string>())
+        );
+        Assert.Equal(
+            "new global::System.Collections.Generic.List<global::System.Collections.Generic.List<int>> { new global::System.Collections.Generic.List<int> { 1 } }",
+            Serialize(new List<List<int>> { new List<int> { 1 } })
+        );
+    }
+
+    [Fact(DisplayName = "Dictionaries serialize as Dictionary<K,V> literals")]
+    public void Case7()
+    {
+        Assert.Equal(
+            "new global::System.Collections.Generic.Dictionary<string, int> { { \"a\", 1 }, { \"b\", 2 } }",
+            Serialize(new Dictionary<string, int>(StringComparer.Ordinal) { ["a"] = 1, ["b"] = 2 })
+        );
+        Assert.Equal(
+            "new global::System.Collections.Generic.Dictionary<string, int> {  }",
+            Serialize(new Dictionary<string, int>(StringComparer.Ordinal))
+        );
+        Assert.Equal(
+            "new global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>> { { \"a\", new global::System.Collections.Generic.List<int> { 1 } } }",
+            Serialize(
+                new Dictionary<string, List<int>>(StringComparer.Ordinal)
+                {
+                    ["a"] = new List<int> { 1 },
+                }
+            )
+        );
+    }
+
+    [Fact(DisplayName = "Unsupported values fail with AUGUR008 instead of throwing")]
+    public void Case8()
+    {
+        var unsupported = Failure(new object());
+        Assert.Contains("object", unsupported.Message, StringComparison.Ordinal);
+
+        var rankTwo = Failure(new int[2, 2]);
+        Assert.Contains("rank 2", rankTwo.Message, StringComparison.Ordinal);
+
+        var date = Failure(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        Assert.Contains("System.DateTime", date.Message, StringComparison.Ordinal);
+
+        var nested = Failure(new Payload(1));
+        Assert.Contains("SerializerTests.Payload", nested.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "IsMutable flags arrays and every mutable collection shape")]
+    public void Case9()
+    {
+        Assert.True(Serializer.IsMutable(typeof(int[])));
+        Assert.True(Serializer.IsMutable(typeof(List<int>)));
+        Assert.True(Serializer.IsMutable(typeof(IList<int>)));
+        Assert.True(Serializer.IsMutable(typeof(IReadOnlyList<int>)));
+        Assert.True(Serializer.IsMutable(typeof(IEnumerable<int>)));
+        Assert.True(Serializer.IsMutable(typeof(ICollection<int>)));
+        Assert.True(Serializer.IsMutable(typeof(IReadOnlyCollection<int>)));
+        Assert.True(Serializer.IsMutable(typeof(Dictionary<string, int>)));
+        Assert.True(Serializer.IsMutable(typeof(IDictionary<string, int>)));
+        Assert.True(Serializer.IsMutable(typeof(IReadOnlyDictionary<string, int>)));
+    }
+
+    [Fact(DisplayName = "IsMutable leaves primitives and other types immutable")]
+    public void Case10()
+    {
+        Assert.False(Serializer.IsMutable(typeof(int)));
+        Assert.False(Serializer.IsMutable(typeof(string)));
+        Assert.False(Serializer.IsMutable(typeof(bool)));
+        Assert.False(Serializer.IsMutable(typeof(object)));
+        Assert.False(Serializer.IsMutable(typeof(HashSet<int>)));
+        Assert.False(Serializer.IsMutable(typeof(int?)));
+    }
+
+    [Fact(DisplayName = "CanSerialize accepts the supported type surface")]
+    public void Case11()
+    {
+        Assert.True(Serializer.CanSerialize(typeof(bool)));
+        Assert.True(Serializer.CanSerialize(typeof(byte)));
+        Assert.True(Serializer.CanSerialize(typeof(sbyte)));
+        Assert.True(Serializer.CanSerialize(typeof(short)));
+        Assert.True(Serializer.CanSerialize(typeof(ushort)));
+        Assert.True(Serializer.CanSerialize(typeof(int)));
+        Assert.True(Serializer.CanSerialize(typeof(uint)));
+        Assert.True(Serializer.CanSerialize(typeof(long)));
+        Assert.True(Serializer.CanSerialize(typeof(ulong)));
+        Assert.True(Serializer.CanSerialize(typeof(float)));
+        Assert.True(Serializer.CanSerialize(typeof(double)));
+        Assert.True(Serializer.CanSerialize(typeof(decimal)));
+        Assert.True(Serializer.CanSerialize(typeof(char)));
+        Assert.True(Serializer.CanSerialize(typeof(string)));
+        Assert.True(Serializer.CanSerialize(typeof(int?)));
+        Assert.True(Serializer.CanSerialize(typeof(char?)));
+        Assert.True(Serializer.CanSerialize(typeof(int[])));
+        Assert.True(Serializer.CanSerialize(typeof(string[])));
+        Assert.True(Serializer.CanSerialize(typeof(List<int>)));
+        Assert.True(Serializer.CanSerialize(typeof(IList<string>)));
+        Assert.True(Serializer.CanSerialize(typeof(IReadOnlyList<double>)));
+        Assert.True(Serializer.CanSerialize(typeof(IEnumerable<bool>)));
+        Assert.True(Serializer.CanSerialize(typeof(ICollection<char>)));
+        Assert.True(Serializer.CanSerialize(typeof(IReadOnlyCollection<decimal>)));
+        Assert.True(Serializer.CanSerialize(typeof(List<List<int>>)));
+        Assert.True(Serializer.CanSerialize(typeof(Dictionary<string, int>)));
+        Assert.True(Serializer.CanSerialize(typeof(IDictionary<string, bool>)));
+        Assert.True(Serializer.CanSerialize(typeof(IReadOnlyDictionary<char, double>)));
+        Assert.True(Serializer.CanSerialize(typeof(Dictionary<string, List<int>>)));
+    }
+
+    [Fact(DisplayName = "CanSerialize refuses rank-2 arrays and unsupported types")]
+    public void Case12()
+    {
+        Assert.False(Serializer.CanSerialize(typeof(int[,])));
+        Assert.False(Serializer.CanSerialize(typeof(object)));
+        Assert.False(Serializer.CanSerialize(typeof(DateTime)));
+        Assert.False(Serializer.CanSerialize(typeof(HashSet<int>)));
+        Assert.False(Serializer.CanSerialize(typeof(List<DateTime>)));
+        Assert.False(Serializer.CanSerialize(typeof(Dictionary<string, DateTime>)));
+    }
+
+    // A nested type exercises the '+' to '.' rewrite the serializer applies to
+    // type names, and a type nothing can serialize exercises the refusal.
+    private sealed record Payload(int Tag);
+}
