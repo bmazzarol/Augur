@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Augur;
@@ -133,6 +134,153 @@ public class AugurTests
         {
             throw new InvalidOperationException(
                 "The Augur consumer project failed to run (exit "
+                    + process.ExitCode
+                    + "): "
+                    + error
+                    + " | "
+                    + output
+            );
+        }
+
+        return output;
+    }
+
+    // Packs the generator into a throwaway folder and returns it. The package
+    // is the real release artefact: everything the consumer gets rides in it.
+    private static string PackAugur()
+    {
+        var packDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "augur-pack-" + Guid.NewGuid().ToString("N")
+        );
+        Directory.CreateDirectory(packDirectory);
+
+        var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments =
+                    "pack \""
+                    + AugurE2EPaths.AugurProject
+                    + "\" -o \""
+                    + packDirectory
+                    + "\" -p:IncludeSymbols=false",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            }
+        );
+
+        if (process is null)
+        {
+            throw new InvalidOperationException("Could not start dotnet.");
+        }
+
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                "dotnet pack failed (exit "
+                    + process.ExitCode
+                    + "): "
+                    + error
+                    + " | "
+                    + output
+            );
+        }
+
+        return packDirectory;
+    }
+
+    private static string PackageVersion(string packDirectory)
+    {
+        var package = Directory.GetFiles(packDirectory, "Augur.*.nupkg").Single();
+        return Path.GetFileNameWithoutExtension(package).Substring("Augur.".Length);
+    }
+
+    // Builds a scratch consumer that installs the packed Augur from a local
+    // feed and nothing else: no Firebreak reference, no InterceptorsNamespaces
+    // property. Whatever the consumer needs to intercept has to travel inside
+    // the package, because that is all a real consumer ever installs.
+    private static string RunPackageConsumer(string source, string packDirectory)
+    {
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "augur-package-e2e-" + Guid.NewGuid().ToString("N")
+        );
+        Directory.CreateDirectory(tempDirectory);
+
+        File.WriteAllText(Path.Combine(tempDirectory, "Program.cs"), source);
+        File.WriteAllText(
+            Path.Combine(tempDirectory, "nuget.config"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                + "<configuration>"
+                + "<packageSources>"
+                + "<clear />"
+                + "<add key=\"local\" value=\""
+                + packDirectory
+                + "\" />"
+                + "</packageSources>"
+                + "</configuration>"
+        );
+
+        File.WriteAllText(
+            Path.Combine(tempDirectory, "consumer.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\">"
+                + Environment.NewLine
+                + "  <PropertyGroup>"
+                + Environment.NewLine
+                + "    <OutputType>Exe</OutputType>"
+                + Environment.NewLine
+                + "    <TargetFramework>net10.0</TargetFramework>"
+                + Environment.NewLine
+                + "    <ImplicitUsings>enable</ImplicitUsings>"
+                + Environment.NewLine
+                // The package version is fixed, so a stale copy in the global
+                // package cache would shadow the freshly packed one. Restoring
+                // into the throwaway folder keeps the test honest.
+                + "    <RestorePackagesPath>$(MSBuildThisFileDirectory)packages</RestorePackagesPath>"
+                + Environment.NewLine
+                + "  </PropertyGroup>"
+                + Environment.NewLine
+                + "  <ItemGroup>"
+                + Environment.NewLine
+                + "    <PackageReference Include=\"Augur\" Version=\""
+                + PackageVersion(packDirectory)
+                + "\" />"
+                + Environment.NewLine
+                + "  </ItemGroup>"
+                + Environment.NewLine
+                + "</Project>"
+        );
+
+        var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments = "run --project " + tempDirectory,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            }
+        );
+
+        if (process is null)
+        {
+            throw new InvalidOperationException("Could not start dotnet.");
+        }
+
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                "The installed Augur package failed to run (exit "
                     + process.ExitCode
                     + "): "
                     + error
@@ -2588,5 +2736,117 @@ public class AugurTests
             result.Diagnostics,
             diagnostic => string.Equals(diagnostic.Id, "AUGUR021", StringComparison.Ordinal)
         );
+    }
+
+    // A package without Firebreak.dll beside the generator installs, restores
+    // and builds: the compiler reports CS8785 as a warning, the program runs,
+    // and nothing is frozen. The payload is checked here so the break is
+    // caught before a consumer ever sees it.
+    [Fact(DisplayName = "The package carries Firebreak beside the generator")]
+    public void Case76()
+    {
+        var packDirectory = PackAugur();
+
+        using var archive = ZipFile.OpenRead(
+            Directory.GetFiles(packDirectory, "Augur.*.nupkg").Single()
+        );
+
+        Assert.Contains(
+            archive.Entries,
+            entry =>
+                string.Equals(
+                    entry.FullName,
+                    "analyzers/dotnet/cs/Augur.dll",
+                    StringComparison.Ordinal
+                )
+        );
+        Assert.Contains(
+            archive.Entries,
+            entry =>
+                string.Equals(
+                    entry.FullName,
+                    "analyzers/dotnet/cs/Firebreak.dll",
+                    StringComparison.Ordinal
+                )
+        );
+    }
+
+    // The exit criteria for a silent failure: install the package into a
+    // scratch project that references nothing else, and prove the call was
+    // actually intercepted, not merely compiled.
+    [Fact(DisplayName = "Installing the package intercepts the call")]
+    public void Case77()
+    {
+        var packDirectory = PackAugur();
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                public static bool OriginalMethodRan;
+
+                [CompileTime]
+                public static int Add(int a, int b)
+                {
+                    OriginalMethodRan = true;
+                    return a + b;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Add(2, 3));
+                    System.Console.WriteLine(Calculator.OriginalMethodRan);
+                }
+            }
+            """;
+
+        var output = RunPackageConsumer(source, packDirectory);
+        Assert.Contains("5", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("True", output, StringComparison.Ordinal);
+    }
+
+    // Packing without a build cannot stage the generator's dependencies, and a
+    // package without them is the silent failure this issue exists for: the
+    // pack has to refuse instead of shipping a green build that freezes nothing.
+    [Fact(DisplayName = "Packing without a build fails loudly")]
+    public void Case78()
+    {
+        var packDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "augur-pack-nobuild-" + Guid.NewGuid().ToString("N")
+        );
+        Directory.CreateDirectory(packDirectory);
+
+        var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments =
+                    "pack \""
+                    + AugurE2EPaths.AugurProject
+                    + "\" --no-build -o \""
+                    + packDirectory
+                    + "\" -p:IncludeSymbols=false",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            }
+        );
+
+        if (process is null)
+        {
+            throw new InvalidOperationException("Could not start dotnet.");
+        }
+
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        Assert.NotEqual(0, process.ExitCode);
+        var combined = output + error;
+        Assert.Contains("Firebreak.dll", combined, StringComparison.Ordinal);
     }
 }

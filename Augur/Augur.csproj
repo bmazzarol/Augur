@@ -100,12 +100,31 @@
       />
     </ItemGroup>
   </Target>
+  <!--
+    The guard checks the payload that will actually be packed, not the
+    references a compile produced: @(Analyzer) also holds Cutout.dll, so it
+    is never empty even when the Firebreak reference stopped producing
+    Firebreak.dll, and packing without a build leaves a stale staging folder
+    behind.
+    Staging runs as part of the guard so the items it creates always exist
+    by the time the payload is inspected. A package without Firebreak.dll
+    fails with CS8785, which the compiler reports as a warning: the consumer
+    build stays green and nothing is frozen, so the pack has to fail instead.
+  -->
   <Target
     Name="GuardGeneratorDependencies"
-    BeforeTargets="Pack"
-    Condition="'$(IsPackable)' == 'true' AND '@(Analyzer)' == ''"
+    DependsOnTargets="PackGeneratorDependencies"
+    BeforeTargets="Pack;GenerateNuspec"
+    Condition="'$(IsPackable)' == 'true'"
   >
-    <Error Text="Augur packs the generator's private dependency, Firebreak.dll, from the analyzer references a compile produces. Run dotnet pack without --no-build." />
+    <ItemGroup>
+      <_AnalyzerFolderPayload Include="@(None->WithMetadataValue('PackagePath', 'analyzers/dotnet/cs'))" />
+      <_PackedFirebreak Include="@(_AnalyzerFolderPayload)" Condition="'%(Filename)%(Extension)' == 'Firebreak.dll'" />
+    </ItemGroup>
+    <Error
+      Condition="'@(_PackedFirebreak)' == ''"
+      Text="Augur's package must carry Firebreak.dll beside the generator in analyzers/dotnet/cs, but nothing staged it. Run dotnet pack without --no-build, and check the Firebreak reference still produces an assembly."
+    />
   </Target>
   <ItemGroup>
     <None Include="..\augur-icon.png" Pack="true" PackagePath="\" />
