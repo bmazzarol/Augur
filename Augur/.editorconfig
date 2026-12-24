@@ -1,4 +1,4 @@
 # Cutout reads this option to bind the file template to its method:
 # the fully qualified name of the [Cutout.FileTemplate] partial method.
 [InterceptorFile.cs.liquid]
-template_method = Augur.AugurRenderer.RenderInterceptorFile
+template_method = Augur.Renderer.RenderInterceptorFile

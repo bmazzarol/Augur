@@ -169,7 +169,7 @@ namespace Augur
                 var anyInvalid = false;
                 foreach (var candidate in targetList)
                 {
-                    if (candidate is not AugurTarget target)
+                    if (candidate is not Target target)
                     {
                         continue;
                     }
@@ -189,7 +189,7 @@ namespace Augur
 
                 for (var index = 0; index < targetList.Length; index++)
                 {
-                    if (targetList[index] is AugurTarget target)
+                    if (targetList[index] is Target target)
                     {
                         ProcessTarget(
                             spc,
@@ -248,13 +248,13 @@ namespace Augur
         }
 
         return GenerationError.AtFormat(
-            AugurDescriptors.LocalFunctionNotSupported,
+            Descriptors.LocalFunctionNotSupported,
             attribute,
             function.Identifier.Text
         );
     }
 
-    private static AugurTarget? ToTarget(GeneratorAttributeSyntaxContext context)
+    private static Target? ToTarget(GeneratorAttributeSyntaxContext context)
     {
         var method = (MethodDeclarationSyntax)context.TargetNode;
         var symbol = context.TargetSymbol as IMethodSymbol;
@@ -313,7 +313,7 @@ namespace Augur
             );
         }
 
-        return new AugurTarget(
+        return new Target(
             MethodKey(symbol),
             fullyQualifiedType + "." + symbol.Name,
             symbol.Name,
@@ -522,7 +522,7 @@ namespace Augur
         return (long.MinValue, long.MaxValue);
     }
 
-    private static AugurInvocation? ToInvocation(
+    private static Invocation? ToInvocation(
         GeneratorSyntaxContext context,
         CancellationToken cancellationToken
     )
@@ -547,7 +547,7 @@ namespace Augur
             cancellationToken
         );
 
-        return new AugurInvocation(
+        return new Invocation(
             MethodKey(method),
             argumentExpressions,
             intercepts,
@@ -614,16 +614,16 @@ namespace Augur
         }
     }
 
-    private static List<AugurInvocation> InvocationsForTarget(
-        ImmutableArray<AugurInvocation?> invocations,
-        AugurTarget target
+    private static List<Invocation> InvocationsForTarget(
+        ImmutableArray<Invocation?> invocations,
+        Target target
     )
     {
-        var matches = new List<AugurInvocation>();
+        var matches = new List<Invocation>();
         foreach (var invocation in invocations)
         {
             if (
-                invocation is AugurInvocation value
+                invocation is Invocation value
                 && string.Equals(value.MethodKey, target.MethodKey, StringComparison.Ordinal)
             )
             {
@@ -637,10 +637,10 @@ namespace Augur
     private static void ProcessTarget(
         SourceProductionContext context,
         Compilation compilation,
-        AugurTarget target,
-        ImmutableArray<AugurInvocation?> invocations,
+        Target target,
+        ImmutableArray<Invocation?> invocations,
         HintNameRegistry hintNames,
-        ImmutableArray<AugurTarget?> targets,
+        ImmutableArray<Target?> targets,
         int targetIndex
     )
     {
@@ -661,7 +661,7 @@ namespace Augur
             context.ReportDiagnostic(
                 GenerationError
                     .AtFormat(
-                        AugurDescriptors.TargetHasNoCallSite,
+                        Descriptors.TargetHasNoCallSite,
                         target.AttributeNode,
                         target.MethodName
                     )
@@ -689,7 +689,7 @@ namespace Augur
         }
 
         var hintName = HintName(target, targets);
-        var source = FirebreakPipeline.Ok(AugurRenderer.Render(target, execution.Unwrap()));
+        var source = FirebreakPipeline.Ok(Renderer.Render(target, execution.Unwrap()));
         context.AddSourceOrReport(hintNames, hintName, source, target.AttributeNode);
     }
 
@@ -698,7 +698,7 @@ namespace Augur
     // the second one would ask for a file that already exists and Firebreak
     // drops it with FB0002. The generated class itself is file scoped, so class
     // names may repeat across files.
-    private static string HintName(AugurTarget target, ImmutableArray<AugurTarget?> targets)
+    private static string HintName(Target target, ImmutableArray<Target?> targets)
     {
         var shortName = ShortHintName(target);
         if (!Collides(shortName, target, targets, ShortHintName))
@@ -730,22 +730,20 @@ namespace Augur
         );
     }
 
-    private static string ShortHintName(AugurTarget target)
+    private static string ShortHintName(Target target)
     {
-        return AugurRenderer.SafeName(target.TypeName)
-            + "."
-            + AugurRenderer.SafeName(target.MethodName);
+        return Renderer.SafeName(target.TypeName) + "." + Renderer.SafeName(target.MethodName);
     }
 
-    private static string QualifiedHintName(AugurTarget target)
+    private static string QualifiedHintName(Target target)
     {
         var qualified = target.FullyQualifiedName.Replace("global::", string.Empty);
         return (
-            AugurRenderer.SafeName(qualified)
+            Renderer.SafeName(qualified)
             + "."
-            + AugurRenderer.SafeName(target.MethodName)
+            + Renderer.SafeName(target.MethodName)
             + "."
-            + AugurRenderer.SafeName(
+            + Renderer.SafeName(
                 Concatenate(target.Parameters.Select(parameter => parameter.TypeDisplay), "_")
             )
         );
@@ -753,13 +751,13 @@ namespace Augur
 
     private static bool Collides(
         string candidate,
-        AugurTarget target,
-        ImmutableArray<AugurTarget?> targets,
-        Func<AugurTarget, string> nameOf
+        Target target,
+        ImmutableArray<Target?> targets,
+        Func<Target, string> nameOf
     )
     {
         return targets.Any(other =>
-            other is AugurTarget sibling
+            other is Target sibling
             && !string.Equals(sibling.MethodKey, target.MethodKey, StringComparison.Ordinal)
             && string.Equals(nameOf(sibling), candidate, StringComparison.Ordinal)
         );
@@ -778,7 +776,7 @@ namespace Augur
         return hash.ToString("x8", CultureInfo.InvariantCulture);
     }
 
-    private static Result<AugurTarget> ValidateTarget(AugurTarget target)
+    private static Result<Target> ValidateTarget(Target target)
     {
         var node = target.AttributeNode;
         var errors = new List<GenerationError>();
@@ -786,7 +784,7 @@ namespace Augur
         if (!target.IsStatic)
         {
             errors.Add(
-                GenerationError.AtFormat(AugurDescriptors.MethodNotStatic, node, target.MethodName)
+                GenerationError.AtFormat(Descriptors.MethodNotStatic, node, target.MethodName)
             );
         }
 
@@ -794,7 +792,7 @@ namespace Augur
         {
             errors.Add(
                 GenerationError.AtFormat(
-                    AugurDescriptors.GenericMethodsNotSupported,
+                    Descriptors.GenericMethodsNotSupported,
                     node,
                     target.MethodName
                 )
@@ -805,7 +803,7 @@ namespace Augur
         {
             errors.Add(
                 GenerationError.AtFormat(
-                    AugurDescriptors.TargetNotAccessible,
+                    Descriptors.TargetNotAccessible,
                     node,
                     target.MethodName,
                     target.InaccessibleSymbol
@@ -831,7 +829,7 @@ namespace Augur
             {
                 errors.Add(
                     GenerationError.AtFormat(
-                        AugurDescriptors.FrozenDomainInvalid,
+                        Descriptors.FrozenDomainInvalid,
                         node,
                         target.MethodName,
                         target.DomainText,
@@ -843,7 +841,7 @@ namespace Augur
 
         return errors.Count == 0
             ? FirebreakPipeline.Ok(target)
-            : FirebreakPipeline.Err<AugurTarget>(errors);
+            : FirebreakPipeline.Err<Target>(errors);
     }
 
     // Augur runs the method from namespace Augur.Internal.Execution and names it
@@ -950,14 +948,14 @@ namespace Augur
                 or "char";
     }
 
-    private static ImmutableArray<AugurInvocation> CollectInterceptableInvocations(
+    private static ImmutableArray<Invocation> CollectInterceptableInvocations(
         SourceProductionContext context,
         Compilation compilation,
-        AugurTarget target,
-        List<AugurInvocation> invocations
+        Target target,
+        List<Invocation> invocations
     )
     {
-        var result = new List<AugurInvocation>();
+        var result = new List<Invocation>();
         foreach (var invocation in invocations)
         {
             var node = invocation.Tree.GetRoot().FindNode(invocation.Span);
@@ -967,7 +965,7 @@ namespace Augur
                 context.ReportDiagnostic(
                     GenerationError
                         .AtFormat(
-                            AugurDescriptors.ArgumentNotConstant,
+                            Descriptors.ArgumentNotConstant,
                             node,
                             invocation.InvalidArgument,
                             target.MethodName
@@ -980,8 +978,8 @@ namespace Augur
             if (invocation.NotInterceptable)
             {
                 var descriptor = SupportsInterceptors(compilation)
-                    ? AugurDescriptors.CallNotInterceptable
-                    : AugurDescriptors.InterceptorsRequireCSharp12;
+                    ? Descriptors.CallNotInterceptable
+                    : Descriptors.InterceptorsRequireCSharp12;
                 context.ReportDiagnostic(
                     GenerationError.AtFormat(descriptor, node, target.MethodName).ToDiagnostic()
                 );
@@ -995,9 +993,9 @@ namespace Augur
     }
 
     private static Result<ImmutableArray<ComputedValue>> Execute(
-        AugurTarget target,
+        Target target,
         Compilation compilation,
-        ImmutableArray<AugurInvocation> invocations,
+        ImmutableArray<Invocation> invocations,
         int targetIndex
     )
     {
@@ -1036,7 +1034,7 @@ namespace Augur
     }
 
     private static Result<Type> CompileWrapper(
-        AugurTarget target,
+        Target target,
         Compilation compilation,
         List<ArgumentGroup> groups,
         int targetIndex,
@@ -1069,7 +1067,7 @@ namespace Augur
     private static GenerationError EmitFailure(
         ImmutableArray<Diagnostic> diagnostics,
         SyntaxNode attributeNode,
-        AugurTarget target
+        Target target
     )
     {
         var messages = diagnostics
@@ -1078,7 +1076,7 @@ namespace Augur
             .Select(diagnostic => diagnostic.ToString());
 
         return GenerationError.AtFormat(
-            AugurDescriptors.ExecutionEmitFailed,
+            Descriptors.ExecutionEmitFailed,
             attributeNode,
             target.MethodName,
             Concatenate(messages, "; ")
@@ -1092,7 +1090,7 @@ namespace Augur
         MemoryStream peStream,
         int targetIndex,
         SyntaxNode attributeNode,
-        AugurTarget target
+        Target target
     )
     {
         var assembly = Assembly.Load(peStream.ToArray());
@@ -1104,7 +1102,7 @@ namespace Augur
         {
             return FirebreakPipeline.Err<Type>(
                 GenerationError.AtFormat(
-                    AugurDescriptors.ExecutionEmitFailed,
+                    Descriptors.ExecutionEmitFailed,
                     attributeNode,
                     target.MethodName
                 )
@@ -1116,7 +1114,7 @@ namespace Augur
 
     private static Result<ImmutableArray<ComputedValue>> FreezeValues(
         Type wrapperType,
-        AugurTarget target,
+        Target target,
         List<ArgumentGroup> groups,
         SyntaxNode attributeNode
     )
@@ -1144,7 +1142,7 @@ namespace Augur
 
     private static Result<ComputedValue> Freeze(
         Type wrapperType,
-        AugurTarget target,
+        Target target,
         ArgumentGroup group,
         int index,
         SyntaxNode attributeNode
@@ -1156,7 +1154,7 @@ namespace Augur
         {
             return FirebreakPipeline.Err<ComputedValue>(
                 GenerationError.AtFormat(
-                    AugurDescriptors.ExecutionEmitFailed,
+                    Descriptors.ExecutionEmitFailed,
                     attributeNode,
                     target.MethodName,
                     "the wrapper has no call for this argument set"
@@ -1196,7 +1194,7 @@ namespace Augur
             new ComputedValue(
                 limited.Text,
                 intercepts,
-                limited.FrozenType is not null && AugurSerializer.IsMutable(limited.FrozenType),
+                limited.FrozenType is not null && Serializer.IsMutable(limited.FrozenType),
                 target.HasDomain,
                 limited.Entries
             )
@@ -1207,7 +1205,7 @@ namespace Augur
     // budget than a single value because the whole range is written out.
     private static Result<FrozenResult> WithinLimit(
         FrozenResult frozen,
-        AugurTarget target,
+        Target target,
         SyntaxNode attributeNode
     )
     {
@@ -1219,7 +1217,7 @@ namespace Augur
 
         return FirebreakPipeline.Err<FrozenResult>(
             GenerationError.AtFormat(
-                AugurDescriptors.FrozenValueTooLarge,
+                Descriptors.FrozenValueTooLarge,
                 attributeNode,
                 target.MethodName,
                 frozen.Text.Length.ToString(CultureInfo.InvariantCulture),
@@ -1231,17 +1229,17 @@ namespace Augur
     // The frozen result is written back as a literal. A domain freezes the whole
     // range into one array literal; everything else is serialized on its own.
     private static Result<FrozenResult> FreezeValue(
-        AugurTarget target,
+        Target target,
         object? value,
         SyntaxNode attributeNode
     )
     {
         var frozenType = value?.GetType();
-        if (frozenType is not null && !AugurSerializer.CanSerialize(frozenType))
+        if (frozenType is not null && !Serializer.CanSerialize(frozenType))
         {
             return FirebreakPipeline.Err<FrozenResult>(
                 GenerationError.AtFormat(
-                    AugurDescriptors.UnsupportedReturnType,
+                    Descriptors.UnsupportedReturnType,
                     attributeNode,
                     target.MethodName,
                     frozenType.FullName ?? frozenType.Name
@@ -1254,7 +1252,7 @@ namespace Augur
             return FreezeDomain(target, table, frozenType!, attributeNode);
         }
 
-        var serialized = AugurSerializer.Serialize(value);
+        var serialized = Serializer.Serialize(value);
         if (!serialized.Try(out var text))
         {
             return FirebreakPipeline.Err<FrozenResult>(
@@ -1268,7 +1266,7 @@ namespace Augur
     }
 
     private static Result<FrozenResult> FreezeDomain(
-        AugurTarget target,
+        Target target,
         IEnumerable table,
         Type frozenType,
         SyntaxNode attributeNode
@@ -1277,7 +1275,7 @@ namespace Augur
         var entries = new List<string>();
         foreach (var element in table)
         {
-            if (AugurSerializer.Serialize(element).Try(out var entry))
+            if (Serializer.Serialize(element).Try(out var entry))
             {
                 entries.Add(entry);
             }
@@ -1292,7 +1290,7 @@ namespace Augur
             var elementType = frozenType.GetGenericArguments()[0];
             return FirebreakPipeline.Err<FrozenResult>(
                 GenerationError.AtFormat(
-                    AugurDescriptors.UnsupportedReturnType,
+                    Descriptors.UnsupportedReturnType,
                     attributeNode,
                     target.MethodName,
                     elementType.FullName ?? elementType.Name
@@ -1307,11 +1305,7 @@ namespace Augur
         );
     }
 
-    private static Result<object> InvokeCall(
-        MethodInfo call,
-        AugurTarget target,
-        ArgumentGroup group
-    )
+    private static Result<object> InvokeCall(MethodInfo call, Target target, ArgumentGroup group)
     {
         // The method ran inside the compiler, so a throw is reported at the call
         // site rather than crashing the generator.
@@ -1325,7 +1319,7 @@ namespace Augur
         {
             return FirebreakPipeline.Err<object>(
                 GenerationError.AtFormat(
-                    AugurDescriptors.ExecutionFailed,
+                    Descriptors.ExecutionFailed,
                     callSite,
                     target.MethodName,
                     ex.InnerException?.Message ?? ex.Message
@@ -1336,7 +1330,7 @@ namespace Augur
         {
             return FirebreakPipeline.Err<object>(
                 GenerationError.AtFormat(
-                    AugurDescriptors.ExecutionFailed,
+                    Descriptors.ExecutionFailed,
                     callSite,
                     target.MethodName,
                     ex.Message
@@ -1345,17 +1339,17 @@ namespace Augur
         }
     }
 
-    private static List<ArgumentGroup> GroupByArguments(ImmutableArray<AugurInvocation> invocations)
+    private static List<ArgumentGroup> GroupByArguments(ImmutableArray<Invocation> invocations)
     {
         var order = new List<string>();
-        var groups = new Dictionary<string, List<AugurInvocation>>(StringComparer.Ordinal);
+        var groups = new Dictionary<string, List<Invocation>>(StringComparer.Ordinal);
 
         foreach (var invocation in invocations)
         {
             var key = Concatenate(invocation.ArgumentExpressions, "|");
             if (!groups.TryGetValue(key, out var list))
             {
-                list = new List<AugurInvocation>();
+                list = new List<Invocation>();
                 groups[key] = list;
                 order.Add(key);
             }
@@ -1392,11 +1386,7 @@ namespace Augur
         return builder.ToString();
     }
 
-    private static string BuildWrapper(
-        AugurTarget target,
-        List<ArgumentGroup> groups,
-        int targetIndex
-    )
+    private static string BuildWrapper(Target target, List<ArgumentGroup> groups, int targetIndex)
     {
         var calls = new StringBuilder();
         for (var i = 0; i < groups.Count; i++)
@@ -1436,7 +1426,7 @@ namespace Augur
 
     // A domain is evaluated in the compiler as one loop, so the cost is one call
     // per value in the range and one table in the generated file.
-    private static void AppendDomainCall(StringBuilder calls, AugurTarget target, int index)
+    private static void AppendDomainCall(StringBuilder calls, Target target, int index)
     {
         var count = target.DomainMax - target.DomainMin + 1;
         calls
@@ -1468,7 +1458,7 @@ namespace Augur
 
     private static void AppendDirectCall(
         StringBuilder calls,
-        AugurTarget target,
+        Target target,
         ArgumentGroup group,
         int index
     )
@@ -1672,7 +1662,7 @@ namespace Augur
 
     private readonly record struct ArgumentGroup(
         string Key,
-        AugurInvocation First,
-        ImmutableArray<AugurInvocation> Invocations
+        Invocation First,
+        ImmutableArray<Invocation> Invocations
     );
 }

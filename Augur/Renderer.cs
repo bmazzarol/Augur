@@ -12,7 +12,7 @@ namespace Augur;
 /// A [CompileTime] method as the generator sees it. Everything in this record is
 /// plain immutable data so the incremental driver can cache it by value.
 /// </summary>
-internal readonly record struct AugurTarget(
+internal readonly record struct Target(
     string MethodKey,
     string FullyQualifiedName,
     string MethodName,
@@ -49,7 +49,7 @@ internal readonly record struct ParameterInfo(
 /// <summary>
 /// A call site of a [CompileTime] method.
 /// </summary>
-internal readonly record struct AugurInvocation(
+internal readonly record struct Invocation(
     string MethodKey,
     EquatableArray<string> ArgumentExpressions,
     EquatableArray<string> InterceptsAttributes,
@@ -76,13 +76,13 @@ internal readonly record struct ComputedValue(
 /// that Roslyn wires to the call sites. Interceptors live in a dedicated
 /// namespace because C# refuses interceptors declared in the global namespace.
 /// The shape of the file is a Cutout template, rendered at compile time; the
-/// parameter list is a nested Cutout template of its own, invoked with a
-/// {% call %} statement, and the remaining string munging (safe names, index
-/// expressions) stays in ordinary C# helpers that the template calls.
+/// string munging (safe names, parameter lists, index expressions) stays in
+/// ordinary C# helpers that the template calls with {% call %}, each writing
+/// straight into the builder instead of returning an intermediate string.
 /// </summary>
-internal static partial class AugurRenderer
+internal static partial class Renderer
 {
-    public static string Render(AugurTarget target, ImmutableArray<ComputedValue> values)
+    public static string Render(Target target, ImmutableArray<ComputedValue> values)
     {
         var builder = new StringBuilder();
         builder.RenderInterceptorFile(target, values);
@@ -92,37 +92,54 @@ internal static partial class AugurRenderer
     [Cutout.FileTemplate]
     private static partial void RenderInterceptorFile(
         this StringBuilder builder,
-        AugurTarget target,
+        Target target,
         ImmutableArray<ComputedValue> values
     );
 
-    private static string SwitchInput(AugurTarget target)
+    private static void SwitchInput(StringBuilder builder, Target target)
     {
         var parameter = target.Parameters[0];
-        return parameter.TypeDisplay is "char" or "byte" or "sbyte" or "ushort" or "short"
-            ? "(int)" + parameter.Name
-            : parameter.Name;
+        if (parameter.TypeDisplay is "char" or "byte" or "sbyte" or "ushort" or "short")
+        {
+            builder.Append("(int)").Append(parameter.Name);
+        }
+        else
+        {
+            builder.Append(parameter.Name);
+        }
     }
 
-    [Cutout.Template(
-        """
-            {% for i = 0; i < parameters.Count; i++ %}
-            {%- if i > 0 %}, {% end -%}
-            {%- if parameters[i].RefKindKeyword.Length > 0 %}{{ parameters[i].RefKindKeyword }} {% end -%}
-            {{ parameters[i].TypeDisplay }} {{ parameters[i].Name }}
-            {%- if parameters[i].DefaultValue.Length > 0 %} = {{ parameters[i].DefaultValue }}{% end -%}
-            {%- end -%}
-            """
-    )]
-    private static partial void RenderParameters(
-        this StringBuilder builder,
+    private static void RenderParameters(
+        StringBuilder builder,
         EquatableArray<ParameterInfo> parameters
-    );
+    )
+    {
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            var parameter = parameters[i];
+            if (i > 0)
+            {
+                builder.Append(", ");
+            }
+
+            if (parameter.RefKindKeyword.Length > 0)
+            {
+                builder.Append(parameter.RefKindKeyword).Append(' ');
+            }
+
+            builder.Append(parameter.TypeDisplay).Append(' ').Append(parameter.Name);
+
+            if (parameter.DefaultValue.Length > 0)
+            {
+                builder.Append(" = ").Append(parameter.DefaultValue);
+            }
+        }
+    }
 
     private static string FormatInvariant(int value) =>
         value.ToString(CultureInfo.InvariantCulture);
 
-    private static string IndexExpression(AugurTarget target)
+    private static void IndexExpression(StringBuilder builder, Target target)
     {
         var parameter = target.Parameters[0];
         if (
@@ -130,10 +147,15 @@ internal static partial class AugurRenderer
             && target.DomainMin == 0
         )
         {
-            return parameter.Name;
+            builder.Append(parameter.Name);
+            return;
         }
 
-        return "(int)(" + parameter.Name + DomainOffset(target.DomainMin) + ")";
+        builder
+            .Append("(int)(")
+            .Append(parameter.Name)
+            .Append(DomainOffset(target.DomainMin))
+            .Append(')');
     }
 
     private static string DomainOffset(int domainMin)
@@ -149,9 +171,9 @@ internal static partial class AugurRenderer
             : " - " + magnitude.ToString(CultureInfo.InvariantCulture);
     }
 
-    public static string SafeName(string name)
+    public static void SafeName(StringBuilder builder, string name)
     {
-        var builder = new StringBuilder(name.Length);
+        var start = builder.Length;
         for (var i = 0; i < name.Length; i++)
         {
             var character = name[i];
@@ -165,11 +187,16 @@ internal static partial class AugurRenderer
             }
         }
 
-        if (builder.Length == 0 || char.IsDigit(builder[0]))
+        if (builder.Length == start || char.IsDigit(builder[start]))
         {
-            builder.Insert(0, '_');
+            builder.Insert(start, '_');
         }
+    }
 
+    public static string SafeName(string name)
+    {
+        var builder = new StringBuilder(name.Length);
+        SafeName(builder, name);
         return builder.ToString();
     }
 }
