@@ -131,7 +131,9 @@ public class SerializerTests
             "new global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>> { { \"a\", new global::System.Collections.Generic.List<int> { 1 } } }",
             Serialize(
                 new Dictionary<string, List<int>>(StringComparer.Ordinal)
-                { ["a"] = new List<int> { 1 } }
+                {
+                    ["a"] = new List<int> { 1 },
+                }
             )
         );
     }
