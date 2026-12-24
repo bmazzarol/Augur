@@ -69,16 +69,17 @@ internal static class Descriptors
 
     /// <summary>
     /// Arguments must be constant expressions, because Augur has to be able to
-    /// evaluate them in the compiler process.
+    /// evaluate them in the compiler process. A call site that reads a runtime
+    /// value is not frozen; the original method answers it instead.
     /// </summary>
     public static readonly DiagnosticDescriptor ArgumentNotConstant = new DiagnosticDescriptor(
         "AUGUR005",
         "Argument must be a constant expression",
-        "Argument '{0}' of [CompileTime] method '{1}' is not a constant expression. Augur can only evaluate literals and expressions of literals, consts and enum members.",
+        "Argument '{0}' of [CompileTime] method '{1}' is not a constant expression, so this call runs at runtime instead. Augur can only evaluate literals and expressions of literals, consts and enum members.",
         Category,
-        DiagnosticSeverity.Error,
+        DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Augur executes the method at compile time, so every argument must be evaluable without any runtime state."
+        description: "Augur executes the method at compile time, so every argument must be evaluable without any runtime state. A call site whose argument cannot be evaluated is left alone and the original method runs there."
     );
 
     /// <summary>

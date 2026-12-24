@@ -9,7 +9,7 @@ AUGUR001 | Augur | Error | AugurDescriptors
 AUGUR002 | Augur | Error | AugurDescriptors
 AUGUR003 | Augur | Error | AugurDescriptors
 AUGUR004 | Augur | Error | AugurDescriptors
-AUGUR005 | Augur | Error | AugurDescriptors
+AUGUR005 | Augur | Warning | AugurDescriptors
 AUGUR006 | Augur | Error | AugurDescriptors
 AUGUR007 | Augur | Error | AugurDescriptors
 AUGUR008 | Augur | Error | AugurDescriptors
