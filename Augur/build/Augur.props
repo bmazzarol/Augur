@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <!--
+      Augur emits its interceptors into Augur.Interceptors. C# only applies
+      interceptors from namespaces the compiler has opted in to, so every
+      consumer of Augur needs this line. Importing it here means installing the
+      package is enough.
+    -->
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+  </PropertyGroup>
+</Project>

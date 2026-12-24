@@ -6,6 +6,13 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
+* `dotnet pack` now fails loudly when `Firebreak.dll` is not staged beside the
+  generator. A package without its private dependency installs, restores, and
+  builds: the compiler reports `CS8785` as a warning, the program runs, and
+  nothing is frozen. The guard inspects the payload that will actually be
+  packed, so a broken reference or a pack without a build is refused instead of
+  shipped. A test installs the packed package into a scratch project and proves
+  the call is intercepted.
 * Arrays freeze. A frozen array or list is written into the interceptor body as
   a literal, so each call gets its own instance instead of one mutable static
   shared by every call site. `AUGUR004` no longer rejects arrays.
