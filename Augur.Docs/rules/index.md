@@ -26,7 +26,7 @@ method or the call site that caused it.
 
 A `[CompileTime]` method has to be **static** and **non-generic**, and it has to
 return something that can be written back as a literal: primitives, `string`,
-`char`, `null`, and collections of those.
+`char`, `null`, enums, and collections of those.
 
 What the body reads is the author's responsibility: the method runs in the
 compiler and whatever it returns is frozen into the source, so a body that reads

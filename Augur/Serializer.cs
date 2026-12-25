@@ -49,14 +49,21 @@ internal static class Serializer
 
     /// <summary>
     /// Whether a value of <paramref name="type" /> can be written as a C#
-    /// literal. Primitives, strings, chars, lists and dictionaries of those
-    /// types are supported; anything else is not.
+    /// literal. Primitives, strings, chars, enums, and lists, dictionaries and
+    /// arrays of those types are supported; anything else is not.
     /// </summary>
     /// <param name="type">The type to check.</param>
     /// <returns>True when <see cref="Serialize" /> can handle the type.</returns>
     public static bool CanSerialize(Type type)
     {
         if (IsPrimitive(type))
+        {
+            return true;
+        }
+
+        // An enum is written back as its member name, or as a cast of its
+        // underlying value when the value names no member.
+        if (type.IsEnum)
         {
             return true;
         }
@@ -148,6 +155,11 @@ internal static class Serializer
         if (IsPrimitive(type))
         {
             return SerializePrimitive(value, type);
+        }
+
+        if (type.IsEnum)
+        {
+            return SerializeEnum(value, type);
         }
 
         if (type.IsArray)
@@ -298,6 +310,36 @@ internal static class Serializer
         }
 
         return SyntaxFactory.Literal((string)value).ToString();
+    }
+
+    private static string SerializeEnum(object value, Type type)
+    {
+        var name = Enum.GetName(type, value);
+        if (name is not null)
+        {
+            return TypeName(type) + "." + EscapeIdentifier(name);
+        }
+
+        // A value that names no member - a cast, or a combination of flags -
+        // is still a value the runtime can reproduce, so it is written as a
+        // cast of its underlying value instead of being refused.
+        var underlying = Convert.ChangeType(
+            value,
+            Enum.GetUnderlyingType(type),
+            CultureInfo.InvariantCulture
+        );
+        return "(" + TypeName(type) + ")" + SerializeValue(underlying);
+    }
+
+    // A member declared with a keyword name and an @ escape comes back from
+    // Enum.GetName without the escape, and the unescaped form is not C# in a
+    // member access. A reserved keyword is written back with the escape; a
+    // contextual keyword such as value or record parses as an identifier in
+    // member position and needs none.
+    private static string EscapeIdentifier(string name)
+    {
+        var token = SyntaxFactory.ParseToken(name);
+        return SyntaxFacts.IsReservedKeyword(token.Kind()) ? "@" + name : name;
     }
 
     private static string SerializeArray(Array array, Type elementType)
