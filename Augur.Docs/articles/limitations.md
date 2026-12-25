@@ -51,10 +51,13 @@ Augur is Tier 1. These are the edges, and what to do about them.
   method is pure, and a scan would only ever cover the body written at the
   attribute, not the helpers it calls. Purity is the author's responsibility - see
   the section below.
-- **Compile time assets.** `AUGUR004` caps a frozen value at 8192 serialised
-  characters. Measured: 700
-  bytes of inline data fit, 800 do not. A binary asset therefore has no
-  compile time story, and there is no asset pipeline. Load assets at run time.
+- **Compile time assets.** Augur freezes values, not files: there is no asset
+  pipeline and none is planned. A `[CompileTime]` body that reads a file freezes
+  the bytes as an ordinary value while they fit under the `AUGUR004` cap of 8192
+  serialised characters - measured, 750 bytes of random data fit, 800 do not -
+  and a missing file fails the build with `AUGUR007`. Assets belong at run time:
+  ship them with `EmbeddedResource` or content files and read them with the
+  platform's own mechanisms.
 - **Targets inside a generic type.** `Box<int>.Twice(21)` is not an interceptable
   call, so a `[CompileTime]` method declared inside a generic type is collected,
   validated, and then produces nothing. `AUGUR022` reports it at the attribute
