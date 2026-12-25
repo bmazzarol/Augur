@@ -58,6 +58,7 @@ Not supported yet:
 
 - Instance methods (`AUGUR001`).
 - Generic methods (`AUGUR002`).
+- Async methods (`AUGUR018`).
 - Custom or struct return types (`AUGUR003`).
 - A frozen value larger than 8192 characters, or a domain table larger than
   65536 (`AUGUR004`).

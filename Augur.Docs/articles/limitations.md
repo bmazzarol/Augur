@@ -38,12 +38,11 @@ Augur is Tier 1. These are the edges, and what to do about them.
   more than 65536. Arrays, lists and dictionaries are frozen as
   literals written into the interceptor body, so each call gets its own instance
   and no caller can corrupt another's view.
-- **Async methods.** The wrapper Augur builds for an `async` target is compiled
-  and executed in the compiler, and the synchronous prefix of the body runs there.
-  Nothing awaits the task, so the value Augur would freeze is the state machine
-  box, not the result, and the refusal surfaces as `AUGUR003` naming an
-  `AsyncStateMachineBox`. A plain "async is not supported" diagnostic is tracked
-  as `AUGUR018`.
+- **Async methods.** A frozen method cannot be `async`: inside the compiler
+  nothing awaits the task, so the value Augur would freeze is the state machine,
+  not the result - and whatever the body does before its first await would run in
+  the compiler process. `AUGUR018` refuses an async target at the attribute,
+  before the wrapper is compiled or run, so nothing in the body executes.
 - **Purity.** Augur does not check what a `[CompileTime]` method reads. The
   method is executed in the compiler and the result is written back as a literal,
   so a body that reads the clock, the file system, the environment, the network or

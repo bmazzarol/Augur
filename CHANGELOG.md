@@ -12,6 +12,12 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   flags - is written as a cast of its underlying value, and a member declared
   with a keyword name keeps its `@` escape. `AUGUR003` now lists enums among
   the supported return types.
+* Async `[CompileTime]` targets are refused with `AUGUR018` at the attribute,
+  before the wrapper is compiled or run, so nothing in the body executes.
+  Nothing awaits the task inside the compiler, so the value Augur would freeze
+  is the state machine, not the result - and before this, an async body that
+  touched the file system did so during the build. Keep the method synchronous,
+  or drop the attribute and let it run at runtime.
 * `dotnet pack` now fails loudly when `Firebreak.dll` is not staged beside the
   generator. A package without its private dependency installs, restores, and
   builds: the compiler reports `CS8785` as a warning, the program runs, and
