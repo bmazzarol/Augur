@@ -2887,4 +2887,85 @@ public class AugurTests
         var output = RunConsumer(source);
         Assert.Contains("81\n49", output, StringComparison.Ordinal);
     }
+
+    [Fact(DisplayName = "An inline asset under the cap freezes")]
+    public void Case80()
+    {
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            "augur-asset-" + Guid.NewGuid().ToString("N") + ".bin"
+        );
+        File.WriteAllBytes(path, new byte[100]);
+
+        var source = $$"""
+            using System;
+            using System.IO;
+            using Augur;
+
+            public static class Assets
+            {
+                [CompileTime]
+                public static byte[] Load() => File.ReadAllBytes("{{path}}");
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Assets.Load().Length);
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.DoesNotContain(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR004", StringComparison.Ordinal)
+        );
+
+        var output = RunConsumer(source);
+        Assert.EndsWith("100", output.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "An inline asset over the cap is refused")]
+    public void Case81()
+    {
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            "augur-asset-" + Guid.NewGuid().ToString("N") + ".bin"
+        );
+        var bytes = new byte[800];
+        new Random(42).NextBytes(bytes);
+        File.WriteAllBytes(path, bytes);
+
+        var source = $$"""
+            using System;
+            using System.IO;
+            using Augur;
+
+            public static class Assets
+            {
+                [CompileTime]
+                public static byte[] Load() => File.ReadAllBytes("{{path}}");
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Assets.Load().Length);
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR004", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.Contains("Assets.Load", StringComparison.Ordinal)
+        );
+    }
 }

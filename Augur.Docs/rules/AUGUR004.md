@@ -68,6 +68,11 @@ If the value genuinely has to be large, generate it with a normal method and let
 the JIT do the work. Augur is for the values that are cheap to write down and
 expensive to compute.
 
+Binary assets are out of scope: there is no asset pipeline, and a file read
+inside a target freezes only while the bytes fit under this cap. Ship assets
+with `EmbeddedResource` or content files and load them at run time - see
+[Limitations](../articles/limitations.md).
+
 ## See also
 
 - [AUGUR003](AUGUR003.md) - the return type cannot be written as a literal at all
