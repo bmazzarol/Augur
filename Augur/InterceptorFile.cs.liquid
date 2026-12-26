@@ -7,7 +7,7 @@ namespace Augur.Interceptors
     file static class {% call SafeName(target.TypeName) %}_{% call SafeName(target.MethodName) %}
     {
 {%- for i = 0; i < values.Length; i++ %}
-{%- if values[i].IsTable && values[i].IsMutable %}
+{%- if values[i].Shape == ValueShape.MutableTable %}
         {%- foreach attribute in values[i].InterceptsAttributes %}
         {{ attribute }}
         {%- end %}
@@ -21,7 +21,7 @@ namespace Augur.Interceptors
                 _ => {{ target.FullyQualifiedName }}({{ target.Parameters[0].Name }})
             };
         }
-{%- elseif values[i].IsTable %}
+{%- elseif values[i].Shape == ValueShape.Table %}
         private static readonly {{ target.ReturnTypeDisplay }}[] _domain_{{ FormatInvariant(i) }} = {{ values[i].Serialized }};
 {% foreach attribute in values[i].InterceptsAttributes %}
         {{ attribute }}
@@ -34,7 +34,7 @@ namespace Augur.Interceptors
             }
             return _domain_{{ FormatInvariant(i) }}[{% call IndexExpression(target) %}];
         }
-{%- elseif values[i].IsMutable %}
+{%- elseif values[i].Shape == ValueShape.Mutable %}
         {%- foreach attribute in values[i].InterceptsAttributes %}
         {{ attribute }}
         {%- end %}

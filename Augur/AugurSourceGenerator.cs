@@ -1201,14 +1201,17 @@ namespace Augur
             .Invocations.SelectMany(invocation => invocation.InterceptsAttributes)
             .ToImmutableArray();
 
+        var mutable = limited.FrozenType is not null && Serializer.IsMutable(limited.FrozenType);
+        var shape = (target.HasDomain, mutable) switch
+        {
+            (true, true) => ValueShape.MutableTable,
+            (true, false) => ValueShape.Table,
+            (false, true) => ValueShape.Mutable,
+            _ => ValueShape.Plain,
+        };
+
         return FirebreakPipeline.Ok(
-            new ComputedValue(
-                limited.Text,
-                intercepts,
-                limited.FrozenType is not null && Serializer.IsMutable(limited.FrozenType),
-                target.HasDomain,
-                limited.Entries
-            )
+            new ComputedValue(limited.Text, intercepts, shape, limited.Entries)
         );
     }
 

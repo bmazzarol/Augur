@@ -60,13 +60,33 @@ internal readonly record struct Invocation(
 );
 
 /// <summary>
+/// The shape a frozen value takes in the generated file, which decides how the
+/// interceptor returns it. A domain freezes a whole table; mutability decides
+/// whether the value is one shared static field or a literal written at every
+/// call site so each call gets its own instance.
+/// </summary>
+internal enum ValueShape
+{
+    /// <summary>An immutable value: one static field, returned as is.</summary>
+    Plain,
+
+    /// <summary>A mutable value: the literal is written at each call site.</summary>
+    Mutable,
+
+    /// <summary>An immutable domain: one static array, indexed with a bounds check.</summary>
+    Table,
+
+    /// <summary>A mutable domain: a switch over the entries, fresh per call.</summary>
+    MutableTable,
+}
+
+/// <summary>
 /// One executed call of a [CompileTime] method with its frozen, serialized result.
 /// </summary>
 internal readonly record struct ComputedValue(
     string Serialized,
     EquatableArray<string> InterceptsAttributes,
-    bool IsMutable,
-    bool IsTable,
+    ValueShape Shape,
     EquatableArray<string> Entries
 );
 
