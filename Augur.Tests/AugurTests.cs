@@ -2968,11 +2968,6 @@ public class AugurTests
             hintName => hintName.Contains("Assets.Load", StringComparison.Ordinal)
         );
     }
-        Assert.DoesNotContain(
-            HintNames(result),
-            hintName => hintName.Contains("Assets.Load", StringComparison.Ordinal)
-        );
-    }
 
     [Fact(DisplayName = "Enum result freezes to its member name")]
     public Task Case82()
@@ -3318,7 +3313,7 @@ public class AugurTests
         return Verify(RunGenerator(source));
     }
 
-    [Fact(DisplayName = "DateTime and TimeSpan round-trip through the frozen value")]
+    [Fact(DisplayName = "The date and time types round-trip through the frozen value")]
     public void Case90()
     {
         var source = """
@@ -3333,6 +3328,17 @@ public class AugurTests
 
                 [CompileTime]
                 public static TimeSpan Gap() => TimeSpan.FromHours(2.5);
+
+                [CompileTime]
+                public static DateOnly Day() => new DateOnly(2020, 1, 1);
+
+                [CompileTime]
+                public static TimeOnly TimeOfDay() =>
+                    TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5));
+
+                [CompileTime]
+                public static DateTimeOffset Moment() =>
+                    new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2));
             }
 
             public class Program
@@ -3343,10 +3349,16 @@ public class AugurTests
                     var computed = new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc)
                         .AddTicks(1234567);
                     var gap = Clock.Gap();
+                    var day = Clock.Day();
+                    var timeOfDay = Clock.TimeOfDay();
+                    var moment = Clock.Moment();
 
                     Console.WriteLine(frozen);
                     Console.WriteLine(computed);
                     Console.WriteLine(gap);
+                    Console.WriteLine(day);
+                    Console.WriteLine(timeOfDay);
+                    Console.WriteLine(moment);
                     Console.WriteLine(
                         frozen == computed
                             && frozen.Kind == DateTimeKind.Utc
@@ -3355,11 +3367,24 @@ public class AugurTests
                     Console.WriteLine(
                         gap == TimeSpan.FromHours(2.5) && gap.Ticks == 90000000000
                     );
+                    Console.WriteLine(day == new DateOnly(2020, 1, 1));
+                    Console.WriteLine(
+                        timeOfDay
+                            == TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5))
+                            && timeOfDay.Ticks == 90000000000
+                    );
+                    Console.WriteLine(
+                        moment
+                            == new DateTimeOffset(
+                                2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2)
+                            )
+                            && moment.Offset == TimeSpan.FromHours(2)
+                    );
                 }
             }
             """;
 
         var output = RunConsumer(source);
-        Assert.Contains("True\nTrue", output, StringComparison.Ordinal);
+        Assert.Contains("True\nTrue\nTrue\nTrue\nTrue", output, StringComparison.Ordinal);
     }
 }

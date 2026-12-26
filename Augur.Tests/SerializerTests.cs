@@ -199,8 +199,12 @@ public class SerializerTests
         Assert.True(Serializer.CanSerialize(typeof(DateTime)));
         Assert.True(Serializer.CanSerialize(typeof(TimeSpan)));
         Assert.True(Serializer.CanSerialize(typeof(DateTime?)));
+        Assert.True(Serializer.CanSerialize(typeof(DateOnly)));
+        Assert.True(Serializer.CanSerialize(typeof(TimeOnly)));
+        Assert.True(Serializer.CanSerialize(typeof(DateTimeOffset)));
         Assert.True(Serializer.CanSerialize(typeof(List<DateTime>)));
         Assert.True(Serializer.CanSerialize(typeof(Dictionary<string, TimeSpan>)));
+        Assert.True(Serializer.CanSerialize(typeof(List<DateOnly>)));
         Assert.True(Serializer.CanSerialize(typeof(int[])));
         Assert.True(Serializer.CanSerialize(typeof(string[])));
         Assert.True(Serializer.CanSerialize(typeof(List<int>)));
@@ -276,7 +280,7 @@ public class SerializerTests
         Assert.False(Serializer.IsMutable(typeof(Weather)));
     }
 
-    [Fact(DisplayName = "DateTime and TimeSpan serialize from their tick counts")]
+    [Fact(DisplayName = "The date and time types serialize to exact constructor forms")]
     public void Case18()
     {
         var utc = new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc);
@@ -310,6 +314,26 @@ public class SerializerTests
         Assert.Equal(
             "new global::System.TimeSpan(1234567L)",
             Serialize(TimeSpan.FromTicks(1234567))
+        );
+
+        // DateOnly is exact in its year, month and day form; TimeOnly and
+        // DateTimeOffset ride the ticks constructors so sub-second precision and
+        // the offset survive.
+        Assert.Equal(
+            "new global::System.DateOnly(2020, 1, 1)",
+            Serialize(new DateOnly(2020, 1, 1))
+        );
+        Assert.Equal(
+            "new global::System.TimeOnly(90000000000L)",
+            Serialize(TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5)))
+        );
+        Assert.Equal(
+            "new global::System.TimeOnly(1234567L)",
+            Serialize(TimeOnly.FromTimeSpan(TimeSpan.FromTicks(1234567)))
+        );
+        Assert.Equal(
+            "new global::System.DateTimeOffset(637134786450000000L, new global::System.TimeSpan(72000000000L))",
+            Serialize(new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2)))
         );
     }
 }

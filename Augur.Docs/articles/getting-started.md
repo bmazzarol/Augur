@@ -90,6 +90,7 @@ Return values must be writable back into C# source as literals:
   cast of its underlying value
 - `DateTime` and `TimeSpan`, emitted from their tick count so every digit
   round-trips
+- `DateOnly`, `TimeOnly` and `DateTimeOffset`
 - nullable primitives, strings and enums
 - `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>` and collections
   of the types above
