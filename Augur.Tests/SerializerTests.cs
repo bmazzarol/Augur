@@ -147,9 +147,6 @@ public class SerializerTests
         var rankTwo = Failure(new int[2, 2]);
         Assert.Contains("rank 2", rankTwo.Message, StringComparison.Ordinal);
 
-        var date = Failure(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        Assert.Contains("System.DateTime", date.Message, StringComparison.Ordinal);
-
         var nested = Failure(new Payload(1));
         Assert.Contains("SerializerTests.Payload", nested.Message, StringComparison.Ordinal);
     }
@@ -199,6 +196,11 @@ public class SerializerTests
         Assert.True(Serializer.CanSerialize(typeof(string)));
         Assert.True(Serializer.CanSerialize(typeof(int?)));
         Assert.True(Serializer.CanSerialize(typeof(char?)));
+        Assert.True(Serializer.CanSerialize(typeof(DateTime)));
+        Assert.True(Serializer.CanSerialize(typeof(TimeSpan)));
+        Assert.True(Serializer.CanSerialize(typeof(DateTime?)));
+        Assert.True(Serializer.CanSerialize(typeof(List<DateTime>)));
+        Assert.True(Serializer.CanSerialize(typeof(Dictionary<string, TimeSpan>)));
         Assert.True(Serializer.CanSerialize(typeof(int[])));
         Assert.True(Serializer.CanSerialize(typeof(string[])));
         Assert.True(Serializer.CanSerialize(typeof(List<int>)));
@@ -219,10 +221,7 @@ public class SerializerTests
     {
         Assert.False(Serializer.CanSerialize(typeof(int[,])));
         Assert.False(Serializer.CanSerialize(typeof(object)));
-        Assert.False(Serializer.CanSerialize(typeof(DateTime)));
         Assert.False(Serializer.CanSerialize(typeof(HashSet<int>)));
-        Assert.False(Serializer.CanSerialize(typeof(List<DateTime>)));
-        Assert.False(Serializer.CanSerialize(typeof(Dictionary<string, DateTime>)));
     }
 
     // A nested type exercises the '+' to '.' rewrite the serializer applies to
@@ -275,6 +274,43 @@ public class SerializerTests
         Assert.True(Serializer.CanSerialize(typeof(List<Weather>)));
         Assert.True(Serializer.CanSerialize(typeof(Dictionary<string, Access>)));
         Assert.False(Serializer.IsMutable(typeof(Weather)));
+    }
+
+    [Fact(DisplayName = "DateTime and TimeSpan serialize from their tick counts")]
+    public void Case18()
+    {
+        var utc = new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc);
+        Assert.Equal(
+            "new global::System.DateTime(637134786450000000L, global::System.DateTimeKind.Utc)",
+            Serialize(utc)
+        );
+
+        var local = new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Local);
+        Assert.Equal(
+            "new global::System.DateTime(637134786450000000L, global::System.DateTimeKind.Local)",
+            Serialize(local)
+        );
+
+        // Sub-millisecond ticks survive: the ticks constructor is the only one
+        // that keeps them, which is why every fractional digit round-trips.
+        var precise = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Unspecified).AddTicks(1234567);
+        Assert.Equal(
+            "new global::System.DateTime(637134336001234567L, global::System.DateTimeKind.Unspecified)",
+            Serialize(precise)
+        );
+
+        Assert.Equal(
+            "new global::System.TimeSpan(90000000000L)",
+            Serialize(TimeSpan.FromHours(2.5))
+        );
+        Assert.Equal(
+            "new global::System.TimeSpan(-864000000000L)",
+            Serialize(TimeSpan.FromDays(-1))
+        );
+        Assert.Equal(
+            "new global::System.TimeSpan(1234567L)",
+            Serialize(TimeSpan.FromTicks(1234567))
+        );
     }
 }
 

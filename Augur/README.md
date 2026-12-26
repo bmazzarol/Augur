@@ -49,8 +49,8 @@ Supported:
 - `[CompileTime]` on static methods.
 - Constant arguments: literals, `const` values, enum members and expressions
   of those.
-- Return types: primitives, `string`, `char`, arrays, lists and dictionaries of
-  those.
+- Return types: primitives, `string`, `char`, `DateTime`, `TimeSpan`, arrays,
+  lists and dictionaries of those.
 - `[CompileTime(min, max)]`, a declared domain of arguments that builds an
   indexed lookup table for call sites Augur cannot freeze.
 
@@ -59,7 +59,8 @@ Not supported yet:
 - Instance methods (`AUGUR001`).
 - Generic methods (`AUGUR002`).
 - Async methods (`AUGUR018`).
-- Custom or struct return types (`AUGUR003`).
+- Custom or struct return types other than `DateTime` and `TimeSpan`
+  (`AUGUR003`).
 - A frozen value larger than 8192 characters, or a domain table larger than
   65536 (`AUGUR004`).
 - A domain wider than 4096 values, or one on a method with more than one

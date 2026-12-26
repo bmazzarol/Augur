@@ -49,14 +49,15 @@ internal static class Serializer
 
     /// <summary>
     /// Whether a value of <paramref name="type" /> can be written as a C#
-    /// literal. Primitives, strings, chars, enums, and lists, dictionaries and
-    /// arrays of those types are supported; anything else is not.
+    /// literal. Primitives, strings, chars, enums, DateTime, TimeSpan, and
+    /// lists, dictionaries and arrays of those types are supported; anything
+    /// else is not.
     /// </summary>
     /// <param name="type">The type to check.</param>
     /// <returns>True when <see cref="Serialize" /> can handle the type.</returns>
     public static bool CanSerialize(Type type)
     {
-        if (IsPrimitive(type))
+        if (IsPrimitive(type) || type == typeof(DateTime) || type == typeof(TimeSpan))
         {
             return true;
         }
@@ -174,6 +175,31 @@ internal static class Serializer
             }
 
             return SerializeArray((Array)value, type.GetElementType()!);
+        }
+
+        // DateTime and TimeSpan have no literal form, but both recreate exactly
+        // from their tick count, so the ticks constructor keeps every digit and
+        // Kind survives a round trip. The milliseconds constructor would silently
+        // drop sub-millisecond ticks.
+        if (type == typeof(DateTime))
+        {
+            var moment = (DateTime)value;
+            return (
+                "new global::System.DateTime("
+                + moment.Ticks.ToString(CultureInfo.InvariantCulture)
+                + "L, global::System.DateTimeKind."
+                + moment.Kind.ToString()
+                + ")"
+            );
+        }
+
+        if (type == typeof(TimeSpan))
+        {
+            return (
+                "new global::System.TimeSpan("
+                + ((TimeSpan)value).Ticks.ToString(CultureInfo.InvariantCulture)
+                + "L)"
+            );
         }
 
         if (type.IsGenericType)

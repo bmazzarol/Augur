@@ -2968,6 +2968,11 @@ public class AugurTests
             hintName => hintName.Contains("Assets.Load", StringComparison.Ordinal)
         );
     }
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.Contains("Assets.Load", StringComparison.Ordinal)
+        );
+    }
 
     [Fact(DisplayName = "Enum result freezes to its member name")]
     public Task Case82()
@@ -3285,5 +3290,76 @@ public class AugurTests
             HintNames(result),
             hintName => hintName.Contains("Calc.Double", StringComparison.Ordinal)
         );
+    }
+
+    [Fact(DisplayName = "A DateTime return freezes as a ticks literal")]
+    public Task Case89()
+    {
+        var source = """
+            using System;
+            using Augur;
+
+            public static class Schedule
+            {
+                [CompileTime]
+                public static DateTime Deadline() =>
+                    new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc);
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Schedule.Deadline());
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "DateTime and TimeSpan round-trip through the frozen value")]
+    public void Case90()
+    {
+        var source = """
+            using System;
+            using Augur;
+
+            public static class Clock
+            {
+                [CompileTime]
+                public static DateTime Deadline() =>
+                    new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc).AddTicks(1234567);
+
+                [CompileTime]
+                public static TimeSpan Gap() => TimeSpan.FromHours(2.5);
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var frozen = Clock.Deadline();
+                    var computed = new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc)
+                        .AddTicks(1234567);
+                    var gap = Clock.Gap();
+
+                    Console.WriteLine(frozen);
+                    Console.WriteLine(computed);
+                    Console.WriteLine(gap);
+                    Console.WriteLine(
+                        frozen == computed
+                            && frozen.Kind == DateTimeKind.Utc
+                            && frozen.Ticks == computed.Ticks
+                    );
+                    Console.WriteLine(
+                        gap == TimeSpan.FromHours(2.5) && gap.Ticks == 90000000000
+                    );
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("True\nTrue", output, StringComparison.Ordinal);
     }
 }

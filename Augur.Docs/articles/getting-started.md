@@ -88,6 +88,8 @@ Return values must be writable back into C# source as literals:
 - `string`
 - enums, frozen to the member name; a value that names no member freezes to a
   cast of its underlying value
+- `DateTime` and `TimeSpan`, emitted from their tick count so every digit
+  round-trips
 - nullable primitives, strings and enums
 - `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>` and collections
   of the types above
