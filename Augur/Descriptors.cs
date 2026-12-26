@@ -179,6 +179,21 @@ internal static class Descriptors
     );
 
     /// <summary>
+    /// An async target hands back a state machine that nobody awaits inside the
+    /// compiler, so there is no result to freeze - and whatever the body does
+    /// would run in the compiler process before the refusal lands.
+    /// </summary>
+    public static readonly DiagnosticDescriptor AsyncTargetNotSupported = new DiagnosticDescriptor(
+        "AUGUR018",
+        "An async method cannot be frozen",
+        "[CompileTime] method '{0}' is async, and a frozen method cannot be async: nothing awaits the task, so the value Augur would freeze is the state machine, not the result. Keep the method synchronous, or drop the attribute and let it run at runtime.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur executes the method in the compiler and writes the result back as a literal. An async method returns a state machine that nobody awaits inside the compiler, so there is no result to freeze, and the body would have run in the compiler process."
+    );
+
+    /// <summary>
     /// A local function carries the attribute, but Roslyn cannot intercept a
     /// call to it, so the attribute does nothing and the author is left guessing.
     /// </summary>

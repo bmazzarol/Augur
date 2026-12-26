@@ -3108,4 +3108,182 @@ public class AugurTests
             hintName => hintName.Contains("Selector.WhichMode", StringComparison.Ordinal)
         );
     }
+
+    [Fact(DisplayName = "An async target that writes a file is refused before anything runs")]
+    public void Case85()
+    {
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            "augur-async-" + Guid.NewGuid().ToString("N") + ".txt"
+        );
+        var source = $$"""
+            using System;
+            using System.IO;
+            using System.Threading.Tasks;
+            using Augur;
+
+            public static class Calc
+            {
+                [CompileTime]
+                public static async Task<int> Touch()
+                {
+                    File.WriteAllText("{{path}}", "the build machine wrote this");
+                    await Task.Yield();
+                    return 1;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Calc.Touch().Result);
+                }
+            }
+            """;
+
+        // The refusal lands at the attribute before the wrapper is compiled or
+        // run, so the body never executes and the file never appears. The write
+        // sits before the first await: under the pre-fix behaviour the wrapper
+        // ran inside the compiler, so this is the regression proof.
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR018", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.Contains("Calc.Touch", StringComparison.Ordinal)
+        );
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact(DisplayName = "An async target is reported with AUGUR018 at the attribute")]
+    public void Case86()
+    {
+        var source = """
+            using System;
+            using System.Threading.Tasks;
+            using Augur;
+
+            public static class Calc
+            {
+                [CompileTime]
+                public static async Task<int> Double(int n)
+                {
+                    await Task.Yield();
+                    return n * 2;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Calc.Double(21).Result);
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        var diagnostic = result.Diagnostics.First(candidate =>
+            string.Equals(candidate.Id, "AUGUR018", StringComparison.Ordinal)
+        );
+
+        // The message says async is not supported; it is no longer a serialisation
+        // failure about a state machine box.
+        Assert.DoesNotContain(
+            diagnostic.GetMessage(),
+            "AsyncStateMachineBox",
+            StringComparison.Ordinal
+        );
+
+        var line = diagnostic.Location.GetLineSpan().StartLinePosition.Line;
+        Assert.Equal("[CompileTime]", source.Split('\n')[line].Trim());
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.Contains("Calc.Double", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "An async void target is reported with AUGUR018")]
+    public void Case87()
+    {
+        var source = """
+            using System;
+            using System.Threading.Tasks;
+            using Augur;
+
+            public static class Calc
+            {
+                [CompileTime]
+                public static async void Fire()
+                {
+                    await Task.Yield();
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Calc.Fire();
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR018", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR006", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.Contains("Calc.Fire", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "An async target with a domain is still refused before anything runs")]
+    public void Case88()
+    {
+        var source = """
+            using System;
+            using System.Threading.Tasks;
+            using Augur;
+
+            public static class Calc
+            {
+                [CompileTime(0, 10)]
+                public static async Task<int> Double(int n)
+                {
+                    await Task.Yield();
+                    return n * 2;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Calc.Double(21).Result);
+                }
+            }
+            """;
+
+        // The domain is valid, so the only refusal is AUGUR018, and the target
+        // is still refused before any wrapper is compiled or run.
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR018", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.Contains("Calc.Double", StringComparison.Ordinal)
+        );
+    }
 }

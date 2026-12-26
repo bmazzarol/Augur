@@ -320,6 +320,7 @@ namespace Augur
             containingType.Name,
             symbol.IsStatic,
             symbol.TypeParameters.Length > 0,
+            method.Modifiers.Any(static modifier => modifier.IsKind(SyntaxKind.AsyncKeyword)),
             symbol.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
             parameters.ToImmutableArray(),
             method.SyntaxTree,
@@ -793,6 +794,17 @@ namespace Augur
             errors.Add(
                 GenerationError.AtFormat(
                     Descriptors.GenericMethodsNotSupported,
+                    node,
+                    target.MethodName
+                )
+            );
+        }
+
+        if (target.IsAsync)
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    Descriptors.AsyncTargetNotSupported,
                     node,
                     target.MethodName
                 )

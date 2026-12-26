@@ -19,6 +19,7 @@ internal readonly record struct Target(
     string TypeName,
     bool IsStatic,
     bool IsGeneric,
+    bool IsAsync,
     string ReturnTypeDisplay,
     EquatableArray<ParameterInfo> Parameters,
     SyntaxTree Tree,

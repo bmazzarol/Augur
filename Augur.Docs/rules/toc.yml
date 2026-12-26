@@ -25,3 +25,5 @@ items:
     href: AUGUR011.md
   - name: (AUGUR015) Target is not accessible
     href: AUGUR015.md
+  - name: (AUGUR018) Async method cannot be frozen
+    href: AUGUR018.md
