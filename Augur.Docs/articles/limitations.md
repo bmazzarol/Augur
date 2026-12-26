@@ -23,9 +23,9 @@ Augur is Tier 1. These are the edges, and what to do about them.
 - **Wide domains.** `AUGUR011`. A domain is a table, and a table costs build
   time. Augur caps it at 4096 values, and the bounds have to be constants the
   parameter type can actually represent.
-- **Custom return types.** `AUGUR003`. Structs, classes, tuples, enums, `DateTime`
-  and `TimeSpan` are not written back as literals. `decimal` and `char` are, and
-  round-trip exactly. Neither are multidimensional arrays: a rank 2 or higher
+- **Custom return types.** `AUGUR003`. Structs, classes, tuples, `DateTime`
+  and `TimeSpan` are not written back as literals. `decimal`, `char` and enums
+  are, and round-trip exactly. Neither are multidimensional arrays: a rank 2 or higher
   array has no literal form, so it is refused before the generator tries to
   serialize it.
 - **Comparers on frozen dictionaries.** A frozen `Dictionary<K, V>` is written as

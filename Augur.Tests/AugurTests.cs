@@ -2968,4 +2968,144 @@ public class AugurTests
             hintName => hintName.Contains("Assets.Load", StringComparison.Ordinal)
         );
     }
+
+    [Fact(DisplayName = "Enum result freezes to its member name")]
+    public Task Case82()
+    {
+        var source = """
+            using Augur;
+
+            public enum Mode
+            {
+                Off,
+                On,
+            }
+
+            public static class Selector
+            {
+                [CompileTime]
+                public static Mode WhichMode(int n)
+                {
+                    return n == 3 ? Mode.On : Mode.Off;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Selector.WhichMode(3));
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "Frozen enum values are reproduced at runtime")]
+    public void Case83()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public enum Mode
+            {
+                Off,
+                On,
+            }
+
+            [Flags]
+            public enum Access
+            {
+                None = 0,
+                Read = 1,
+                Write = 2,
+            }
+
+            public static class Selector
+            {
+                public static bool MethodRan;
+
+                [CompileTime]
+                public static Mode WhichMode(int n)
+                {
+                    MethodRan = true;
+                    return n == 3 ? Mode.On : Mode.Off;
+                }
+
+                [CompileTime]
+                public static Access Both() => Access.Read | Access.Write;
+
+                [CompileTime]
+                public static Mode Undefined() => (Mode)42;
+
+                [CompileTime]
+                public static Mode? Maybe(int n) => n == 1 ? Mode.On : null;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Selector.WhichMode(3));
+                    Console.WriteLine((int)Selector.Both());
+                    Console.WriteLine((int)Selector.Undefined());
+                    Console.WriteLine(Selector.Maybe(1)?.ToString() ?? "missing");
+                    Console.WriteLine(Selector.Maybe(2)?.ToString() ?? "missing");
+                    Console.WriteLine(Selector.MethodRan);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("On", output, StringComparison.Ordinal);
+        Assert.Contains("3", output, StringComparison.Ordinal);
+        Assert.Contains("42", output, StringComparison.Ordinal);
+        Assert.Contains("On", output, StringComparison.Ordinal);
+        Assert.Contains("missing", output, StringComparison.Ordinal);
+        Assert.Contains("False", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("True", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A private enum in the signature is rejected with AUGUR015")]
+    public void Case84()
+    {
+        var source = """
+            using Augur;
+
+            public static class Selector
+            {
+                private enum Mode
+                {
+                    Off,
+                    On,
+                }
+
+                [CompileTime]
+                public static Mode WhichMode(int n)
+                {
+                    return n == 3 ? Mode.On : Mode.Off;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Selector.WhichMode(3));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR015", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.Contains("Selector.WhichMode", StringComparison.Ordinal)
+        );
+    }
 }

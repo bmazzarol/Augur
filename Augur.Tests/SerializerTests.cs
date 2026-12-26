@@ -228,4 +228,71 @@ public class SerializerTests
     // A nested type exercises the '+' to '.' rewrite the serializer applies to
     // type names, and a type nothing can serialize exercises the refusal.
     private sealed record Payload(int Tag);
+
+    [Fact(DisplayName = "Enums serialize to their fully qualified member name")]
+    public void Case13()
+    {
+        Assert.Equal("global::Augur.Tests.Weather.Sunny", Serialize(Weather.Sunny));
+        Assert.Equal("global::Augur.Tests.Weather.Rainy", Serialize(Weather.Rainy));
+    }
+
+    [Fact(DisplayName = "Enum values with no member name serialize as a cast")]
+    public void Case14()
+    {
+        // A cast to a number no member names, and a combination of flags, both
+        // come back from Enum.GetName as null, so they are written as a cast of
+        // the underlying value instead of being refused.
+        Assert.Equal("(global::Augur.Tests.Weather)42", Serialize((Weather)42));
+        Assert.Equal("(global::Augur.Tests.Access)3", Serialize(Access.Read | Access.Write));
+        Assert.Equal("(global::Augur.Tests.Access)4", Serialize((Access)4));
+    }
+
+    [Fact(DisplayName = "Enum members with keyword names are written with the escape")]
+    public void Case15()
+    {
+        Assert.Equal("global::Augur.Tests.Keywords.@class", Serialize(Keywords.@class));
+    }
+
+    [Fact(DisplayName = "Enums inside arrays and lists serialize element by element")]
+    public void Case16()
+    {
+        Assert.Equal(
+            "new global::Augur.Tests.Weather[] { global::Augur.Tests.Weather.Sunny, global::Augur.Tests.Weather.Rainy }",
+            Serialize(new[] { Weather.Sunny, Weather.Rainy })
+        );
+        Assert.Equal(
+            "new global::System.Collections.Generic.List<global::Augur.Tests.Weather> { global::Augur.Tests.Weather.Sunny }",
+            Serialize(new List<Weather> { Weather.Sunny })
+        );
+    }
+
+    [Fact(DisplayName = "CanSerialize accepts enums, nullable enums and collections of them")]
+    public void Case17()
+    {
+        Assert.True(Serializer.CanSerialize(typeof(Weather)));
+        Assert.True(Serializer.CanSerialize(typeof(Weather?)));
+        Assert.True(Serializer.CanSerialize(typeof(Weather[])));
+        Assert.True(Serializer.CanSerialize(typeof(List<Weather>)));
+        Assert.True(Serializer.CanSerialize(typeof(Dictionary<string, Access>)));
+        Assert.False(Serializer.IsMutable(typeof(Weather)));
+    }
+}
+
+public enum Weather
+{
+    Sunny,
+    Rainy,
+}
+
+[Flags]
+public enum Access
+{
+    None = 0,
+    Read = 1,
+    Write = 2,
+}
+
+public enum Keywords
+{
+    @class,
 }

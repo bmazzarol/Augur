@@ -86,7 +86,9 @@ Return values must be writable back into C# source as literals:
 - primitives: `bool`, `char`, `byte`, `short`, `int`, `long`, `float`, `double`,
   `decimal` and their unsigned counterparts
 - `string`
-- nullable primitives and strings
+- enums, frozen to the member name; a value that names no member freezes to a
+  cast of its underlying value
+- nullable primitives, strings and enums
 - `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>` and collections
   of the types above
 - `Dictionary<TKey, TValue>` where both types are supported

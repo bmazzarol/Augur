@@ -6,6 +6,12 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
+* Enums freeze. A `[CompileTime]` method returning an enum is frozen to the
+  member name at each call site, so `WhichMode(3)` becomes `Mode.On` in the
+  generated source. A value that names no member - a cast, or a combination of
+  flags - is written as a cast of its underlying value, and a member declared
+  with a keyword name keeps its `@` escape. `AUGUR003` now lists enums among
+  the supported return types.
 * `dotnet pack` now fails loudly when `Firebreak.dll` is not staged beside the
   generator. A package without its private dependency installs, restores, and
   builds: the compiler reports `CS8785` as a warning, the program runs, and

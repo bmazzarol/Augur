@@ -3,8 +3,8 @@
 **Severity:** error - the build fails.
 
 Augur runs the method in the compiler and writes the result back into your source
-as a literal. It can write primitives, `string`, `char`, `null`, and collections of
-those. Anything else has no literal form it can trust.
+as a literal. It can write primitives, `string`, `char`, `null`, enums, and
+collections of those. Anything else has no literal form it can trust.
 
 ```csharp
 using Augur;
@@ -17,7 +17,7 @@ public static DateTime Now()
 ```
 
 ```text
-error AUGUR003: [CompileTime] method 'Now' returns 'System.DateTime' which cannot be serialized to C# source. Supported types are the primitives, string, char and collections of them.
+error AUGUR003: [CompileTime] method 'Now' returns 'System.DateTime' which cannot be serialized to C# source. Supported types are the primitives, string, char, enums and collections of them.
 ```
 
 ## Supported return types
@@ -27,7 +27,8 @@ error AUGUR003: [CompileTime] method 'Now' returns 'System.DateTime' which canno
 | Numeric | `int`, `long`, `short`, `byte`, `double`, `float`, `decimal` |
 | Text | `string`, `char` |
 | Logic | `bool` |
-| Nullable | `int?`, `string?` |
+| Enum | `Mode`, `DayOfWeek`, `[Flags] Access` |
+| Nullable | `int?`, `string?`, `Mode?` |
 | Collections | `List<int>`, `IReadOnlyList<string>`, `Dictionary<string, int>` |
 
 The element type of a collection has to be supported too, so
