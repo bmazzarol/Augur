@@ -1,0 +1,518 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Augur;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using VerifyTests;
+using VerifyXunit;
+using Xunit;
+
+namespace Augur.Tests;
+
+public partial class AugurTests
+{
+    [Fact(DisplayName = "Array result is frozen")]
+    public void Case13()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public static class Squares
+            {
+                [CompileTime]
+                public static int[] UpTo(int count)
+                {
+                    var values = new int[count];
+                    for (int i = 0; i < count; i++)
+                    {
+                        values[i] = i * i;
+                    }
+
+                    return values;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(string.Join(",", Squares.UpTo(3)));
+                    Console.WriteLine(string.Join(",", Squares.UpTo(4)));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("0,1,4", output, StringComparison.Ordinal);
+        Assert.Contains("0,1,4,9", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Frozen values are not shared between call sites")]
+    public void Case14()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public static class Squares
+            {
+                [CompileTime]
+                public static int[] UpTo(int count)
+                {
+                    return new int[] { 1, 2, 3 };
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var first = Squares.UpTo(3);
+                    first[0] = 99;
+                    Console.WriteLine(string.Join(",", first));
+                    Console.WriteLine(string.Join(",", Squares.UpTo(3)));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("99,2,3", output, StringComparison.Ordinal);
+        Assert.Contains("\n1,2,3", output, StringComparison.Ordinal);
+    }
+
+    // A frozen number is written back as a literal, so it round trips only if the
+    // serialiser prints enough digits to rebuild the same bits. Each line compares
+    // the literal the interceptor returns with the value the compiler would have
+    // computed at run time.
+    [Fact(DisplayName = "Frozen numbers round trip bit for bit")]
+    public void Case70()
+    {
+        var source = """
+            using Augur;
+
+            public static class Numbers
+            {
+                [CompileTime]
+                public static double Same(double value) => value;
+
+                [CompileTime]
+                public static float Same(float value) => value;
+
+                [CompileTime]
+                public static decimal Same(decimal value) => value;
+
+                [CompileTime]
+                public static char Same(char value) => value;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Numbers.Same(0.30000000000000004) == 0.30000000000000004);
+                    System.Console.WriteLine(Numbers.Same(1.4e-323) == 1.4e-323);
+                    System.Console.WriteLine(Numbers.Same(double.MinValue) == double.MinValue);
+                    System.Console.WriteLine(Numbers.Same(double.MaxValue) == double.MaxValue);
+                    System.Console.WriteLine(Numbers.Same(0.1f) == 0.1f);
+                    System.Console.WriteLine(Numbers.Same(1.4012944e-45f) == 1.4012944e-45f);
+                    System.Console.WriteLine(Numbers.Same(1.2345678901234567890123456789m) == 1.2345678901234567890123456789m);
+                    System.Console.WriteLine(Numbers.Same('\u20ac') == '\u20ac');
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains(
+            "True\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue",
+            output,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact(DisplayName = "An inline asset under the cap freezes")]
+    public void Case80()
+    {
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            "augur-asset-" + Guid.NewGuid().ToString("N") + ".bin"
+        );
+        File.WriteAllBytes(path, new byte[100]);
+
+        var source = $$"""
+            using System;
+            using System.IO;
+            using Augur;
+
+            public static class Assets
+            {
+                [CompileTime]
+                public static byte[] Load() => File.ReadAllBytes("{{path}}");
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Assets.Load().Length);
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        Assert.DoesNotContain(
+            diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR004", StringComparison.Ordinal)
+        );
+
+        var output = RunConsumer(source);
+        Assert.EndsWith("100", output.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Enum result freezes to its member name")]
+    public Task Case82()
+    {
+        var source = """
+            using Augur;
+
+            public enum Mode
+            {
+                Off,
+                On,
+            }
+
+            public static class Selector
+            {
+                [CompileTime]
+                public static Mode WhichMode(int n)
+                {
+                    return n == 3 ? Mode.On : Mode.Off;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Selector.WhichMode(3));
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "Frozen enum values are reproduced at runtime")]
+    public void Case83()
+    {
+        var source = """
+            using Augur;
+            using System;
+
+            public enum Mode
+            {
+                Off,
+                On,
+            }
+
+            [Flags]
+            public enum Access
+            {
+                None = 0,
+                Read = 1,
+                Write = 2,
+            }
+
+            public static class Selector
+            {
+                public static bool MethodRan;
+
+                [CompileTime]
+                public static Mode WhichMode(int n)
+                {
+                    MethodRan = true;
+                    return n == 3 ? Mode.On : Mode.Off;
+                }
+
+                [CompileTime]
+                public static Access Both() => Access.Read | Access.Write;
+
+                [CompileTime]
+                public static Mode Undefined() => (Mode)42;
+
+                [CompileTime]
+                public static Mode? Maybe(int n) => n == 1 ? Mode.On : null;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Selector.WhichMode(3));
+                    Console.WriteLine((int)Selector.Both());
+                    Console.WriteLine((int)Selector.Undefined());
+                    Console.WriteLine(Selector.Maybe(1)?.ToString() ?? "missing");
+                    Console.WriteLine(Selector.Maybe(2)?.ToString() ?? "missing");
+                    Console.WriteLine(Selector.MethodRan);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("On", output, StringComparison.Ordinal);
+        Assert.Contains("3", output, StringComparison.Ordinal);
+        Assert.Contains("42", output, StringComparison.Ordinal);
+        Assert.Contains("On", output, StringComparison.Ordinal);
+        Assert.Contains("missing", output, StringComparison.Ordinal);
+        Assert.Contains("False", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("True", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A DateTime return freezes as a ticks literal")]
+    public Task Case89()
+    {
+        var source = """
+            using System;
+            using Augur;
+
+            public static class Schedule
+            {
+                [CompileTime]
+                public static DateTime Deadline() =>
+                    new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc);
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Schedule.Deadline());
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "The date and time types round-trip through the frozen value")]
+    public void Case90()
+    {
+        var source = """
+            using System;
+            using Augur;
+
+            public static class Clock
+            {
+                // The original methods set this when they run at runtime; a
+                // frozen call site never runs them, so the counter stays zero.
+                public static int Runs;
+
+                [CompileTime]
+                public static DateTime Deadline()
+                {
+                    Runs++;
+                    return new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc)
+                        .AddTicks(1234567);
+                }
+
+                [CompileTime]
+                public static TimeSpan Gap()
+                {
+                    Runs++;
+                    return TimeSpan.FromHours(2.5);
+                }
+
+                [CompileTime]
+                public static DateOnly Day()
+                {
+                    Runs++;
+                    return new DateOnly(2020, 1, 1);
+                }
+
+                [CompileTime]
+                public static TimeOnly TimeOfDay()
+                {
+                    Runs++;
+                    return TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5));
+                }
+
+                [CompileTime]
+                public static DateTimeOffset Moment()
+                {
+                    Runs++;
+                    return new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2));
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var frozen = Clock.Deadline();
+                    var computed = new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc)
+                        .AddTicks(1234567);
+                    var gap = Clock.Gap();
+                    var day = Clock.Day();
+                    var timeOfDay = Clock.TimeOfDay();
+                    var moment = Clock.Moment();
+
+                    Console.WriteLine(frozen);
+                    Console.WriteLine(computed);
+                    Console.WriteLine(gap);
+                    Console.WriteLine(day);
+                    Console.WriteLine(timeOfDay);
+                    Console.WriteLine(moment);
+                    Console.WriteLine(
+                        frozen == computed
+                            && frozen.Kind == DateTimeKind.Utc
+                            && frozen.Ticks == computed.Ticks
+                    );
+                    Console.WriteLine(
+                        gap == TimeSpan.FromHours(2.5) && gap.Ticks == 90000000000
+                    );
+                    Console.WriteLine(day == new DateOnly(2020, 1, 1));
+                    Console.WriteLine(
+                        timeOfDay
+                            == TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5))
+                            && timeOfDay.Ticks == 90000000000
+                    );
+                    Console.WriteLine(
+                        moment
+                            == new DateTimeOffset(
+                                2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2)
+                            )
+                            && moment.Offset == TimeSpan.FromHours(2)
+                    );
+                    Console.WriteLine(Clock.Runs);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("True\nTrue\nTrue\nTrue\nTrue\n0", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Tuples, structs and classes freeze as literals")]
+    public Task Case102()
+    {
+        var source = """
+            using Augur;
+
+            public readonly record struct Point(int X, int Y);
+
+            public struct Vec
+            {
+                public int X;
+                public int Y;
+            }
+
+            public class Person
+            {
+                public string Name = "";
+                public int Age;
+            }
+
+            public static class Shapes
+            {
+                [CompileTime]
+                public static (int, string) Origin() => (0, "zero");
+
+                [CompileTime]
+                public static Point Corner() => new Point(1, 2);
+
+                [CompileTime]
+                public static Vec Offset() => new Vec { X = 3, Y = 4 };
+
+                [CompileTime]
+                public static Person Alice() => new Person { Name = "alice", Age = 30 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Shapes.Origin());
+                    System.Console.WriteLine(Shapes.Corner());
+                    System.Console.WriteLine(Shapes.Offset().X);
+                    System.Console.WriteLine(Shapes.Alice().Name);
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "Frozen tuples, structs and classes round-trip at runtime")]
+    public void Case103()
+    {
+        var source = """
+            using Augur;
+
+            public readonly record struct Point(int X, int Y);
+
+            public struct Vec
+            {
+                public int X;
+                public int Y;
+            }
+
+            public class Person
+            {
+                public string Name = "";
+                public int Age;
+            }
+
+            public static class Shapes
+            {
+                [CompileTime]
+                public static (int, string) Origin() => (0, "zero");
+
+                [CompileTime]
+                public static Point Corner() => new Point(1, 2);
+
+                [CompileTime]
+                public static Vec Offset() => new Vec { X = 3, Y = 4 };
+
+                [CompileTime]
+                public static Person Alice() => new Person { Name = "alice", Age = 30 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var origin = Shapes.Origin();
+                    System.Console.WriteLine(origin);
+
+                    var corner = Shapes.Corner();
+                    System.Console.WriteLine(corner);
+
+                    var offset = Shapes.Offset();
+                    System.Console.WriteLine(offset.X + "," + offset.Y);
+
+                    var alice = Shapes.Alice();
+                    System.Console.WriteLine(alice.Name + "," + alice.Age);
+
+                    // A frozen class is a reference: each call site gets its
+                    // own instance, so ReferenceEquals sees the copies apart.
+                    var second = Shapes.Alice();
+                    System.Console.WriteLine(ReferenceEquals(alice, second));
+
+                    // A frozen struct is a value: the literal rebuilds it.
+                    System.Console.WriteLine(corner == Shapes.Corner());
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains(
+            "(0, zero)\nPoint { X = 1, Y = 2 }\n3,4\nalice,30\nFalse\nTrue",
+            output,
+            StringComparison.Ordinal
+        );
+    }
+}
