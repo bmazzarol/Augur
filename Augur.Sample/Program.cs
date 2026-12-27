@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Augur;
 
 namespace Augur.Sample;
@@ -41,6 +42,17 @@ public static class Answers
         return rule + "\n= " + title + " =\n" + rule;
     }
 
+    // A read-only declaration freezes an immutable literal: the caller gets an
+    // ImmutableDictionary, not the Dictionary the body built, so no caller can
+    // rewrite the recipe for the next one.
+    [CompileTime]
+    public static IReadOnlyDictionary<string, int> Portions() =>
+        new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["flour"] = 500,
+            ["salt"] = 10,
+        };
+
     // A domain turns the method into a table. Every value from 0 to 12 is
     // computed in the compiler, and the interceptor indexes that table, so a
     // call with a runtime argument is still a lookup.
@@ -67,6 +79,13 @@ public static class Program
         Console.WriteLine(Answers.Banner("Augur"));
         Console.WriteLine("primes below 20: " + string.Join(", ", Answers.PrimesBelow(20)));
         Console.WriteLine("2 + 3 = " + Answers.Add(2, 3));
+        Console.WriteLine(
+            "portions = "
+                + string.Join(
+                    ", ",
+                    Answers.Portions().Select(entry => entry.Key + " " + entry.Value)
+                )
+        );
 
         // rows is not known to the compiler, so Triangle answers it from the
         // table the domain generated.

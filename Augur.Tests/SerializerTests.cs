@@ -23,9 +23,25 @@ public class SerializerTests
         return result.Unwrap();
     }
 
+    private static string Serialize(object? value, FrozenSurface surface)
+    {
+        var result = Serializer.Serialize(value, surface);
+        Assert.True(result.IsOk, "expected the serializer to succeed");
+        return result.Unwrap();
+    }
+
     private static GenerationError Failure(object? value)
     {
         var result = Serializer.Serialize(value);
+        Assert.True(result.IsErr, "expected the serializer to fail");
+        var error = Assert.IsType<Err<string>>(result).Errors[0];
+        Assert.Equal("AUGUR008", error.Descriptor.Id);
+        return error;
+    }
+
+    private static GenerationError Failure(object? value, FrozenSurface surface)
+    {
+        var result = Serializer.Serialize(value, surface);
         Assert.True(result.IsErr, "expected the serializer to fail");
         var error = Assert.IsType<Err<string>>(result).Errors[0];
         Assert.Equal("AUGUR008", error.Descriptor.Id);
@@ -226,6 +242,80 @@ public class SerializerTests
         Assert.False(Serializer.CanSerialize(typeof(int[,])));
         Assert.False(Serializer.CanSerialize(typeof(object)));
         Assert.False(Serializer.CanSerialize(typeof(HashSet<int>)));
+    }
+
+    [Fact(DisplayName = "A read-only list surface freezes an ImmutableArray literal")]
+    public void Case19()
+    {
+        // The declared surface wins over the runtime type: a List<int>, an
+        // int[] and a string all freeze as an ImmutableArray literal, and the
+        // element type comes from the value the method actually returned.
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableArray.Create<int>(1, 2, 3)",
+            Serialize(new List<int> { 1, 2, 3 }, FrozenSurface.ReadOnlyList)
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableArray.Create<int>()",
+            Serialize(new List<int>(), FrozenSurface.ReadOnlyList)
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableArray.Create<int>(1, 2)",
+            Serialize(new[] { 1, 2 }, FrozenSurface.ReadOnlyList)
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableArray.Create<char>('a', 'b')",
+            Serialize("ab", FrozenSurface.ReadOnlyList)
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableArray.Create<global::System.Collections.Generic.List<int>>(new global::System.Collections.Generic.List<int> { 1 })",
+            Serialize(
+                new List<List<int>> { new List<int> { 1 } },
+                FrozenSurface.ReadOnlyList
+            )
+        );
+        Assert.Equal("null", Serialize(null, FrozenSurface.ReadOnlyList));
+    }
+
+    [Fact(DisplayName = "A read-only dictionary surface freezes an ImmutableDictionary literal")]
+    public void Case20()
+    {
+        // ImmutableDictionary has no public constructor, so the literal is a
+        // chain of Add calls over the shared empty instance, and the empty
+        // dictionary is the chain with no links.
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.Add(\"a\", 1).Add(\"b\", 2)",
+            Serialize(
+                new Dictionary<string, int>(StringComparer.Ordinal) { ["a"] = 1, ["b"] = 2 },
+                FrozenSurface.ReadOnlyDictionary
+            )
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty",
+            Serialize(
+                new Dictionary<string, int>(StringComparer.Ordinal),
+                FrozenSurface.ReadOnlyDictionary
+            )
+        );
+        Assert.Equal("null", Serialize(null, FrozenSurface.ReadOnlyDictionary));
+    }
+
+    [Fact(DisplayName = "A surface the value cannot honour fails with AUGUR008")]
+    public void Case21()
+    {
+        // A dictionary does not enumerate as a list of its values, and a list
+        // is not a dictionary, so a mismatched surface is a serialization
+        // failure rather than a wrong literal.
+        var asList = Failure(
+            new Dictionary<string, int>(StringComparer.Ordinal) { ["a"] = 1 },
+            FrozenSurface.ReadOnlyList
+        );
+        Assert.Contains("Dictionary", asList.Message, StringComparison.Ordinal);
+
+        var asDictionary = Failure(
+            new List<int> { 1 },
+            FrozenSurface.ReadOnlyDictionary
+        );
+        Assert.Contains("List", asDictionary.Message, StringComparison.Ordinal);
     }
 
     // A nested type exercises the '+' to '.' rewrite the serializer applies to

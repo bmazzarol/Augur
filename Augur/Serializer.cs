@@ -129,12 +129,21 @@ internal static class Serializer
     /// instead of throwing.
     /// </summary>
     /// <param name="value">The value produced at compile time.</param>
+    /// <param name="surface">
+    /// The literal form the declared return type asks for. A read-only surface
+    /// freezes the value as an immutable literal even when the value itself is
+    /// a mutable collection; <see cref="FrozenSurface.Runtime" /> serializes by
+    /// the value's own type.
+    /// </param>
     /// <returns>The C# expression, or a located failure.</returns>
-    public static Result<string> Serialize(object? value)
+    public static Result<string> Serialize(
+        object? value,
+        FrozenSurface surface = FrozenSurface.Runtime
+    )
     {
         try
         {
-            return FirebreakPipeline.Ok(SerializeValue(value));
+            return FirebreakPipeline.Ok(SerializeValue(value, surface));
         }
         catch (NotSupportedException ex)
         {
@@ -144,11 +153,28 @@ internal static class Serializer
         }
     }
 
-    private static string SerializeValue(object? value)
+    private static string SerializeValue(
+        object? value,
+        FrozenSurface surface = FrozenSurface.Runtime
+    )
     {
         if (value is null)
         {
             return "null";
+        }
+
+        // The declared surface wins over the value's own type: a method that
+        // returns IReadOnlyList<T> freezes an immutable literal even when the
+        // body built a List<T> or an array, so a caller cannot mutate what the
+        // interceptor presented as frozen.
+        if (surface == FrozenSurface.ReadOnlyList)
+        {
+            return SerializeImmutableList(value);
+        }
+
+        if (surface == FrozenSurface.ReadOnlyDictionary)
+        {
+            return SerializeImmutableDictionary(value);
         }
 
         var type = value.GetType();
@@ -218,6 +244,125 @@ internal static class Serializer
         throw new NotSupportedException(
             $"Cannot serialize a value of type '{TypeName(type)}' into C# source"
         );
+    }
+
+    // The generator compiles against netstandard2.0, where the immutable
+    // collection types are not part of the surface either, so their names are
+    // written as strings. The consumer that compiles the generated file has
+    // them: the generator reports AUGUR023 before freezing when it does not.
+    private const string ImmutableArrayName =
+        "global::System.Collections.Immutable.ImmutableArray";
+
+    private const string ImmutableDictionaryName =
+        "global::System.Collections.Immutable.ImmutableDictionary";
+
+    private static string SerializeImmutableList(object value)
+    {
+        if (value is IDictionary)
+        {
+            throw new NotSupportedException(
+                "a read-only list result of type '"
+                    + TypeName(value.GetType())
+                    + "' is a dictionary"
+            );
+        }
+
+        if (value is not IEnumerable enumerable)
+        {
+            throw new NotSupportedException(
+                "a read-only collection result of type '"
+                    + TypeName(value.GetType())
+                    + "' does not enumerate"
+            );
+        }
+
+        var elementType = ImmutableListElementType(value);
+        var builder = new StringBuilder();
+        builder.Append(ImmutableArrayName);
+        builder.Append(".Create<");
+        builder.Append(TypeName(elementType));
+        builder.Append(">(");
+
+        var first = true;
+        foreach (var item in enumerable)
+        {
+            if (!first)
+            {
+                builder.Append(", ");
+            }
+
+            first = false;
+            builder.Append(SerializeValue(item, FrozenSurface.Runtime));
+        }
+
+        builder.Append(")");
+        return builder.ToString();
+    }
+
+    // The element type comes from the value, not the declaration: the declared
+    // type argument and the runtime element type agree for every type that
+    // passes CanSerialize, and the runtime one is what the elements serialize
+    // as. A string is the exception worth naming: it is the one primitive that
+    // enumerates, and a method declared IReadOnlyList<char> may freeze one.
+    private static Type ImmutableListElementType(object value)
+    {
+        if (value is string)
+        {
+            return typeof(char);
+        }
+
+        var type = value.GetType();
+        if (type.IsArray)
+        {
+            return type.GetElementType()!;
+        }
+
+        if (type.IsGenericType)
+        {
+            return type.GetGenericArguments()[0];
+        }
+
+        throw new NotSupportedException(
+            "a read-only collection result of type '"
+                + TypeName(type)
+                + "' has no element type"
+        );
+    }
+
+    private static string SerializeImmutableDictionary(object value)
+    {
+        if (value is not IDictionary dictionary)
+        {
+            throw new NotSupportedException(
+                "a read-only dictionary result of type '"
+                    + TypeName(value.GetType())
+                    + "' is not a dictionary"
+            );
+        }
+
+        var type = value.GetType();
+        var arguments = type.GetGenericArguments();
+        var builder = new StringBuilder();
+        builder.Append(ImmutableDictionaryName);
+        builder.Append("<");
+        builder.Append(TypeName(arguments[0]));
+        builder.Append(", ");
+        builder.Append(TypeName(arguments[1]));
+        builder.Append(">.Empty");
+
+        // ImmutableDictionary has no public constructor, so the literal is a
+        // chain of Add calls over the shared empty instance: each Add returns
+        // a new dictionary, and the empty case is the chain with no links.
+        foreach (DictionaryEntry entry in dictionary)
+        {
+            builder.Append(".Add(");
+            builder.Append(SerializeValue(entry.Key, FrozenSurface.Runtime));
+            builder.Append(", ");
+            builder.Append(SerializeValue(entry.Value, FrozenSurface.Runtime));
+            builder.Append(")");
+        }
+
+        return builder.ToString();
     }
 
     private static string SerializePrimitive(object value, Type type)

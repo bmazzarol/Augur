@@ -29,6 +29,11 @@ Augur is Tier 1. These are the edges, and what to do about them.
   are, and round-trip exactly. Neither are multidimensional arrays: a rank 2 or higher
   array has no literal form, so it is refused before the generator tries to
   serialize it.
+- **Read-only collections without System.Collections.Immutable.** `AUGUR023`.
+  A frozen `IReadOnlyList<T>` or `IReadOnlyDictionary<K, V>` is written as an
+  `ImmutableArray` or `ImmutableDictionary` literal, and a compilation that
+  does not reference those types could not compile the generated source, so
+  the target is reported instead of frozen.
 - **Comparers on frozen dictionaries.** A frozen `Dictionary<K, V>` is written as
   a literal, so it is rebuilt with the default comparer. A dictionary the method
   created with a custom key comparer keeps its entries but not its comparer, so

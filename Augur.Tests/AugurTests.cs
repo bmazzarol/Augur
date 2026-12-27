@@ -53,6 +53,35 @@ public class AugurTests
             .GetRunResult();
     }
 
+    // A compilation without System.Collections.Immutable, the reference a
+    // netstandard2.0 or .NET Framework host may not have. A read-only surface
+    // needs it, so the target is reported instead of frozen.
+    private static GeneratorDriverRunResult RunGeneratorWithoutImmutable(string source)
+    {
+        var references = FrameworkReferences()
+            .Where(
+                reference =>
+                    !reference
+                        .Display.Contains(
+                            "System.Collections.Immutable",
+                            StringComparison.Ordinal
+                        )
+            )
+            .ToArray();
+        var compilation = CSharpCompilation.Create(
+            "Consumer",
+            new[]
+            {
+                CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)),
+            },
+            references
+        );
+        return CSharpGeneratorDriver
+            .Create(new AugurSourceGenerator())
+            .RunGenerators(compilation)
+            .GetRunResult();
+    }
+
     // The files a run actually produced. A target Augur refuses must not appear
     // here, otherwise the diagnostic is followed by source nobody asked for.
     private static string[] HintNames(GeneratorDriverRunResult result)
@@ -3409,5 +3438,230 @@ public class AugurTests
 
         var output = RunConsumer(source);
         Assert.Contains("True\nTrue\nTrue\nTrue\nTrue\n0", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Read-only list results are generated as immutable literals")]
+    public Task Case91()
+    {
+        var source = """
+            using Augur;
+            using System.Collections.Generic;
+
+            public static class Primes
+            {
+                [CompileTime]
+                public static IReadOnlyList<int> UpTo(int limit)
+                {
+                    var result = new List<int>();
+                    for (var candidate = 2; candidate <= limit; candidate++)
+                    {
+                        bool prime = true;
+                        for (var divisor = 2; divisor * divisor <= candidate; divisor++)
+                        {
+                            if (candidate % divisor == 0)
+                            {
+                                prime = false;
+                                break;
+                            }
+                        }
+
+                        if (prime)
+                        {
+                            result.Add(candidate);
+                        }
+                    }
+
+                    return result;
+                }
+
+                [CompileTime]
+                public static IReadOnlyList<string> Tags() => new List<string>();
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(string.Join(",", Primes.UpTo(20)));
+                    System.Console.WriteLine(Primes.Tags().Count);
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "Read-only list results are frozen per call site")]
+    public void Case92()
+    {
+        var source = """
+            using Augur;
+            using System;
+            using System.Collections.Generic;
+
+            public static class Catalog
+            {
+                [CompileTime]
+                public static IReadOnlyList<string> Tags() => new List<string> { "a", "b" };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var first = Catalog.Tags();
+                    var second = Catalog.Tags();
+                    Console.WriteLine(string.Join(",", first));
+                    Console.WriteLine(string.Join(",", second));
+
+                    // Each call site gets its own instance, so a caller who
+                    // reaches past the interface cannot corrupt another's view.
+                    Console.WriteLine(ReferenceEquals(first, second));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("a,b\na,b\nFalse", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A read-only list result cannot be mutated")]
+    public void Case93()
+    {
+        var source = """
+            using Augur;
+            using System;
+            using System.Collections.Generic;
+
+            public static class Catalog
+            {
+                [CompileTime]
+                public static IReadOnlyList<string> Tags() => new List<string> { "a", "b" };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var tags = Catalog.Tags();
+
+                    // The frozen value is an ImmutableArray, not a List, so the
+                    // cast a mutable literal used to accept throws instead.
+                    ((List<string>)tags).Add("c");
+                    Console.WriteLine(string.Join(",", tags));
+                }
+            }
+            """;
+
+        var failure = Assert.Throws<InvalidOperationException>(() => RunConsumer(source));
+        Assert.Contains("InvalidCastException", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Read-only dictionary results are generated as immutable literals")]
+    public Task Case94()
+    {
+        var source = """
+            using Augur;
+            using System.Collections.Generic;
+
+            public static class Recipes
+            {
+                [CompileTime]
+                public static IReadOnlyDictionary<string, int> Portions()
+                    => new Dictionary<string, int> { ["salt"] = 1, ["pepper"] = 2 };
+
+                [CompileTime]
+                public static IReadOnlyDictionary<string, int> EmptyPortions()
+                    => new Dictionary<string, int>();
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Recipes.Portions()["salt"]);
+                    System.Console.WriteLine(Recipes.EmptyPortions().Count);
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "Read-only dictionary results are frozen per call site")]
+    public void Case95()
+    {
+        var source = """
+            using Augur;
+            using System;
+            using System.Collections.Generic;
+
+            public static class Recipes
+            {
+                [CompileTime]
+                public static IReadOnlyDictionary<string, int> Portions()
+                    => new Dictionary<string, int> { ["salt"] = 1, ["pepper"] = 2 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var first = Recipes.Portions();
+                    var second = Recipes.Portions();
+                    Console.WriteLine(first["salt"] + first["pepper"]);
+                    Console.WriteLine(second.Count);
+                    Console.WriteLine(ReferenceEquals(first, second));
+
+                    // The frozen dictionary is immutable, so the indexer set a
+                    // mutable literal used to accept throws instead.
+                    try
+                    {
+                        ((Dictionary<string, int>)first)["sugar"] = 3;
+                        Console.WriteLine("mutable");
+                    }
+                    catch (InvalidCastException)
+                    {
+                        Console.WriteLine("immutable");
+                    }
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("3\n2\nFalse\nimmutable", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A read-only result without System.Collections.Immutable is reported")]
+    public void Case96()
+    {
+        var source = """
+            using Augur;
+            using System.Collections.Generic;
+
+            public static class Catalog
+            {
+                [CompileTime]
+                public static IReadOnlyList<string> Tags() => new List<string> { "a" };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(string.Join(",", Catalog.Tags()));
+                }
+            }
+            """;
+
+        var result = RunGeneratorWithoutImmutable(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR023", StringComparison.Ordinal)
+        );
+
+        // A refused target must not appear in the generated sources; the
+        // attribute file the generator always injects is the only one left.
+        Assert.Equal(new[] { "CompileTimeAttribute.g.cs" }, HintNames(result));
     }
 }

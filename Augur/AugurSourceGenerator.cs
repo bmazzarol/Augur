@@ -273,6 +273,7 @@ namespace Augur
         );
 
         var domain = ReadDomain(attributeSyntax, context.SemanticModel);
+        var surface = ReadOnlySurface(symbol.ReturnType);
 
         var containingType = symbol.ContainingType;
         var fullyQualifiedType = containingType.ToDisplayString(
@@ -322,6 +323,7 @@ namespace Augur
             symbol.TypeParameters.Length > 0,
             method.Modifiers.Any(static modifier => modifier.IsKind(SyntaxKind.AsyncKeyword)),
             symbol.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            surface,
             parameters.ToImmutableArray(),
             method.SyntaxTree,
             attributeSyntax is not null ? (SyntaxNode)attributeSyntax : method,
@@ -336,6 +338,33 @@ namespace Augur
             accessibility.IsAccessible,
             accessibility.InaccessibleSymbol
         );
+    }
+
+    // The literal form a frozen collection takes follows the declared return
+    // type, not the value the body happened to build: a method declared to
+    // return IReadOnlyList<T> or IReadOnlyDictionary<K, V> promises a collection
+    // its caller cannot mutate, so Augur freezes an immutable literal whatever
+    // runtime collection the body returned. Any other declaration - including a
+    // custom type that merely implements one of these interfaces - freezes by
+    // the value's own type, as it always has.
+    private static FrozenSurface ReadOnlySurface(ITypeSymbol returnType)
+    {
+        if (returnType is INamedTypeSymbol named)
+        {
+            var definition = named.OriginalDefinition.ToDisplayString(
+                SymbolDisplayFormat.FullyQualifiedFormat
+            );
+            return definition switch
+            {
+                "global::System.Collections.Generic.IReadOnlyList<T>" =>
+                    FrozenSurface.ReadOnlyList,
+                "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>" =>
+                    FrozenSurface.ReadOnlyDictionary,
+                _ => FrozenSurface.Runtime,
+            };
+        }
+
+        return FrozenSurface.Runtime;
     }
 
     // The domain is the pair of bounds written on the attribute. Both bounds have
@@ -682,6 +711,28 @@ namespace Augur
             return;
         }
 
+        // A read-only surface freezes an immutable literal, and the immutable
+        // types have to be referenceable by the consumer or the generated code
+        // would not compile. Reporting the target beats emitting source that
+        // fails inside the generated file.
+        if (
+            target.Surface != FrozenSurface.Runtime
+            && !ImmutableTypesAvailable(compilation, target.Surface)
+        )
+        {
+            context.ReportDiagnostic(
+                GenerationError.AtFormat(
+                    Descriptors.ImmutableTypesMissing,
+                    target.AttributeNode,
+                    target.MethodName,
+                    target.Surface == FrozenSurface.ReadOnlyList
+                        ? "System.Collections.Immutable.ImmutableArray<T>"
+                        : "System.Collections.Immutable.ImmutableDictionary<TKey, TValue>"
+                ).ToDiagnostic()
+            );
+            return;
+        }
+
         var execution = Execute(target, compilation, interceptable, targetIndex);
         if (execution.IsErr)
         {
@@ -1015,6 +1066,15 @@ namespace Augur
         return result.ToImmutableArray();
     }
 
+    private static bool ImmutableTypesAvailable(Compilation compilation, FrozenSurface surface)
+    {
+        var metadataName =
+            surface == FrozenSurface.ReadOnlyList
+                ? "System.Collections.Immutable.ImmutableArray`1"
+                : "System.Collections.Immutable.ImmutableDictionary`2";
+        return compilation.GetTypeByMetadataName(metadataName) is not null;
+    }
+
     private static Result<ImmutableArray<ComputedValue>> Execute(
         Target target,
         Compilation compilation,
@@ -1213,7 +1273,13 @@ namespace Augur
             .Invocations.SelectMany(invocation => invocation.InterceptsAttributes)
             .ToImmutableArray();
 
-        var mutable = limited.FrozenType is not null && Serializer.IsMutable(limited.FrozenType);
+        // A read-only surface always gets a per call site literal: the literal
+        // is immutable, but its elements may be mutable collections, and a
+        // caller who casts past the interface should not reach into a value
+        // another caller shares. Everything else follows the value's own type.
+        var mutable =
+            target.Surface != FrozenSurface.Runtime
+            || (limited.FrozenType is not null && Serializer.IsMutable(limited.FrozenType));
         var shape = (target.HasDomain, mutable) switch
         {
             (true, true) => ValueShape.MutableTable,
@@ -1278,7 +1344,7 @@ namespace Augur
             return FreezeDomain(target, table, frozenType!, attributeNode);
         }
 
-        var serialized = Serializer.Serialize(value);
+        var serialized = Serializer.Serialize(value, target.Surface);
         if (!serialized.Try(out var text))
         {
             return FirebreakPipeline.Err<FrozenResult>(
