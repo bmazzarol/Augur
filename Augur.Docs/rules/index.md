@@ -22,6 +22,7 @@ method or the call site that caused it.
 | AUGUR018 | An async method cannot be frozen | error | [AUGUR018](AUGUR018.md) |
 | AUGUR021 | The target is a local function | error | [AUGUR021](AUGUR021.md) |
 | AUGUR022 | The target has no call site to intercept | warning | [AUGUR022](AUGUR022.md) |
+| AUGUR023 | Frozen dictionaries need System.Collections.Immutable | error | [AUGUR023](AUGUR023.md) |
 
 ## The rules worth memorising
 

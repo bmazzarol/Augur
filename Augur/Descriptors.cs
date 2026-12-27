@@ -194,6 +194,25 @@ internal static class Descriptors
     );
 
     /// <summary>
+    /// A frozen dictionary result is written as an ImmutableDictionary literal,
+    /// and that type lives in System.Collections.Immutable. A compilation that
+    /// does not reference it cannot compile the literal, so the target is
+    /// reported instead of emitting generated source that fails to build. A
+    /// frozen list is a collection expression the compiler types by the
+    /// declaration, so it needs no reference of its own.
+    /// </summary>
+    public static readonly DiagnosticDescriptor FrozenDictionaryNeedsImmutable =
+        new DiagnosticDescriptor(
+            "AUGUR023",
+            "Frozen dictionaries need System.Collections.Immutable",
+            "[CompileTime] method '{0}' returns a frozen dictionary, which Augur writes as an ImmutableDictionary literal, but the compilation does not reference System.Collections.Immutable",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "A frozen IReadOnlyDictionary or ImmutableDictionary result is written as an ImmutableDictionary literal so a caller cannot mutate it. ImmutableDictionary lives in System.Collections.Immutable, which a compilation targeting netstandard2.0, netstandard2.1 or .NET Framework may not reference."
+        );
+
+    /// <summary>
     /// A local function carries the attribute, but Roslyn cannot intercept a
     /// call to it, so the attribute does nothing and the author is left guessing.
     /// </summary>

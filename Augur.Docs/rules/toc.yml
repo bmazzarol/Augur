@@ -27,3 +27,5 @@ items:
     href: AUGUR015.md
   - name: (AUGUR018) Async method cannot be frozen
     href: AUGUR018.md
+  - name: (AUGUR023) Frozen dictionaries need System.Collections.Immutable
+    href: AUGUR023.md

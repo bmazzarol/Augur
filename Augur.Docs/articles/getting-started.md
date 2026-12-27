@@ -92,9 +92,15 @@ Return values must be writable back into C# source as literals:
   round-trips
 - `DateOnly`, `TimeOnly` and `DateTimeOffset`
 - nullable primitives, strings and enums
-- `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>` and collections
-  of the types above
+- `List<T>`, `IList<T>`, `IEnumerable<T>` and collections of the types above
 - `Dictionary<TKey, TValue>` where both types are supported
+- `IReadOnlyList<T>`, `IReadOnlyCollection<T>` and
+  `IReadOnlyDictionary<TKey, TValue>`, frozen as collection expressions and
+  `ImmutableDictionary` literals respectively, so a caller cannot mutate them
+- `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableHashSet<T>` and
+  `ImmutableDictionary<TKey, TValue>`, frozen as themselves whatever the body
+  built; a compilation without `System.Collections.Immutable` is reported by
+  `AUGUR023`
 
 Arrays are supported. A frozen array or list is written into the interceptor
 body as a literal rather than into a static, so each call builds its own

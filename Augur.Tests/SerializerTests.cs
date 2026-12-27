@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using Augur;
 using Firebreak;
 
@@ -23,9 +25,25 @@ public class SerializerTests
         return result.Unwrap();
     }
 
+    private static string Serialize(object? value, FrozenSurface surface)
+    {
+        var result = Serializer.Serialize(value, surface);
+        Assert.True(result.IsOk, "expected the serializer to succeed");
+        return result.Unwrap();
+    }
+
     private static GenerationError Failure(object? value)
     {
         var result = Serializer.Serialize(value);
+        Assert.True(result.IsErr, "expected the serializer to fail");
+        var error = Assert.IsType<Err<string>>(result).Errors[0];
+        Assert.Equal("AUGUR008", error.Descriptor.Id);
+        return error;
+    }
+
+    private static GenerationError Failure(object? value, FrozenSurface surface)
+    {
+        var result = Serializer.Serialize(value, surface);
         Assert.True(result.IsErr, "expected the serializer to fail");
         var error = Assert.IsType<Err<string>>(result).Errors[0];
         Assert.Equal("AUGUR008", error.Descriptor.Id);
@@ -70,7 +88,7 @@ public class SerializerTests
         Assert.Equal("null", Serialize(null));
     }
 
-    [Fact(DisplayName = "Arrays serialize every element type with its literal form")]
+    [Fact(DisplayName = "Arrays serialize as typed array literals")]
     public void Case4()
     {
         Assert.Equal("new bool[] { true, false }", Serialize(new[] { true, false }));
@@ -99,7 +117,7 @@ public class SerializerTests
         );
     }
 
-    [Fact(DisplayName = "Lists serialize as List<T> literals")]
+    [Fact(DisplayName = "Lists serialize as typed List<K,V> literals")]
     public void Case6()
     {
         Assert.Equal(
@@ -111,7 +129,8 @@ public class SerializerTests
             Serialize(new List<string>())
         );
         Assert.Equal(
-            "new global::System.Collections.Generic.List<global::System.Collections.Generic.List<int>> { new global::System.Collections.Generic.List<int> { 1 } }",
+            "new global::System.Collections.Generic.List<global::System.Collections.Generic.List<int>> "
+                + "{ new global::System.Collections.Generic.List<int> { 1 } }",
             Serialize(new List<List<int>> { new List<int> { 1 } })
         );
     }
@@ -149,6 +168,19 @@ public class SerializerTests
 
         var nested = Failure(new Payload(1));
         Assert.Contains("SerializerTests.Payload", nested.Message, StringComparison.Ordinal);
+
+        // A default ImmutableArray has no backing array; the check refuses it
+        // before enumeration rather than letting the throw escape unlocated.
+        var defaultArray = Failure(default(ImmutableArray<int>));
+        Assert.Contains("default ImmutableArray", defaultArray.Message, StringComparison.Ordinal);
+
+        var defaultFrozen = Failure(default(ImmutableArray<int>), FrozenSurface.FrozenList);
+        Assert.Contains("default ImmutableArray", defaultFrozen.Message, StringComparison.Ordinal);
+
+        // A dictionary whose key and value types live on no generic
+        // IDictionary is refused with a located failure, not a crash.
+        var noTypes = Failure(new Hashtable { ["a"] = 1 }, FrozenSurface.FrozenDictionary);
+        Assert.Contains("has no key and value types", noTypes.Message, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "IsMutable flags arrays and every mutable collection shape")]
@@ -164,6 +196,13 @@ public class SerializerTests
         Assert.True(Serializer.IsMutable(typeof(Dictionary<string, int>)));
         Assert.True(Serializer.IsMutable(typeof(IDictionary<string, int>)));
         Assert.True(Serializer.IsMutable(typeof(IReadOnlyDictionary<string, int>)));
+
+        // A frozen container holding a mutable value is not shared, or one
+        // caller's mutation of an inner value reaches the next caller.
+        Assert.True(Serializer.IsMutable(typeof(ImmutableArray<List<int>>)));
+        Assert.True(Serializer.IsMutable(typeof(ImmutableList<List<string>>)));
+        Assert.True(Serializer.IsMutable(typeof(ImmutableHashSet<List<int>>)));
+        Assert.True(Serializer.IsMutable(typeof(ImmutableDictionary<string, List<int>>)));
     }
 
     [Fact(DisplayName = "IsMutable leaves primitives and other types immutable")]
@@ -175,6 +214,14 @@ public class SerializerTests
         Assert.False(Serializer.IsMutable(typeof(object)));
         Assert.False(Serializer.IsMutable(typeof(HashSet<int>)));
         Assert.False(Serializer.IsMutable(typeof(int?)));
+        Assert.False(Serializer.IsMutable(typeof(ImmutableArray<int>)));
+        Assert.False(Serializer.IsMutable(typeof(ImmutableList<int>)));
+        Assert.False(Serializer.IsMutable(typeof(ImmutableHashSet<int>)));
+        Assert.False(Serializer.IsMutable(typeof(ImmutableDictionary<string, int>)));
+
+        // A frozen container holding only frozen values is shared.
+        Assert.False(Serializer.IsMutable(typeof(ImmutableArray<ImmutableArray<int>>)));
+        Assert.False(Serializer.IsMutable(typeof(ImmutableDictionary<string, ImmutableList<int>>)));
     }
 
     [Fact(DisplayName = "CanSerialize accepts the supported type surface")]
@@ -218,6 +265,11 @@ public class SerializerTests
         Assert.True(Serializer.CanSerialize(typeof(IDictionary<string, bool>)));
         Assert.True(Serializer.CanSerialize(typeof(IReadOnlyDictionary<char, double>)));
         Assert.True(Serializer.CanSerialize(typeof(Dictionary<string, List<int>>)));
+        Assert.True(Serializer.CanSerialize(typeof(ImmutableArray<int>)));
+        Assert.True(Serializer.CanSerialize(typeof(ImmutableList<string>)));
+        Assert.True(Serializer.CanSerialize(typeof(ImmutableHashSet<double>)));
+        Assert.True(Serializer.CanSerialize(typeof(ImmutableDictionary<char, float>)));
+        Assert.True(Serializer.CanSerialize(typeof(List<ImmutableArray<int>>)));
     }
 
     [Fact(DisplayName = "CanSerialize refuses rank-2 arrays and unsupported types")]
@@ -226,11 +278,147 @@ public class SerializerTests
         Assert.False(Serializer.CanSerialize(typeof(int[,])));
         Assert.False(Serializer.CanSerialize(typeof(object)));
         Assert.False(Serializer.CanSerialize(typeof(HashSet<int>)));
+        Assert.False(Serializer.CanSerialize(typeof(ImmutableSortedSet<int>)));
+    }
+
+    [Fact(DisplayName = "A frozen list surface freezes a collection expression")]
+    public void Case19()
+    {
+        // The declared surface wins over the runtime type: a List<int>, an
+        // int[] and a string all freeze as a collection expression, and the
+        // compiler selects the type from the declaration the method makes.
+        Assert.Equal("[1, 2, 3]", Serialize(new List<int> { 1, 2, 3 }, FrozenSurface.FrozenList));
+        Assert.Equal("[]", Serialize(new List<int>(), FrozenSurface.FrozenList));
+        Assert.Equal("[1, 2]", Serialize(new[] { 1, 2 }, FrozenSurface.FrozenList));
+        Assert.Equal("['a', 'b']", Serialize("ab", FrozenSurface.FrozenList));
+        // A null element is written as null: the compiler converts the element
+        // to the declared element type, without the overload ambiguity Create
+        // has.
+        Assert.Equal("[null]", Serialize(new List<string> { null }, FrozenSurface.FrozenList));
+        Assert.Equal(
+            "[\"a\", null]",
+            Serialize(new List<string> { "a", null }, FrozenSurface.FrozenList)
+        );
+        // Nested elements serialize at the runtime surface, so an inner list
+        // keeps the literal of its own type inside the collection expression.
+        Assert.Equal(
+            "[new global::System.Collections.Generic.List<int> { 1 }]",
+            Serialize(new List<List<int>> { new List<int> { 1 } }, FrozenSurface.FrozenList)
+        );
+        Assert.Equal("null", Serialize(null, FrozenSurface.FrozenList));
+    }
+
+    [Fact(DisplayName = "A frozen dictionary surface freezes an ImmutableDictionary literal")]
+    public void Case20()
+    {
+        // ImmutableDictionary has no public constructor, so the literal is a
+        // chain of Add calls over the shared empty instance, and the empty
+        // dictionary is the chain with no links.
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.Add(\"a\", 1).Add(\"b\", 2)",
+            Serialize(
+                new Dictionary<string, int>(StringComparer.Ordinal) { ["a"] = 1, ["b"] = 2 },
+                FrozenSurface.FrozenDictionary
+            )
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty",
+            Serialize(
+                new Dictionary<string, int>(StringComparer.Ordinal),
+                FrozenSurface.FrozenDictionary
+            )
+        );
+
+        // A non-generic type implementing IDictionary - a subclass of
+        // Dictionary<K,V> - yields its key and value types through the
+        // interface rather than crashing on empty generic arguments.
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.Add(\"a\", 1)",
+            Serialize(new MyDict { ["a"] = 1 }, FrozenSurface.FrozenDictionary)
+        );
+        Assert.Equal("null", Serialize(null, FrozenSurface.FrozenDictionary));
+    }
+
+    [Fact(DisplayName = "A surface the value cannot honour fails with AUGUR008")]
+    public void Case21()
+    {
+        // A dictionary does not enumerate as a list, and a list is not a
+        // dictionary, so a mismatched surface is a serialization failure
+        // rather than a wrong literal.
+        var asList = Failure(
+            new Dictionary<string, int>(StringComparer.Ordinal) { ["a"] = 1 },
+            FrozenSurface.FrozenList
+        );
+        Assert.Contains("Dictionary", asList.Message, StringComparison.Ordinal);
+
+        var asDictionary = Failure(new List<int> { 1 }, FrozenSurface.FrozenDictionary);
+        Assert.Contains("List", asDictionary.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Frozen collection values freeze as literals of their own type")]
+    public void Case22()
+    {
+        // A weak declaration - a method declared as IEnumerable - lets the
+        // runtime surface decide, so a frozen value keeps the literal of its
+        // own type: a frozen list as a Create call, a frozen dictionary as a
+        // chain of Add calls over the shared empty instance.
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableArray.Create<int>(1, 2)",
+            Serialize(ImmutableArray.Create(1, 2))
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableArray.Create<string>()",
+            Serialize(ImmutableArray.Create<string>())
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableList.Create<string>(\"a\")",
+            Serialize(ImmutableList.Create("a"))
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableHashSet.Create<int>(3)",
+            Serialize(ImmutableHashSet.Create(3))
+        );
+        // A null element is cast to the element type: a bare null is ambiguous
+        // between Create<T>(T) and Create<T>(params T[]).
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableList.Create<string>((string)null)",
+            Serialize(ImmutableList.Create<string>((string)null))
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.Add(\"a\", 1)",
+            Serialize(ImmutableDictionary<string, int>.Empty.Add("a", 1))
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty",
+            Serialize(ImmutableDictionary<string, int>.Empty)
+        );
+
+        // A frozen value nested in a list keeps its own type, so the element
+        // type the outer literal declares accepts it.
+        Assert.Equal(
+            "new global::System.Collections.Generic.List<global::System.Collections.Immutable.ImmutableArray<int>> "
+                + "{ global::System.Collections.Immutable.ImmutableArray.Create<int>(1, 2) }",
+            Serialize(new List<ImmutableArray<int>> { ImmutableArray.Create(1, 2) })
+        );
+        Assert.Equal(
+            "new global::System.Collections.Generic.List<global::System.Collections.Immutable.ImmutableDictionary<string, int>> "
+                + "{ global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.Add(\"a\", 1) }",
+            Serialize(
+                new List<ImmutableDictionary<string, int>>
+                {
+                    ImmutableDictionary<string, int>.Empty.Add("a", 1),
+                }
+            )
+        );
     }
 
     // A nested type exercises the '+' to '.' rewrite the serializer applies to
     // type names, and a type nothing can serialize exercises the refusal.
     private sealed record Payload(int Tag);
+
+    // A non-generic dictionary: its key and value types live on the inherited
+    // IDictionary<string, int>, not on the type itself.
+    private sealed class MyDict : Dictionary<string, int> { }
 
     [Fact(DisplayName = "Enums serialize to their fully qualified member name")]
     public void Case13()

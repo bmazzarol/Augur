@@ -20,3 +20,4 @@ AUGUR015 | Augur | Error | AugurDescriptors
 AUGUR018 | Augur | Error | AugurDescriptors
 AUGUR021 | Augur | Error | AugurDescriptors
 AUGUR022 | Augur | Warning | AugurDescriptors
+AUGUR023 | Augur | Error | AugurDescriptors

@@ -273,6 +273,7 @@ namespace Augur
         );
 
         var domain = ReadDomain(attributeSyntax, context.SemanticModel);
+        var surface = SurfaceFor(symbol.ReturnType);
 
         var containingType = symbol.ContainingType;
         var fullyQualifiedType = containingType.ToDisplayString(
@@ -322,6 +323,7 @@ namespace Augur
             symbol.TypeParameters.Length > 0,
             method.Modifiers.Any(static modifier => modifier.IsKind(SyntaxKind.AsyncKeyword)),
             symbol.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            surface,
             parameters.ToImmutableArray(),
             method.SyntaxTree,
             attributeSyntax is not null ? (SyntaxNode)attributeSyntax : method,
@@ -336,6 +338,43 @@ namespace Augur
             accessibility.IsAccessible,
             accessibility.InaccessibleSymbol
         );
+    }
+
+    // The literal form a frozen collection takes follows the declared return
+    // type, not the value the body happened to build: a method declared to
+    // return a read-only collection or a frozen collection type promises a
+    // collection its caller cannot mutate, so Augur freezes it whatever
+    // runtime collection the body returned. A frozen list is a collection
+    // expression the compiler types by the declaration; a frozen dictionary is
+    // an ImmutableDictionary literal. Any other declaration - including a
+    // custom type that merely implements one of these interfaces - freezes by
+    // the value's own type, as it always has.
+    private static FrozenSurface SurfaceFor(ITypeSymbol returnType)
+    {
+        if (returnType is INamedTypeSymbol named)
+        {
+            var definition = named.OriginalDefinition.ToDisplayString(
+                SymbolDisplayFormat.FullyQualifiedFormat
+            );
+            return definition switch
+            {
+                "global::System.Collections.Generic.IReadOnlyList<T>" => FrozenSurface.FrozenList,
+                "global::System.Collections.Generic.IReadOnlyCollection<T>" =>
+                    FrozenSurface.FrozenList,
+                "global::System.Collections.Immutable.ImmutableArray<T>" =>
+                    FrozenSurface.FrozenList,
+                "global::System.Collections.Immutable.ImmutableList<T>" => FrozenSurface.FrozenList,
+                "global::System.Collections.Immutable.ImmutableHashSet<T>" =>
+                    FrozenSurface.FrozenList,
+                "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>" =>
+                    FrozenSurface.FrozenDictionary,
+                "global::System.Collections.Immutable.ImmutableDictionary<TKey, TValue>" =>
+                    FrozenSurface.FrozenDictionary,
+                _ => FrozenSurface.Runtime,
+            };
+        }
+
+        return FrozenSurface.Runtime;
     }
 
     // The domain is the pair of bounds written on the attribute. Both bounds have
@@ -679,6 +718,32 @@ namespace Augur
         );
         if (interceptable.IsEmpty)
         {
+            return;
+        }
+
+        // A frozen dictionary is written as an ImmutableDictionary literal, and
+        // that type has to be referenceable by the consumer or the generated
+        // code would not compile. A frozen list is a collection expression the
+        // compiler types by the declaration, so it needs no reference of its
+        // own. Reporting the target beats emitting source that fails inside
+        // the generated file.
+        if (
+            target.Surface == FrozenSurface.FrozenDictionary
+            && compilation.GetTypeByMetadataName(
+                "System.Collections.Immutable.ImmutableDictionary`2"
+            )
+                is null
+        )
+        {
+            context.ReportDiagnostic(
+                GenerationError
+                    .AtFormat(
+                        Descriptors.FrozenDictionaryNeedsImmutable,
+                        target.AttributeNode,
+                        target.MethodName
+                    )
+                    .ToDiagnostic()
+            );
             return;
         }
 
@@ -1213,7 +1278,16 @@ namespace Augur
             .Invocations.SelectMany(invocation => invocation.InterceptsAttributes)
             .ToImmutableArray();
 
-        var mutable = limited.FrozenType is not null && Serializer.IsMutable(limited.FrozenType);
+        // A frozen declaration always gets a per call site literal, even when
+        // its contents are already immutable: the literal is immutable, but its
+        // elements may be mutable collections, and a caller who casts past the
+        // interface should not reach into a value another caller shares. The
+        // choice is deliberate for immutable contents too - Case92 and Case100
+        // pin it - so a frozen call never hands out a shared instance.
+        // Everything else follows the value's own type.
+        var mutable =
+            target.Surface != FrozenSurface.Runtime
+            || (limited.FrozenType is not null && Serializer.IsMutable(limited.FrozenType));
         var shape = (target.HasDomain, mutable) switch
         {
             (true, true) => ValueShape.MutableTable,
@@ -1278,11 +1352,23 @@ namespace Augur
             return FreezeDomain(target, table, frozenType!, attributeNode);
         }
 
-        var serialized = Serializer.Serialize(value);
+        var serialized = Serializer.Serialize(value, target.Surface);
         if (!serialized.Try(out var text))
         {
+            // The serializer reports the reason only, unlocated; re-map it so
+            // the build output names the method and the reason at the call site
+            // instead of printing the descriptor's raw format.
+            var reason =
+                serialized is Err<string> failure && failure.Errors.Count > 0
+                    ? failure.Errors[0].Message
+                    : string.Empty;
             return FirebreakPipeline.Err<FrozenResult>(
-                serialized is Err<string> failure ? failure.Errors : []
+                GenerationError.AtFormat(
+                    Descriptors.SerializationFailed,
+                    attributeNode,
+                    target.MethodName,
+                    reason
+                )
             );
         }
 
@@ -1301,7 +1387,11 @@ namespace Augur
         var entries = new List<string>();
         foreach (var element in table)
         {
-            if (Serializer.Serialize(element).Try(out var entry))
+            // The declared surface applies to domain entries too: a method
+            // declared IReadOnlyList<T> or IReadOnlyDictionary<K, V> freezes
+            // every entry of its table as an immutable literal, exactly as a
+            // single frozen value does.
+            if (Serializer.Serialize(element, target.Surface).Try(out var entry))
             {
                 entries.Add(entry);
             }

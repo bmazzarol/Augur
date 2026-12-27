@@ -21,6 +21,7 @@ internal readonly record struct Target(
     bool IsGeneric,
     bool IsAsync,
     string ReturnTypeDisplay,
+    FrozenSurface Surface,
     EquatableArray<ParameterInfo> Parameters,
     SyntaxTree Tree,
     SyntaxNode AttributeNode,
@@ -61,6 +62,34 @@ internal readonly record struct Invocation(
 );
 
 /// <summary>
+/// The literal form a frozen collection takes, chosen by the declared return
+/// type. A frozen list is written as a collection expression and the compiler
+/// selects the type from the declared return type; a frozen dictionary is
+/// written as an ImmutableDictionary literal. Either way a caller gets what
+/// the declaration promises, whatever collection the method returned.
+/// </summary>
+internal enum FrozenSurface
+{
+    /// <summary>The declared type says nothing: serialize by the value's own type.</summary>
+    Runtime,
+
+    /// <summary>
+    /// The declaration promises a frozen list - IReadOnlyList&lt;T&gt;,
+    /// IReadOnlyCollection&lt;T&gt;, ImmutableArray&lt;T&gt;,
+    /// ImmutableList&lt;T&gt; or ImmutableHashSet&lt;T&gt;: freeze as a
+    /// collection expression the compiler types by the declaration.
+    /// </summary>
+    FrozenList,
+
+    /// <summary>
+    /// The declaration promises a frozen dictionary -
+    /// IReadOnlyDictionary&lt;K, V&gt; or ImmutableDictionary&lt;K, V&gt;: freeze
+    /// as an ImmutableDictionary literal.
+    /// </summary>
+    FrozenDictionary,
+}
+
+/// <summary>
 /// The shape a frozen value takes in the generated file, which decides how the
 /// interceptor returns it. A domain freezes a whole table; mutability decides
 /// whether the value is one shared static field or a literal written at every
@@ -71,7 +100,12 @@ internal enum ValueShape
     /// <summary>An immutable value: one static field, returned as is.</summary>
     Plain,
 
-    /// <summary>A mutable value: the literal is written at each call site.</summary>
+    /// <summary>
+    /// A value written as a literal at each call site, so each call gets its own
+    /// instance. Mutable values need this to keep callers from corrupting each
+    /// other; a read-only surface keeps it so a caller who casts cannot corrupt
+    /// another caller's view.
+    /// </summary>
     Mutable,
 
     /// <summary>An immutable domain: one static array, indexed with a bounds check.</summary>

@@ -29,11 +29,23 @@ Augur is Tier 1. These are the edges, and what to do about them.
   are, and round-trip exactly. Neither are multidimensional arrays: a rank 2 or higher
   array has no literal form, so it is refused before the generator tries to
   serialize it.
+- **Frozen dictionaries without System.Collections.Immutable.** `AUGUR023`. A
+  frozen `IReadOnlyDictionary<K, V>` or `ImmutableDictionary<K, V>` is written
+  as an `ImmutableDictionary` literal, and a compilation that does not
+  reference it could not compile the generated source, so the target is
+  reported instead of frozen. A frozen list needs no reference: it is a
+  collection expression the compiler types by the declaration.
 - **Comparers on frozen dictionaries.** A frozen `Dictionary<K, V>` is written as
   a literal, so it is rebuilt with the default comparer. A dictionary the method
   created with a custom key comparer keeps its entries but not its comparer, so
   key lookups after the freeze use `EqualityComparer<K>.Default`. Freeze the
   entries, not the comparison rule.
+- **Comparers on frozen sets.** A frozen `ImmutableHashSet<T>` is written as a
+  collection expression, so the compiler builds it with the default comparer.
+  A set the method created with a custom comparer keeps its elements but not
+  its comparer, so membership after the freeze uses
+  `EqualityComparer<T>.Default`. The same contract as frozen dictionaries:
+  freeze the entries, not the comparison rule.
 - **Very large frozen values.** `AUGUR004`. A frozen value is refused when it
   serialises to more than 8192 characters, or when a domain table serialises to
   more than 65536. Arrays, lists and dictionaries are frozen as
