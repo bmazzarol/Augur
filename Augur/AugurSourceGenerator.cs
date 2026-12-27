@@ -356,8 +356,7 @@ namespace Augur
             );
             return definition switch
             {
-                "global::System.Collections.Generic.IReadOnlyList<T>" =>
-                    FrozenSurface.ReadOnlyList,
+                "global::System.Collections.Generic.IReadOnlyList<T>" => FrozenSurface.ReadOnlyList,
                 "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>" =>
                     FrozenSurface.ReadOnlyDictionary,
                 _ => FrozenSurface.Runtime,
@@ -721,14 +720,16 @@ namespace Augur
         )
         {
             context.ReportDiagnostic(
-                GenerationError.AtFormat(
-                    Descriptors.ImmutableTypesMissing,
-                    target.AttributeNode,
-                    target.MethodName,
-                    target.Surface == FrozenSurface.ReadOnlyList
-                        ? "System.Collections.Immutable.ImmutableArray<T>"
-                        : "System.Collections.Immutable.ImmutableDictionary<TKey, TValue>"
-                ).ToDiagnostic()
+                GenerationError
+                    .AtFormat(
+                        Descriptors.ImmutableTypesMissing,
+                        target.AttributeNode,
+                        target.MethodName,
+                        target.Surface == FrozenSurface.ReadOnlyList
+                            ? "System.Collections.Immutable.ImmutableArray<T>"
+                            : "System.Collections.Immutable.ImmutableDictionary<TKey, TValue>"
+                    )
+                    .ToDiagnostic()
             );
             return;
         }

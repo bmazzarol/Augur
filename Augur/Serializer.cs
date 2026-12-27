@@ -250,8 +250,7 @@ internal static class Serializer
     // collection types are not part of the surface either, so their names are
     // written as strings. The consumer that compiles the generated file has
     // them: the generator reports AUGUR023 before freezing when it does not.
-    private const string ImmutableArrayName =
-        "global::System.Collections.Immutable.ImmutableArray";
+    private const string ImmutableArrayName = "global::System.Collections.Immutable.ImmutableArray";
 
     private const string ImmutableDictionaryName =
         "global::System.Collections.Immutable.ImmutableDictionary";
@@ -323,9 +322,7 @@ internal static class Serializer
         }
 
         throw new NotSupportedException(
-            "a read-only collection result of type '"
-                + TypeName(type)
-                + "' has no element type"
+            "a read-only collection result of type '" + TypeName(type) + "' has no element type"
         );
     }
 

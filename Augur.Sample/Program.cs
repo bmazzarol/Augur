@@ -47,11 +47,7 @@ public static class Answers
     // rewrite the recipe for the next one.
     [CompileTime]
     public static IReadOnlyDictionary<string, int> Portions() =>
-        new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["flour"] = 500,
-            ["salt"] = 10,
-        };
+        new Dictionary<string, int>(StringComparer.Ordinal) { ["flour"] = 500, ["salt"] = 10 };
 
     // A domain turns the method into a table. Every value from 0 to 12 is
     // computed in the compiler, and the interceptor indexes that table, so a

@@ -59,13 +59,11 @@ public class AugurTests
     private static GeneratorDriverRunResult RunGeneratorWithoutImmutable(string source)
     {
         var references = FrameworkReferences()
-            .Where(
-                reference =>
-                    !reference
-                        .Display.Contains(
-                            "System.Collections.Immutable",
-                            StringComparison.Ordinal
-                        )
+            .Where(reference =>
+                !reference.Display.Contains(
+                    "System.Collections.Immutable",
+                    StringComparison.Ordinal
+                )
             )
             .ToArray();
         var compilation = CSharpCompilation.Create(

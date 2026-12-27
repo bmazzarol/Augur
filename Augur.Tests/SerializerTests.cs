@@ -268,10 +268,7 @@ public class SerializerTests
         );
         Assert.Equal(
             "global::System.Collections.Immutable.ImmutableArray.Create<global::System.Collections.Generic.List<int>>(new global::System.Collections.Generic.List<int> { 1 })",
-            Serialize(
-                new List<List<int>> { new List<int> { 1 } },
-                FrozenSurface.ReadOnlyList
-            )
+            Serialize(new List<List<int>> { new List<int> { 1 } }, FrozenSurface.ReadOnlyList)
         );
         Assert.Equal("null", Serialize(null, FrozenSurface.ReadOnlyList));
     }
@@ -311,10 +308,7 @@ public class SerializerTests
         );
         Assert.Contains("Dictionary", asList.Message, StringComparison.Ordinal);
 
-        var asDictionary = Failure(
-            new List<int> { 1 },
-            FrozenSurface.ReadOnlyDictionary
-        );
+        var asDictionary = Failure(new List<int> { 1 }, FrozenSurface.ReadOnlyDictionary);
         Assert.Contains("List", asDictionary.Message, StringComparison.Ordinal);
     }
 
