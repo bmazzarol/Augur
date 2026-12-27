@@ -1,20 +1,28 @@
-# AUGUR023 - Read-only collections need System.Collections.Immutable
+# AUGUR023 - Frozen dictionaries need System.Collections.Immutable
 
 **Severity:** error - the method is not frozen, and the build fails.
 
-A `[CompileTime]` method declared to return `IReadOnlyList<T>` or
-`IReadOnlyDictionary<K, V>` is frozen as an immutable literal - an
-`ImmutableArray` or an `ImmutableDictionary` - so a caller cannot mutate what
-the interceptor presented as frozen, whatever mutable collection the body
-returned. Both types live in `System.Collections.Immutable`, which a
+A `[CompileTime]` method declared to return `IReadOnlyDictionary<K, V>` or
+`ImmutableDictionary<K, V>` is frozen as an `ImmutableDictionary` literal - a
+chain of `Add` calls over the shared empty instance - so a caller cannot
+mutate what the interceptor presented as frozen, whatever dictionary the body
+returned. A collection expression cannot target `IReadOnlyDictionary`, which
+is not constructible, so the dictionary keeps this literal shape.
+`ImmutableDictionary` lives in `System.Collections.Immutable`, which a
 compilation targeting netstandard2.0 or .NET Framework may not reference.
-Without them the generated source could not compile, so the target is reported
+Without it the generated source could not compile, so the target is reported
 instead of emitting code that fails inside the generated file.
 
+A frozen list needs no reference of its own: it is frozen as a collection
+expression, and the compiler selects the type from the declared return type -
+a read-only array for `IReadOnlyList<T>` or `IReadOnlyCollection<T>`, the
+declared frozen type for `ImmutableArray<T>`, `ImmutableList<T>` or
+`ImmutableHashSet<T>`.
+
 ```text
-error AUGUR023: [CompileTime] method 'Tags' returns a read-only collection,
-which Augur freezes as an immutable literal, but the compilation does not
-reference System.Collections.Immutable.ImmutableArray<T>
+error AUGUR023: [CompileTime] method 'Portions' returns a frozen dictionary,
+which Augur writes as an ImmutableDictionary literal, but the compilation does
+not reference System.Collections.Immutable
 ```
 
 ## Fix
@@ -29,8 +37,8 @@ needs nothing, and an older one needs the package.
 </ItemGroup>
 ```
 
-Or declare the return type as the mutable collection the body builds -
-`List<T>` or `Dictionary<K, V>` - and Augur freezes that, as it always has.
+Or declare the return type as the mutable dictionary the body builds -
+`Dictionary<K, V>` - and Augur freezes that, as it always has.
 
 ## See also
 

@@ -12,8 +12,8 @@ namespace Augur.Interceptors
         {
             return n switch
             {
-                0 => global::System.Collections.Immutable.ImmutableArray.Create<int>(0, 0),
-                1 => global::System.Collections.Immutable.ImmutableArray.Create<int>(1, 2),
+                0 => [0, 0],
+                1 => [1, 2],
                 _ => global::Grid.Row(n)
             };
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Augur;
 
@@ -49,6 +50,11 @@ public static class Answers
     public static IReadOnlyDictionary<string, int> Portions() =>
         new Dictionary<string, int>(StringComparer.Ordinal) { ["flour"] = 500, ["salt"] = 10 };
 
+    // A declared frozen collection type freezes as itself: the caller gets
+    // the ImmutableArray the declaration promises.
+    [CompileTime]
+    public static ImmutableArray<int> FrozenPrimes() => ImmutableArray.Create(2, 3, 5, 7);
+
     // A domain turns the method into a table. Every value from 0 to 12 is
     // computed in the compiler, and the interceptor indexes that table, so a
     // call with a runtime argument is still a lookup.
@@ -82,6 +88,7 @@ public static class Program
                     Answers.Portions().Select(entry => entry.Key + " " + entry.Value)
                 )
         );
+        Console.WriteLine("frozen primes = " + string.Join(", ", Answers.FrozenPrimes()));
 
         // rows is not known to the compiler, so Triangle answers it from the
         // table the domain generated.

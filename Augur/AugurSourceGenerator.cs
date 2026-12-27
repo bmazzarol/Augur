@@ -273,7 +273,7 @@ namespace Augur
         );
 
         var domain = ReadDomain(attributeSyntax, context.SemanticModel);
-        var surface = ReadOnlySurface(symbol.ReturnType);
+        var surface = SurfaceFor(symbol.ReturnType);
 
         var containingType = symbol.ContainingType;
         var fullyQualifiedType = containingType.ToDisplayString(
@@ -342,12 +342,14 @@ namespace Augur
 
     // The literal form a frozen collection takes follows the declared return
     // type, not the value the body happened to build: a method declared to
-    // return IReadOnlyList<T> or IReadOnlyDictionary<K, V> promises a collection
-    // its caller cannot mutate, so Augur freezes an immutable literal whatever
-    // runtime collection the body returned. Any other declaration - including a
+    // return a read-only collection or a frozen collection type promises a
+    // collection its caller cannot mutate, so Augur freezes it whatever
+    // runtime collection the body returned. A frozen list is a collection
+    // expression the compiler types by the declaration; a frozen dictionary is
+    // an ImmutableDictionary literal. Any other declaration - including a
     // custom type that merely implements one of these interfaces - freezes by
     // the value's own type, as it always has.
-    private static FrozenSurface ReadOnlySurface(ITypeSymbol returnType)
+    private static FrozenSurface SurfaceFor(ITypeSymbol returnType)
     {
         if (returnType is INamedTypeSymbol named)
         {
@@ -356,9 +358,18 @@ namespace Augur
             );
             return definition switch
             {
-                "global::System.Collections.Generic.IReadOnlyList<T>" => FrozenSurface.ReadOnlyList,
+                "global::System.Collections.Generic.IReadOnlyList<T>" => FrozenSurface.FrozenList,
+                "global::System.Collections.Generic.IReadOnlyCollection<T>" =>
+                    FrozenSurface.FrozenList,
+                "global::System.Collections.Immutable.ImmutableArray<T>" =>
+                    FrozenSurface.FrozenList,
+                "global::System.Collections.Immutable.ImmutableList<T>" => FrozenSurface.FrozenList,
+                "global::System.Collections.Immutable.ImmutableHashSet<T>" =>
+                    FrozenSurface.FrozenList,
                 "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>" =>
-                    FrozenSurface.ReadOnlyDictionary,
+                    FrozenSurface.FrozenDictionary,
+                "global::System.Collections.Immutable.ImmutableDictionary<TKey, TValue>" =>
+                    FrozenSurface.FrozenDictionary,
                 _ => FrozenSurface.Runtime,
             };
         }
@@ -710,24 +721,26 @@ namespace Augur
             return;
         }
 
-        // A read-only surface freezes an immutable literal, and the immutable
-        // types have to be referenceable by the consumer or the generated code
-        // would not compile. Reporting the target beats emitting source that
-        // fails inside the generated file.
+        // A frozen dictionary is written as an ImmutableDictionary literal, and
+        // that type has to be referenceable by the consumer or the generated
+        // code would not compile. A frozen list is a collection expression the
+        // compiler types by the declaration, so it needs no reference of its
+        // own. Reporting the target beats emitting source that fails inside
+        // the generated file.
         if (
-            target.Surface != FrozenSurface.Runtime
-            && !ImmutableTypesAvailable(compilation, target.Surface)
+            target.Surface == FrozenSurface.FrozenDictionary
+            && compilation.GetTypeByMetadataName(
+                "System.Collections.Immutable.ImmutableDictionary`2"
+            )
+                is null
         )
         {
             context.ReportDiagnostic(
                 GenerationError
                     .AtFormat(
-                        Descriptors.ImmutableTypesMissing,
+                        Descriptors.FrozenDictionaryNeedsImmutable,
                         target.AttributeNode,
-                        target.MethodName,
-                        target.Surface == FrozenSurface.ReadOnlyList
-                            ? "System.Collections.Immutable.ImmutableArray<T>"
-                            : "System.Collections.Immutable.ImmutableDictionary<TKey, TValue>"
+                        target.MethodName
                     )
                     .ToDiagnostic()
             );
@@ -1067,15 +1080,6 @@ namespace Augur
         return result.ToImmutableArray();
     }
 
-    private static bool ImmutableTypesAvailable(Compilation compilation, FrozenSurface surface)
-    {
-        var metadataName =
-            surface == FrozenSurface.ReadOnlyList
-                ? "System.Collections.Immutable.ImmutableArray`1"
-                : "System.Collections.Immutable.ImmutableDictionary`2";
-        return compilation.GetTypeByMetadataName(metadataName) is not null;
-    }
-
     private static Result<ImmutableArray<ComputedValue>> Execute(
         Target target,
         Compilation compilation,
@@ -1274,7 +1278,7 @@ namespace Augur
             .Invocations.SelectMany(invocation => invocation.InterceptsAttributes)
             .ToImmutableArray();
 
-        // A read-only surface always gets a per call site literal: the literal
+        // A frozen declaration always gets a per call site literal: the literal
         // is immutable, but its elements may be mutable collections, and a
         // caller who casts past the interface should not reach into a value
         // another caller shares. Everything else follows the value's own type.

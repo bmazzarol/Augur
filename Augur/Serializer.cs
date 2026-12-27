@@ -120,7 +120,18 @@ internal static partial class Serializer
             return CanSerialize(arguments[0]) && CanSerialize(arguments[1]);
         }
 
-        return false;
+        // A frozen collection type is frozen by the declaration it reaches the
+        // caller through, so its element and value types have to be
+        // serializable too.
+        return definition.FullName switch
+        {
+            "System.Collections.Immutable.ImmutableArray`1"
+            or "System.Collections.Immutable.ImmutableList`1"
+            or "System.Collections.Immutable.ImmutableHashSet`1" => CanSerialize(arguments[0]),
+            "System.Collections.Immutable.ImmutableDictionary`2" => CanSerialize(arguments[0])
+                && CanSerialize(arguments[1]),
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -163,6 +174,12 @@ internal static partial class Serializer
             return "null";
         }
 
+        // The declared surface wins over the value's own type: a method that
+        // returns a read-only collection or a frozen collection type freezes a
+        // literal the compiler types by the declaration, even when the body
+        // built a List<T> or an array, so a caller gets what the declaration
+        // promises. A runtime surface returns null, and the value is serialized
+        // by its own type.
         var surfaced = SerializeSurface(value, surface);
         if (surfaced is not null)
         {
@@ -207,11 +224,6 @@ internal static partial class Serializer
         );
     }
 
-    // The declared surface wins over the value's own type: a method that
-    // returns IReadOnlyList<T> freezes an immutable literal even when the body
-    // built a List<T> or an array, so a caller cannot mutate what the
-    // interceptor presented as frozen. A runtime surface returns null, and the
-    // value is serialized by its own type.
     // A rank 2 or higher array has no literal form: there is nothing to write
     // back that recreates the same shape, so the generator refuses it here
     // instead of throwing while serializing.
@@ -226,98 +238,91 @@ internal static partial class Serializer
             );
         }
 
-        return SerializeArray((Array)value, type.GetElementType()!);
+        return SerializeCollectionLiteral(value);
     }
 
     private static string? SerializeSurface(object value, FrozenSurface surface)
     {
         return surface switch
         {
-            FrozenSurface.ReadOnlyList => SerializeImmutableList(value),
-            FrozenSurface.ReadOnlyDictionary => SerializeImmutableDictionary(value),
+            FrozenSurface.FrozenList => SerializeCollectionLiteral(value),
+            FrozenSurface.FrozenDictionary => SerializeImmutableDictionary(value),
             _ => null,
         };
     }
 
-    // A generic collection is written as the mutable literal of its own type.
-    // The read-only surface is decided before the runtime type is consulted,
-    // so a value that reaches here has no read-only declaration behind it.
+    // A frozen list is a collection expression: the compiler selects the type
+    // from the declared return type, so the literal names no type of its own.
+    // A dictionary does not enumerate as a list, and the value has to enumerate
+    // for the expression to have elements, so both are refused here.
+    private static string SerializeCollectionLiteral(object value)
+    {
+        if (value is IDictionary)
+        {
+            throw new NotSupportedException(
+                "a collection result of type '" + TypeName(value.GetType()) + "' is a dictionary"
+            );
+        }
+
+        if (value is not IEnumerable enumerable)
+        {
+            throw new NotSupportedException(
+                "a collection result of type '" + TypeName(value.GetType()) + "' does not enumerate"
+            );
+        }
+
+        var builder = new StringBuilder();
+        builder.RenderCollectionLiteral(enumerable);
+        return builder.ToString();
+    }
+
+    // A generic collection is frozen by the contract the caller receives it
+    // through: a dictionary is written as a dictionary literal, and everything
+    // else that enumerates is written as a collection expression the compiler
+    // types by the declared return type. A frozen collection value - an
+    // ImmutableArray, ImmutableList, ImmutableHashSet or ImmutableDictionary -
+    // reaches these paths like any other; a frozen declaration has its surface
+    // decided before the runtime type is consulted.
     private static string SerializeGenericCollection(object value, Type type)
     {
-        var definition = type.GetGenericTypeDefinition();
         var arguments = type.GetGenericArguments();
 
-        if (
-            definition == typeof(List<>)
-            || definition == typeof(IList<>)
-            || definition == typeof(IReadOnlyList<>)
-            || definition == typeof(IEnumerable<>)
-            || definition == typeof(ICollection<>)
-            || definition == typeof(IReadOnlyCollection<>)
-        )
+        if (value is IDictionary dictionary)
         {
-            return SerializeEnumerable((IEnumerable)value, arguments[0]);
+            return SerializeDictionary(dictionary, arguments[0], arguments[1]);
         }
 
-        if (
-            definition == typeof(Dictionary<,>)
-            || definition == typeof(IDictionary<,>)
-            || definition == typeof(IReadOnlyDictionary<,>)
-        )
-        {
-            return SerializeDictionary((IDictionary)value, arguments[0], arguments[1]);
-        }
-
-        throw new NotSupportedException(
-            $"Cannot serialize a value of type '{TypeName(type)}' into C# source"
-        );
+        return SerializeCollectionLiteral(value);
     }
 
     // The generator compiles against netstandard2.0, where the immutable
-    // collection types are not part of the surface either, so their names are
-    // written as strings. The consumer that compiles the generated file has
-    // them: the generator reports AUGUR023 before freezing when it does not.
-    private const string ImmutableArrayName = "global::System.Collections.Immutable.ImmutableArray";
-
+    // collection types are not part of the surface either, so the name is
+    // written as a string. The consumer that compiles the generated file has
+    // it: the generator reports AUGUR023 before freezing when it does not.
     private const string ImmutableDictionaryName =
         "global::System.Collections.Immutable.ImmutableDictionary";
 
     // The literal shapes are Cutout templates: the template holds the wrapping,
-    // the separators and the type parameters, and the items and entries are
-    // appended by plain C# helpers that {% call %} invokes, each writing
-    // straight into the builder the template renders into, so no intermediate
-    // string is allocated per render.
+    // the separators and the entries, and the items and entries are appended by
+    // plain C# helpers that {% call %} invokes, each writing straight into the
+    // builder the template renders into, so no intermediate string is allocated
+    // per render.
 
-    private const string ArrayLiteralTemplate =
-        "new {{ elementType }}[] { {% call RenderCollectionItems(items, elementType) %} }";
-
-    private const string EnumerableLiteralTemplate =
-        "new global::System.Collections.Generic.List<{{ elementType }}> "
-        + "{ {% call RenderCollectionItems(items, elementType) %} }";
+    // A frozen list is a collection expression: the compiler selects the type
+    // from the declared return type, so the literal names no type of its own.
+    private const string CollectionLiteralTemplate = "[{% call RenderCollectionItems(items) %}]";
 
     private const string DictionaryLiteralTemplate =
         "new global::System.Collections.Generic.Dictionary<{{ keyType }}, {{ valueType }}> "
         + "{ {% call RenderDictionaryEntries(entries) %} }";
 
-    private const string ImmutableArrayLiteralTemplate =
-        "{{ immutableArrayName }}.Create<{{ elementType }}>"
-        + "({% call RenderCollectionItems(items, elementType) %})";
-
     private const string ImmutableDictionaryLiteralTemplate =
         "{{ immutableDictionaryName }}<{{ keyType }}, {{ valueType }}>.Empty"
         + "{% call RenderImmutableEntries(entries) %}";
 
-    [Cutout.Template(ArrayLiteralTemplate)]
-    private static partial void RenderArrayLiteral(
+    [Cutout.Template(CollectionLiteralTemplate)]
+    private static partial void RenderCollectionLiteral(
         this StringBuilder builder,
-        string elementType,
-        IEnumerable items
-    );
-
-    [Cutout.Template(EnumerableLiteralTemplate)]
-    private static partial void RenderEnumerableLiteral(
-        this StringBuilder builder,
-        string elementType,
         IEnumerable items
     );
 
@@ -327,14 +332,6 @@ internal static partial class Serializer
         string keyType,
         string valueType,
         IDictionary entries
-    );
-
-    [Cutout.Template(ImmutableArrayLiteralTemplate)]
-    private static partial void RenderImmutableArrayLiteral(
-        this StringBuilder builder,
-        string immutableArrayName,
-        string elementType,
-        IEnumerable items
     );
 
     [Cutout.Template(ImmutableDictionaryLiteralTemplate)]
@@ -347,15 +344,10 @@ internal static partial class Serializer
     );
 
     // A plain C# helper, not a template: {% call %} invokes it with the builder
-    // the template writes into. A bare null is ambiguous between Create<T>(T)
-    // and Create<T>(params T[]), and the array overload would drop the element,
-    // so a null element is cast to the emitted element type, which binds the
-    // single-item overload and keeps the null in the frozen collection.
-    private static void RenderCollectionItems(
-        StringBuilder builder,
-        IEnumerable items,
-        string elementType
-    )
+    // the template writes into. A null element is written as null: the compiler
+    // converts the element to the declared element type, and a collection
+    // expression does so without the overload ambiguity Create has.
+    private static void RenderCollectionItems(StringBuilder builder, IEnumerable items)
     {
         var first = true;
         foreach (var item in items)
@@ -366,7 +358,7 @@ internal static partial class Serializer
             }
 
             first = false;
-            builder.Append(item is null ? "(" + elementType + ")null" : SerializeValue(item));
+            builder.Append(SerializeValue(item));
         }
     }
 
@@ -406,66 +398,12 @@ internal static partial class Serializer
         }
     }
 
-    private static string SerializeImmutableList(object value)
-    {
-        if (value is IDictionary)
-        {
-            throw new NotSupportedException(
-                "a read-only list result of type '"
-                    + TypeName(value.GetType())
-                    + "' is a dictionary"
-            );
-        }
-
-        if (value is not IEnumerable enumerable)
-        {
-            throw new NotSupportedException(
-                "a read-only collection result of type '"
-                    + TypeName(value.GetType())
-                    + "' does not enumerate"
-            );
-        }
-
-        var elementType = ImmutableListElementType(value);
-        var builder = new StringBuilder();
-        builder.RenderImmutableArrayLiteral(ImmutableArrayName, TypeName(elementType), enumerable);
-        return builder.ToString();
-    }
-
-    // The element type comes from the value, not the declaration: the declared
-    // type argument and the runtime element type agree for every type that
-    // passes CanSerialize, and the runtime one is what the elements serialize
-    // as. A string is the exception worth naming: it is the one primitive that
-    // enumerates, and a method declared IReadOnlyList<char> may freeze one.
-    private static Type ImmutableListElementType(object value)
-    {
-        if (value is string)
-        {
-            return typeof(char);
-        }
-
-        var type = value.GetType();
-        if (type.IsArray)
-        {
-            return type.GetElementType()!;
-        }
-
-        if (type.IsGenericType)
-        {
-            return type.GetGenericArguments()[0];
-        }
-
-        throw new NotSupportedException(
-            "a read-only collection result of type '" + TypeName(type) + "' has no element type"
-        );
-    }
-
     private static string SerializeImmutableDictionary(object value)
     {
         if (value is not IDictionary dictionary)
         {
             throw new NotSupportedException(
-                "a read-only dictionary result of type '"
+                "a collection result of type '"
                     + TypeName(value.GetType())
                     + "' is not a dictionary"
             );
@@ -615,20 +553,6 @@ internal static partial class Serializer
     {
         var token = SyntaxFactory.ParseToken(name);
         return SyntaxFacts.IsReservedKeyword(token.Kind()) ? "@" + name : name;
-    }
-
-    private static string SerializeArray(Array array, Type elementType)
-    {
-        var builder = new StringBuilder();
-        builder.RenderArrayLiteral(TypeName(elementType), array);
-        return builder.ToString();
-    }
-
-    private static string SerializeEnumerable(IEnumerable enumerable, Type elementType)
-    {
-        var builder = new StringBuilder();
-        builder.RenderEnumerableLiteral(TypeName(elementType), enumerable);
-        return builder.ToString();
     }
 
     private static string SerializeDictionary(IDictionary dictionary, Type keyType, Type valueType)

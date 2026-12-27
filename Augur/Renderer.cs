@@ -63,23 +63,30 @@ internal readonly record struct Invocation(
 
 /// <summary>
 /// The literal form a frozen collection takes, chosen by the declared return
-/// type. A read-only declaration freezes the value as an immutable literal, so
-/// a caller cannot mutate what the interceptor presented as frozen, whatever
-/// mutable collection the method actually returned.
+/// type. A frozen list is written as a collection expression and the compiler
+/// selects the type from the declared return type; a frozen dictionary is
+/// written as an ImmutableDictionary literal. Either way a caller gets what
+/// the declaration promises, whatever collection the method returned.
 /// </summary>
 internal enum FrozenSurface
 {
     /// <summary>The declared type says nothing: serialize by the value's own type.</summary>
     Runtime,
 
-    /// <summary>The declared type is IReadOnlyList&lt;T&gt;: freeze as an ImmutableArray literal.</summary>
-    ReadOnlyList,
+    /// <summary>
+    /// The declaration promises a frozen list - IReadOnlyList&lt;T&gt;,
+    /// IReadOnlyCollection&lt;T&gt;, ImmutableArray&lt;T&gt;,
+    /// ImmutableList&lt;T&gt; or ImmutableHashSet&lt;T&gt;: freeze as a
+    /// collection expression the compiler types by the declaration.
+    /// </summary>
+    FrozenList,
 
     /// <summary>
-    /// The declared type is IReadOnlyDictionary&lt;K, V&gt;: freeze as an
-    /// ImmutableDictionary literal.
+    /// The declaration promises a frozen dictionary -
+    /// IReadOnlyDictionary&lt;K, V&gt; or ImmutableDictionary&lt;K, V&gt;: freeze
+    /// as an ImmutableDictionary literal.
     /// </summary>
-    ReadOnlyDictionary,
+    FrozenDictionary,
 }
 
 /// <summary>

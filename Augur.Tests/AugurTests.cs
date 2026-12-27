@@ -3438,7 +3438,7 @@ public class AugurTests
         Assert.Contains("True\nTrue\nTrue\nTrue\nTrue\n0", output, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "Read-only list results are generated as immutable literals")]
+    [Fact(DisplayName = "Read-only list results are generated as collection expressions")]
     public Task Case91()
     {
         var source = """
@@ -3630,7 +3630,7 @@ public class AugurTests
         Assert.Contains("3\n2\nFalse\nimmutable", output, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "A read-only result without System.Collections.Immutable is reported")]
+    [Fact(DisplayName = "A frozen dictionary without System.Collections.Immutable is reported")]
     public void Case96()
     {
         var source = """
@@ -3640,14 +3640,15 @@ public class AugurTests
             public static class Catalog
             {
                 [CompileTime]
-                public static IReadOnlyList<string> Tags() => new List<string> { "a" };
+                public static IReadOnlyDictionary<string, int> Portions()
+                    => new Dictionary<string, int> { ["a"] = 1 };
             }
 
             public class Program
             {
                 public static void Main()
                 {
-                    System.Console.WriteLine(string.Join(",", Catalog.Tags()));
+                    System.Console.WriteLine(Catalog.Portions()["a"]);
                 }
             }
             """;
@@ -3663,7 +3664,7 @@ public class AugurTests
         Assert.Equal(new[] { "CompileTimeAttribute.g.cs" }, HintNames(result));
     }
 
-    [Fact(DisplayName = "A read-only domain freezes its entries as immutable literals")]
+    [Fact(DisplayName = "A read-only domain freezes its entries as collection expressions")]
     public Task Case97()
     {
         var source = """
@@ -3726,5 +3727,101 @@ public class AugurTests
 
         var output = RunConsumer(source);
         Assert.Contains("1,2\nimmutable", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Declared frozen collection types freeze as their own literal")]
+    public Task Case99()
+    {
+        var source = """
+            using Augur;
+            using System.Collections.Generic;
+            using System.Collections.Immutable;
+
+            public static class Frozen
+            {
+                // A frozen declaration has a frozen body: the method's return
+                // type admits no other conversion, so the body builds the
+                // frozen type itself and Augur freezes it as the declaration
+                // promises.
+                [CompileTime]
+                public static ImmutableArray<int> Array() => ImmutableArray.Create(1, 2);
+
+                [CompileTime]
+                public static ImmutableList<string> List() => ImmutableList.Create("a", "b");
+
+                [CompileTime]
+                public static ImmutableHashSet<int> Set() => ImmutableHashSet.Create(3);
+
+                [CompileTime]
+                public static ImmutableDictionary<string, int> Dictionary()
+                    => ImmutableDictionary<string, int>.Empty.Add("a", 1);
+
+                // A read-only declaration, however: the body builds a List and
+                // the compiler selects a read-only type for the declaration.
+                [CompileTime]
+                public static IReadOnlyCollection<int> Collection() => new List<int> { 4, 5 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(string.Join(",", Frozen.Array()));
+                    System.Console.WriteLine(string.Join(",", Frozen.List()));
+                    System.Console.WriteLine(string.Join(",", Frozen.Set()));
+                    System.Console.WriteLine(Frozen.Dictionary()["a"]);
+                    System.Console.WriteLine(string.Join(",", Frozen.Collection()));
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "Declared frozen collection results are frozen per call site")]
+    public void Case100()
+    {
+        var source = """
+            using Augur;
+            using System;
+            using System.Collections.Generic;
+            using System.Collections.Immutable;
+
+            public static class Frozen
+            {
+                [CompileTime]
+                public static ImmutableArray<int> Array() => ImmutableArray.Create(1, 2);
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var first = Frozen.Array();
+                    var second = Frozen.Array();
+                    Console.WriteLine(string.Join(",", first) + "|" + string.Join(",", second));
+
+                    // Each call site gets its own instance.
+                    Console.WriteLine(ReferenceEquals(first, second));
+
+                    // The frozen value is an ImmutableArray, not a List, so a
+                    // caller reaching past the declaration throws instead.
+                    try
+                    {
+                        ((List<int>)(object)first).Add(3);
+                        Console.WriteLine("mutable");
+                    }
+                    catch (InvalidCastException)
+                    {
+                        Console.WriteLine("immutable");
+                    }
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("1,2|1,2", output, StringComparison.Ordinal);
+        Assert.Contains("\nFalse\n", output, StringComparison.Ordinal);
+        Assert.Contains("immutable", output, StringComparison.Ordinal);
     }
 }

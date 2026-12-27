@@ -10,7 +10,7 @@ namespace Augur.Interceptors
         [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "rmYt/HvSKeqYBbnnQ9yyWaoDAAA=")]
         public static global::System.Collections.Generic.IReadOnlyList<string> Tags_CompileTime0()
         {
-            return global::System.Collections.Immutable.ImmutableArray.Create<string>();
+            return [];
         }
 
     }

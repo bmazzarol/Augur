@@ -6,18 +6,24 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
-* Read-only collections freeze as immutable literals. A `[CompileTime]` method
-  declared to return `IReadOnlyList<T>` or `IReadOnlyDictionary<K, V>` is
-  frozen as an `ImmutableArray` or `ImmutableDictionary` literal at each call
-  site - when the body returned a collection Augur can freeze; a
-  `SortedDictionary<K, V>` is still reported by `AUGUR003` - so a caller cannot
-  mutate the frozen collection itself. The immutability is the outer
-  collection's: nested collections inside it stay mutable. Each call site
-  still gets its own instance, except an empty read-only dictionary, which is
-  the shared immutable `ImmutableDictionary.Empty` - nothing to corrupt. A
+* Frozen collections freeze as collection expressions. A `[CompileTime]`
+  method declared to return a read-only collection - `IReadOnlyList<T>`,
+  `IReadOnlyCollection<T>` or `IReadOnlyDictionary<K, V>` - or one of the
+  frozen collection types - `ImmutableArray<T>`, `ImmutableList<T>`,
+  `ImmutableHashSet<T>` or `ImmutableDictionary<K, V>` - is frozen as a
+  collection expression at each call site, and the compiler selects the type
+  from the declaration: a read-only list declaration freezes as a read-only
+  array, and a frozen collection declaration freezes as itself. A body that
+  already returned one of the frozen collection types freezes through the
+  same paths instead of `AUGUR003`. A frozen dictionary keeps the
+  `ImmutableDictionary` literal shape, because a collection expression
+  cannot target `IReadOnlyDictionary`, which is not constructible: a
   compilation without `System.Collections.Immutable`, as a netstandard2.0 or
   .NET Framework host may have, is reported by the new `AUGUR023` instead of
-  generating source that cannot compile.
+  generating source that cannot compile. The immutability is the outer
+  collection's - nested collections inside it stay mutable - and each call
+  site still gets its own instance, except an empty frozen dictionary, which
+  is the shared immutable `ImmutableDictionary.Empty`: nothing to corrupt.
 * Enums freeze. A `[CompileTime]` method returning an enum is frozen to the
   member name at each call site, so `WhichMode(3)` becomes `Mode.On` in the
   generated source. A value that names no member - a cast, or a combination of
