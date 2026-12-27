@@ -163,18 +163,10 @@ internal static class Serializer
             return "null";
         }
 
-        // The declared surface wins over the value's own type: a method that
-        // returns IReadOnlyList<T> freezes an immutable literal even when the
-        // body built a List<T> or an array, so a caller cannot mutate what the
-        // interceptor presented as frozen.
-        if (surface == FrozenSurface.ReadOnlyList)
+        var surfaced = SerializeSurface(value, surface);
+        if (surfaced is not null)
         {
-            return SerializeImmutableList(value);
-        }
-
-        if (surface == FrozenSurface.ReadOnlyDictionary)
-        {
-            return SerializeImmutableDictionary(value);
+            return surfaced;
         }
 
         var type = value.GetType();
@@ -191,16 +183,7 @@ internal static class Serializer
 
         if (type.IsArray)
         {
-            if (type.GetArrayRank() > 1)
-            {
-                throw new NotSupportedException(
-                    "a rank "
-                        + type.GetArrayRank().ToString(CultureInfo.InvariantCulture)
-                        + " array has no literal form"
-                );
-            }
-
-            return SerializeArray((Array)value, type.GetElementType()!);
+            return SerializeArrayValue(value, type);
         }
 
         // The date and time types have no literal form, but DateTime, TimeSpan
@@ -216,29 +199,73 @@ internal static class Serializer
 
         if (type.IsGenericType)
         {
-            var definition = type.GetGenericTypeDefinition();
-            var arguments = type.GetGenericArguments();
+            return SerializeGenericCollection(value, type);
+        }
 
-            if (
-                definition == typeof(List<>)
-                || definition == typeof(IList<>)
-                || definition == typeof(IReadOnlyList<>)
-                || definition == typeof(IEnumerable<>)
-                || definition == typeof(ICollection<>)
-                || definition == typeof(IReadOnlyCollection<>)
-            )
-            {
-                return SerializeEnumerable((IEnumerable)value, arguments[0]);
-            }
+        throw new NotSupportedException(
+            $"Cannot serialize a value of type '{TypeName(type)}' into C# source"
+        );
+    }
 
-            if (
-                definition == typeof(Dictionary<,>)
-                || definition == typeof(IDictionary<,>)
-                || definition == typeof(IReadOnlyDictionary<,>)
-            )
-            {
-                return SerializeDictionary((IDictionary)value, arguments[0], arguments[1]);
-            }
+    // The declared surface wins over the value's own type: a method that
+    // returns IReadOnlyList<T> freezes an immutable literal even when the body
+    // built a List<T> or an array, so a caller cannot mutate what the
+    // interceptor presented as frozen. A runtime surface returns null, and the
+    // value is serialized by its own type.
+    // A rank 2 or higher array has no literal form: there is nothing to write
+    // back that recreates the same shape, so the generator refuses it here
+    // instead of throwing while serializing.
+    private static string SerializeArrayValue(object value, Type type)
+    {
+        if (type.GetArrayRank() > 1)
+        {
+            throw new NotSupportedException(
+                "a rank "
+                    + type.GetArrayRank().ToString(CultureInfo.InvariantCulture)
+                    + " array has no literal form"
+            );
+        }
+
+        return SerializeArray((Array)value, type.GetElementType()!);
+    }
+
+    private static string? SerializeSurface(object value, FrozenSurface surface)
+    {
+        return surface switch
+        {
+            FrozenSurface.ReadOnlyList => SerializeImmutableList(value),
+            FrozenSurface.ReadOnlyDictionary => SerializeImmutableDictionary(value),
+            _ => null,
+        };
+    }
+
+    // A generic collection is written as the mutable literal of its own type.
+    // The read-only surface is decided before the runtime type is consulted,
+    // so a value that reaches here has no read-only declaration behind it.
+    private static string SerializeGenericCollection(object value, Type type)
+    {
+        var definition = type.GetGenericTypeDefinition();
+        var arguments = type.GetGenericArguments();
+
+        if (
+            definition == typeof(List<>)
+            || definition == typeof(IList<>)
+            || definition == typeof(IReadOnlyList<>)
+            || definition == typeof(IEnumerable<>)
+            || definition == typeof(ICollection<>)
+            || definition == typeof(IReadOnlyCollection<>)
+        )
+        {
+            return SerializeEnumerable((IEnumerable)value, arguments[0]);
+        }
+
+        if (
+            definition == typeof(Dictionary<,>)
+            || definition == typeof(IDictionary<,>)
+            || definition == typeof(IReadOnlyDictionary<,>)
+        )
+        {
+            return SerializeDictionary((IDictionary)value, arguments[0], arguments[1]);
         }
 
         throw new NotSupportedException(
@@ -294,7 +321,7 @@ internal static class Serializer
             builder.Append(SerializeValue(item, FrozenSurface.Runtime));
         }
 
-        builder.Append(")");
+        builder.Append(')');
         return builder.ToString();
     }
 
@@ -341,7 +368,7 @@ internal static class Serializer
         var arguments = type.GetGenericArguments();
         var builder = new StringBuilder();
         builder.Append(ImmutableDictionaryName);
-        builder.Append("<");
+        builder.Append('<');
         builder.Append(TypeName(arguments[0]));
         builder.Append(", ");
         builder.Append(TypeName(arguments[1]));
@@ -356,7 +383,7 @@ internal static class Serializer
             builder.Append(SerializeValue(entry.Key, FrozenSurface.Runtime));
             builder.Append(", ");
             builder.Append(SerializeValue(entry.Value, FrozenSurface.Runtime));
-            builder.Append(")");
+            builder.Append(')');
         }
 
         return builder.ToString();
