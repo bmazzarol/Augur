@@ -314,30 +314,27 @@ internal static partial class Serializer
     {
         if (IsRecord(type))
         {
-            return type
-                .GetFields(DeclaredStateBindingFlags)
+            return type.GetFields(DeclaredStateBindingFlags)
                 .Where(IsBackingField)
-                .Select(
-                    field =>
-                        new StateMember(
-                            Unmangle(field.Name),
-                            field.FieldType,
-                            Settable: false,
-                            field
-                        )
-                )
+                .Select(field => new StateMember(
+                    Unmangle(field.Name),
+                    field.FieldType,
+                    Settable: false,
+                    field
+                ))
                 .ToArray();
         }
 
         var members = new List<StateMember>();
         foreach (var field in type.GetFields(DeclaredStateBindingFlags).Where(f => f.IsPublic))
         {
-            members.Add(
-                new StateMember(field.Name, field.FieldType, !field.IsInitOnly, field)
-            );
+            members.Add(new StateMember(field.Name, field.FieldType, !field.IsInitOnly, field));
         }
 
-        foreach (var property in type.GetProperties(DeclaredStateBindingFlags).Where(HasPublicAccessorPair))
+        foreach (
+            var property in type.GetProperties(DeclaredStateBindingFlags)
+                .Where(HasPublicAccessorPair)
+        )
         {
             if (IsRecordScaffolding(property))
             {
@@ -378,16 +375,15 @@ internal static partial class Serializer
 
         hidden.AddRange(
             type.GetProperties(DeclaredStateBindingFlags)
-                .Where(property => !HasPublicAccessorPair(property) && !IsRecordScaffolding(property))
-                .Select(
-                    property =>
-                        new StateMember(
-                            property.Name,
-                            property.PropertyType,
-                            Settable: false,
-                            property
-                        )
+                .Where(property =>
+                    !HasPublicAccessorPair(property) && !IsRecordScaffolding(property)
                 )
+                .Select(property => new StateMember(
+                    property.Name,
+                    property.PropertyType,
+                    Settable: false,
+                    property
+                ))
         );
 
         return hidden.ToArray();
@@ -417,8 +413,7 @@ internal static partial class Serializer
     private static bool IsBackingField(FieldInfo field) =>
         field.Name.EndsWith("k__BackingField", StringComparison.Ordinal);
 
-    private static string Unmangle(string name) =>
-        name.Substring(1, name.IndexOf('>') - 1);
+    private static string Unmangle(string name) => name.Substring(1, name.IndexOf('>') - 1);
 
     private static bool HasPublicAccessorPair(PropertyInfo property) =>
         property.GetIndexParameters().Length == 0
@@ -437,7 +432,6 @@ internal static partial class Serializer
         member.Member is FieldInfo field
             ? field.GetValue(value)
             : ((PropertyInfo)member.Member).GetValue(value);
-
 
     /// <summary>
     /// Serializes <paramref name="value" /> into a C# expression. A failure is
@@ -601,12 +595,7 @@ internal static partial class Serializer
     // A struct's readonly fields have no initializer form, so a constructor
     // that takes them reproduces the state; any remaining settable members go
     // through an object initializer.
-    private static void RenderStruct(
-        StringBuilder builder,
-        object value,
-        Type type,
-        string path
-    )
+    private static void RenderStruct(StringBuilder builder, object value, Type type, string path)
     {
         var members = StateMembers(type);
         var settable = members.Where(member => member.Settable).ToArray();
@@ -691,7 +680,12 @@ internal static partial class Serializer
 
             first = false;
             builder.Append(member.Name + " = ");
-            RenderValue(builder, ReadState(member, value), FrozenSurface.Runtime, JoinPath(path, member.Name));
+            RenderValue(
+                builder,
+                ReadState(member, value),
+                FrozenSurface.Runtime,
+                JoinPath(path, member.Name)
+            );
         }
     }
 
@@ -724,11 +718,19 @@ internal static partial class Serializer
                 builder.Append(", ");
             }
 
-            var member = members.Single(
-                candidate =>
-                    string.Equals(candidate.Name, parameters[i].Name, StringComparison.OrdinalIgnoreCase)
+            var member = members.Single(candidate =>
+                string.Equals(
+                    candidate.Name,
+                    parameters[i].Name,
+                    StringComparison.OrdinalIgnoreCase
+                )
             );
-            RenderValue(builder, ReadState(member, value), FrozenSurface.Runtime, JoinPath(path, member.Name));
+            RenderValue(
+                builder,
+                ReadState(member, value),
+                FrozenSurface.Runtime,
+                JoinPath(path, member.Name)
+            );
         }
 
         builder.Append(')');
@@ -747,7 +749,10 @@ internal static partial class Serializer
             if (
                 parameters
                     .Select(parameter => parameter.Name)
-                    .SequenceEqual(members.Select(member => member.Name), StringComparer.OrdinalIgnoreCase)
+                    .SequenceEqual(
+                        members.Select(member => member.Name),
+                        StringComparer.OrdinalIgnoreCase
+                    )
             )
             {
                 return ctor;

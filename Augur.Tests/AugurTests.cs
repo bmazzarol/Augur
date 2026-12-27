@@ -2348,7 +2348,10 @@ public class AugurTests
 
         // The refusal names the offending member, not just the type.
         Assert.Contains("Id", diagnostic.GetMessage(), StringComparison.Ordinal);
-        Assert.DoesNotContain(diagnostics, d => string.Equals(d.Id, "AD0001", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            diagnostics,
+            d => string.Equals(d.Id, "AD0001", StringComparison.Ordinal)
+        );
     }
 
     [Fact(DisplayName = "Private target is rejected with AUGUR015")]

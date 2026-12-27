@@ -11,8 +11,8 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   a tuple as a tuple literal, a record struct as a constructor expression, a
   struct as an object initializer or a constructor expression, and a class as
   an object initializer over its public settable state. `AUGUR003` now names
-  the member a literal cannot reproduce - a private field, a get-only property
-  - instead of refusing the whole type. A frozen mutable value - a class, or a
+  the member a literal cannot reproduce - a private field, a get-only property,
+  instead of refusing the whole type. A frozen mutable value - a class, or a
   struct with mutable fields - gets its own literal at each call site; an
   immutable one - a readonly record struct, a tuple of immutable items - is
   shared.
