@@ -3286,4 +3286,128 @@ public class AugurTests
             hintName => hintName.Contains("Calc.Double", StringComparison.Ordinal)
         );
     }
+
+    [Fact(DisplayName = "A DateTime return freezes as a ticks literal")]
+    public Task Case89()
+    {
+        var source = """
+            using System;
+            using Augur;
+
+            public static class Schedule
+            {
+                [CompileTime]
+                public static DateTime Deadline() =>
+                    new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc);
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Schedule.Deadline());
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "The date and time types round-trip through the frozen value")]
+    public void Case90()
+    {
+        var source = """
+            using System;
+            using Augur;
+
+            public static class Clock
+            {
+                // The original methods set this when they run at runtime; a
+                // frozen call site never runs them, so the counter stays zero.
+                public static int Runs;
+
+                [CompileTime]
+                public static DateTime Deadline()
+                {
+                    Runs++;
+                    return new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc)
+                        .AddTicks(1234567);
+                }
+
+                [CompileTime]
+                public static TimeSpan Gap()
+                {
+                    Runs++;
+                    return TimeSpan.FromHours(2.5);
+                }
+
+                [CompileTime]
+                public static DateOnly Day()
+                {
+                    Runs++;
+                    return new DateOnly(2020, 1, 1);
+                }
+
+                [CompileTime]
+                public static TimeOnly TimeOfDay()
+                {
+                    Runs++;
+                    return TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5));
+                }
+
+                [CompileTime]
+                public static DateTimeOffset Moment()
+                {
+                    Runs++;
+                    return new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2));
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var frozen = Clock.Deadline();
+                    var computed = new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc)
+                        .AddTicks(1234567);
+                    var gap = Clock.Gap();
+                    var day = Clock.Day();
+                    var timeOfDay = Clock.TimeOfDay();
+                    var moment = Clock.Moment();
+
+                    Console.WriteLine(frozen);
+                    Console.WriteLine(computed);
+                    Console.WriteLine(gap);
+                    Console.WriteLine(day);
+                    Console.WriteLine(timeOfDay);
+                    Console.WriteLine(moment);
+                    Console.WriteLine(
+                        frozen == computed
+                            && frozen.Kind == DateTimeKind.Utc
+                            && frozen.Ticks == computed.Ticks
+                    );
+                    Console.WriteLine(
+                        gap == TimeSpan.FromHours(2.5) && gap.Ticks == 90000000000
+                    );
+                    Console.WriteLine(day == new DateOnly(2020, 1, 1));
+                    Console.WriteLine(
+                        timeOfDay
+                            == TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5))
+                            && timeOfDay.Ticks == 90000000000
+                    );
+                    Console.WriteLine(
+                        moment
+                            == new DateTimeOffset(
+                                2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2)
+                            )
+                            && moment.Offset == TimeSpan.FromHours(2)
+                    );
+                    Console.WriteLine(Clock.Runs);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("True\nTrue\nTrue\nTrue\nTrue\n0", output, StringComparison.Ordinal);
+    }
 }

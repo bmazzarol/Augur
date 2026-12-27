@@ -3,21 +3,24 @@
 **Severity:** error - the build fails.
 
 Augur runs the method in the compiler and writes the result back into your source
-as a literal. It can write primitives, `string`, `char`, `null`, enums, and
-collections of those. Anything else has no literal form it can trust.
+as a literal. It can write primitives, `string`, `char`, `null`, enums, the date
+and time types, and collections of those. Anything else has no literal form it
+can trust.
 
 ```csharp
 using Augur;
 
+public readonly record struct Point(int X, int Y);
+
 [CompileTime]
-public static DateTime Now()
+public static Point Origin()
 {
-    return DateTime.UtcNow; // AUGUR003
+    return new Point(0, 0); // AUGUR003
 }
 ```
 
 ```text
-error AUGUR003: [CompileTime] method 'Now' returns 'System.DateTime' which cannot be serialized to C# source. Supported types are the primitives, string, char, enums and collections of them.
+error AUGUR003: [CompileTime] method 'Origin' returns 'Point' which cannot be serialized to C# source. Supported types are the primitives, string, char, enums, the date and time types and collections of them.
 ```
 
 ## Supported return types
@@ -28,15 +31,17 @@ error AUGUR003: [CompileTime] method 'Now' returns 'System.DateTime' which canno
 | Text | `string`, `char` |
 | Logic | `bool` |
 | Enum | `Mode`, `DayOfWeek`, `[Flags] Access` |
+| Date and time | `DateTime`, `TimeSpan`, `DateOnly`, `TimeOnly`, `DateTimeOffset` |
 | Nullable | `int?`, `string?`, `Mode?` |
 | Collections | `List<int>`, `IReadOnlyList<string>`, `Dictionary<string, int>` |
 
 The element type of a collection has to be supported too, so
-`List<DateTime>` is refused as well.
+`List<Point>` is refused as well.
 
 ## Fix
 
-Return something the compiler can write down. A `DateTime` becomes a string:
+Return something the compiler can write down. A custom type becomes its parts,
+or a string that says the same thing:
 
 ```csharp
 [CompileTime]

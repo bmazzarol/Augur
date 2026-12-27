@@ -49,14 +49,15 @@ internal static class Serializer
 
     /// <summary>
     /// Whether a value of <paramref name="type" /> can be written as a C#
-    /// literal. Primitives, strings, chars, enums, and lists, dictionaries and
-    /// arrays of those types are supported; anything else is not.
+    /// literal. Primitives, strings, chars, enums, the date and time types, and
+    /// lists, dictionaries and arrays of those types are supported; anything
+    /// else is not.
     /// </summary>
     /// <param name="type">The type to check.</param>
     /// <returns>True when <see cref="Serialize" /> can handle the type.</returns>
     public static bool CanSerialize(Type type)
     {
-        if (IsPrimitive(type))
+        if (IsPrimitive(type) || IsDateAndTime(type))
         {
             return true;
         }
@@ -174,6 +175,17 @@ internal static class Serializer
             }
 
             return SerializeArray((Array)value, type.GetElementType()!);
+        }
+
+        // The date and time types have no literal form, but DateTime, TimeSpan
+        // and TimeOnly recreate exactly from their tick count, and DateOnly and
+        // DateTimeOffset from their parts, so the constructor forms keep every
+        // digit and DateTimeKind and the offset survive a round trip. The
+        // calendar constructors would silently drop sub-millisecond ticks.
+        var serializedDateAndTime = SerializeDateAndTime(value, type);
+        if (serializedDateAndTime is not null)
+        {
+            return serializedDateAndTime;
         }
 
         if (type.IsGenericType)
@@ -431,6 +443,90 @@ internal static class Serializer
             || type == typeof(decimal)
             || type == typeof(char)
             || type == typeof(string);
+    }
+
+    // The generator compiles against netstandard2.0, where DateOnly and
+    // TimeOnly are not part of the surface, so the date and time types are
+    // dispatched by name and the two that cannot be named in source are read
+    // through reflection. The runtime that produced the frozen value has them.
+    // A name alone is not identity: a custom type can share a framework type's
+    // full name, and its parts would not be the ones the literal assumes, so
+    // the assembly the nameable members come from has to match too.
+    private static bool IsDateAndTime(Type type)
+    {
+        return (
+            type.FullName
+                is "System.DateTime"
+                    or "System.TimeSpan"
+                    or "System.DateTimeOffset"
+                    or "System.DateOnly"
+                    or "System.TimeOnly"
+            && type.Assembly == typeof(DateTime).Assembly
+        );
+    }
+
+    private static string? SerializeDateAndTime(object value, Type type)
+    {
+        switch (type.FullName)
+        {
+            case "System.DateTime":
+                var moment = (DateTime)value;
+                return (
+                    "new global::System.DateTime("
+                    + moment.Ticks.ToString(CultureInfo.InvariantCulture)
+                    + "L, global::System.DateTimeKind."
+                    + moment.Kind.ToString()
+                    + ")"
+                );
+
+            case "System.TimeSpan":
+                return (
+                    "new global::System.TimeSpan("
+                    + ((TimeSpan)value).Ticks.ToString(CultureInfo.InvariantCulture)
+                    + "L)"
+                );
+
+            case "System.DateTimeOffset":
+                var offsetMoment = (DateTimeOffset)value;
+                return (
+                    "new global::System.DateTimeOffset("
+                    + offsetMoment.Ticks.ToString(CultureInfo.InvariantCulture)
+                    + "L, new global::System.TimeSpan("
+                    + offsetMoment.Offset.Ticks.ToString(CultureInfo.InvariantCulture)
+                    + "L))"
+                );
+
+            case "System.DateOnly":
+                return (
+                    "new global::System.DateOnly("
+                    + ReadLong(value, "Year").ToString(CultureInfo.InvariantCulture)
+                    + ", "
+                    + ReadLong(value, "Month").ToString(CultureInfo.InvariantCulture)
+                    + ", "
+                    + ReadLong(value, "Day").ToString(CultureInfo.InvariantCulture)
+                    + ")"
+                );
+
+            case "System.TimeOnly":
+                return (
+                    "new global::System.TimeOnly("
+                    + ReadLong(value, "Ticks").ToString(CultureInfo.InvariantCulture)
+                    + "L)"
+                );
+
+            default:
+                return null;
+        }
+    }
+
+    private static long ReadLong(object value, string propertyName)
+    {
+        // Unboxing casts only to the exact type, and the properties differ
+        // (DateOnly parts are int, TimeOnly ticks are long), so convert.
+        return Convert.ToInt64(
+            value.GetType().GetProperty(propertyName)!.GetValue(value),
+            CultureInfo.InvariantCulture
+        );
     }
 
     private static string TypeName(Type type)
