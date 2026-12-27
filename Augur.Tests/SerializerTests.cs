@@ -266,6 +266,17 @@ public class SerializerTests
             "global::System.Collections.Immutable.ImmutableArray.Create<char>('a', 'b')",
             Serialize("ab", FrozenSurface.ReadOnlyList)
         );
+        // A bare null is ambiguous between Create<T>(T) and Create<T>(params
+        // T[]), so a null element is cast to the emitted element type; the
+        // cast keeps the element instead of dropping it.
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableArray.Create<string>((string)null)",
+            Serialize(new List<string> { null }, FrozenSurface.ReadOnlyList)
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableArray.Create<string>(\"a\", (string)null)",
+            Serialize(new List<string> { "a", null }, FrozenSurface.ReadOnlyList)
+        );
         Assert.Equal(
             "global::System.Collections.Immutable.ImmutableArray.Create<global::System.Collections.Generic.List<int>>(new global::System.Collections.Generic.List<int> { 1 })",
             Serialize(new List<List<int>> { new List<int> { 1 } }, FrozenSurface.ReadOnlyList)

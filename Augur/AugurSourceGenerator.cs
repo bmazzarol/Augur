@@ -1368,7 +1368,11 @@ namespace Augur
         var entries = new List<string>();
         foreach (var element in table)
         {
-            if (Serializer.Serialize(element).Try(out var entry))
+            // The declared surface applies to domain entries too: a method
+            // declared IReadOnlyList<T> or IReadOnlyDictionary<K, V> freezes
+            // every entry of its table as an immutable literal, exactly as a
+            // single frozen value does.
+            if (Serializer.Serialize(element, target.Surface).Try(out var entry))
             {
                 entries.Add(entry);
             }

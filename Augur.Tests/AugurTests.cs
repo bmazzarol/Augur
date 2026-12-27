@@ -3662,4 +3662,69 @@ public class AugurTests
         // attribute file the generator always injects is the only one left.
         Assert.Equal(new[] { "CompileTimeAttribute.g.cs" }, HintNames(result));
     }
+
+    [Fact(DisplayName = "A read-only domain freezes its entries as immutable literals")]
+    public Task Case97()
+    {
+        var source = """
+            using Augur;
+            using System.Collections.Generic;
+
+            public static class Grid
+            {
+                [CompileTime(0, 1)]
+                public static IReadOnlyList<int> Row(int n) => new List<int> { n, n * 2 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(string.Join(",", Grid.Row(1)));
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "A read-only domain entry cannot be mutated")]
+    public void Case98()
+    {
+        var source = """
+            using Augur;
+            using System;
+            using System.Collections.Generic;
+
+            public static class Grid
+            {
+                [CompileTime(0, 1)]
+                public static IReadOnlyList<int> Row(int n) => new List<int> { n, n * 2 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var row = Grid.Row(1);
+                    Console.WriteLine(string.Join(",", row));
+
+                    // The domain entries are immutable literals too, so the
+                    // cast a mutable literal used to accept throws instead.
+                    try
+                    {
+                        ((List<int>)row).Add(99);
+                        Console.WriteLine("mutable");
+                    }
+                    catch (InvalidCastException)
+                    {
+                        Console.WriteLine("immutable");
+                    }
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("1,2\nimmutable", output, StringComparison.Ordinal);
+    }
 }

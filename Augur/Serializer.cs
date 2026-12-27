@@ -318,7 +318,16 @@ internal static class Serializer
             }
 
             first = false;
-            builder.Append(SerializeValue(item, FrozenSurface.Runtime));
+
+            // A bare null is ambiguous between Create<T>(T) and Create<T>(params
+            // T[]), and the array overload would drop the element. The cast to
+            // the emitted element type binds the single-item overload and keeps
+            // the null in the frozen collection.
+            builder.Append(
+                item is null
+                    ? "(" + TypeName(elementType) + ")null"
+                    : SerializeValue(item, FrozenSurface.Runtime)
+            );
         }
 
         builder.Append(')');

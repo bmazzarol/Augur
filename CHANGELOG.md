@@ -9,11 +9,15 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 * Read-only collections freeze as immutable literals. A `[CompileTime]` method
   declared to return `IReadOnlyList<T>` or `IReadOnlyDictionary<K, V>` is
   frozen as an `ImmutableArray` or `ImmutableDictionary` literal at each call
-  site, whatever mutable collection the body returned, so a caller cannot
-  mutate what the interceptor presented as frozen. Each call site still gets
-  its own instance. A compilation without `System.Collections.Immutable`, as
-  a netstandard2.0 or .NET Framework host may have, is reported by the new
-  `AUGUR023` instead of generating source that cannot compile.
+  site - when the body returned a collection Augur can freeze; a
+  `SortedDictionary<K, V>` is still reported by `AUGUR003` - so a caller cannot
+  mutate the frozen collection itself. The immutability is the outer
+  collection's: nested collections inside it stay mutable. Each call site
+  still gets its own instance, except an empty read-only dictionary, which is
+  the shared immutable `ImmutableDictionary.Empty` - nothing to corrupt. A
+  compilation without `System.Collections.Immutable`, as a netstandard2.0 or
+  .NET Framework host may have, is reported by the new `AUGUR023` instead of
+  generating source that cannot compile.
 * Enums freeze. A `[CompileTime]` method returning an enum is frozen to the
   member name at each call site, so `WhichMode(3)` becomes `Mode.On` in the
   generated source. A value that names no member - a cast, or a combination of
