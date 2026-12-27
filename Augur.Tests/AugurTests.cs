@@ -54,8 +54,8 @@ public class AugurTests
     }
 
     // A compilation without System.Collections.Immutable, the reference a
-    // netstandard2.0 or .NET Framework host may not have. A read-only surface
-    // needs it, so the target is reported instead of frozen.
+    // netstandard2.0 or .NET Framework host may not have. A frozen dictionary
+    // surface needs it, so the target is reported instead of frozen.
     private static GeneratorDriverRunResult RunGeneratorWithoutImmutable(string source)
     {
         var references = FrameworkReferences()
@@ -3790,15 +3790,15 @@ public class AugurTests
             public static class Frozen
             {
                 [CompileTime]
-                public static ImmutableList<int> Array() => ImmutableList.Create(1, 2);
+                public static ImmutableList<int> List() => ImmutableList.Create(1, 2);
             }
 
             public class Program
             {
                 public static void Main()
                 {
-                    var first = Frozen.Array();
-                    var second = Frozen.Array();
+                    var first = Frozen.List();
+                    var second = Frozen.List();
                     Console.WriteLine(string.Join(",", first) + "|" + string.Join(",", second));
 
                     // Each call site gets its own instance. ImmutableList is a

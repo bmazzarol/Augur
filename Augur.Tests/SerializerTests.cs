@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Augur;
@@ -175,6 +176,11 @@ public class SerializerTests
 
         var defaultFrozen = Failure(default(ImmutableArray<int>), FrozenSurface.FrozenList);
         Assert.Contains("default ImmutableArray", defaultFrozen.Message, StringComparison.Ordinal);
+
+        // A dictionary whose key and value types live on no generic
+        // IDictionary is refused with a located failure, not a crash.
+        var noTypes = Failure(new Hashtable { ["a"] = 1 }, FrozenSurface.FrozenDictionary);
+        Assert.Contains("has no key and value types", noTypes.Message, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "IsMutable flags arrays and every mutable collection shape")]
@@ -322,6 +328,14 @@ public class SerializerTests
                 FrozenSurface.FrozenDictionary
             )
         );
+
+        // A non-generic type implementing IDictionary - a subclass of
+        // Dictionary<K,V> - yields its key and value types through the
+        // interface rather than crashing on empty generic arguments.
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.Add(\"a\", 1)",
+            Serialize(new MyDict { ["a"] = 1 }, FrozenSurface.FrozenDictionary)
+        );
         Assert.Equal("null", Serialize(null, FrozenSurface.FrozenDictionary));
     }
 
@@ -401,6 +415,10 @@ public class SerializerTests
     // A nested type exercises the '+' to '.' rewrite the serializer applies to
     // type names, and a type nothing can serialize exercises the refusal.
     private sealed record Payload(int Tag);
+
+    // A non-generic dictionary: its key and value types live on the inherited
+    // IDictionary<string, int>, not on the type itself.
+    private sealed class MyDict : Dictionary<string, int> { }
 
     [Fact(DisplayName = "Enums serialize to their fully qualified member name")]
     public void Case13()

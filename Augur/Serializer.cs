@@ -144,6 +144,8 @@ internal static partial class Serializer
         return CanSerializeFrozenCollection(definition, arguments);
     }
 
+    // The same four families FrozenCollectionName maps and the generator's
+    // SurfaceFor maps to a FrozenSurface; keep the three in step.
     private static bool CanSerializeFrozenCollection(Type definition, Type[] arguments)
     {
         return definition.FullName switch
@@ -356,7 +358,8 @@ internal static partial class Serializer
 
     // The literal name of a frozen collection family, or null when the
     // definition is not one. The full name carries the arity marker, so the
-    // element and value counts follow from the family.
+    // element and value counts follow from the family. CanSerializeFrozenCollection
+    // and the generator's SurfaceFor map the same four families; keep them in step.
     private static string? FrozenCollectionName(Type definition)
     {
         return definition.FullName switch
@@ -538,6 +541,23 @@ internal static partial class Serializer
 
         var type = value.GetType();
         var arguments = type.GetGenericArguments();
+
+        // A non-generic type implementing IDictionary - a subclass of
+        // Dictionary<K,V>, or a custom table - carries its key and value types
+        // on the interface rather than on itself, so read them off the generic
+        // IDictionary it implements instead of empty generic arguments.
+        if (arguments.Length != 2)
+        {
+            arguments = DictionaryInterfaceArguments(type) ?? Array.Empty<Type>();
+        }
+
+        if (arguments.Length != 2)
+        {
+            throw new NotSupportedException(
+                "a dictionary result of type '" + TypeName(type) + "' has no key and value types"
+            );
+        }
+
         var builder = new StringBuilder();
         builder.RenderImmutableDictionaryLiteral(
             ImmutableDictionaryName,
@@ -546,6 +566,24 @@ internal static partial class Serializer
             dictionary
         );
         return builder.ToString();
+    }
+
+    // The key and value types of the generic IDictionary a type implements, or
+    // null when it implements none. A frozen dictionary literal names its key
+    // and value types, so a value whose runtime type is non-generic still has
+    // to yield them - through the interface - rather than crashing on empty
+    // generic arguments.
+    private static Type[]? DictionaryInterfaceArguments(Type type)
+    {
+        foreach (var iface in type.GetInterfaces())
+        {
+            if (iface.IsGenericType && iface.GetGenericTypeDefinition() == typeof(IDictionary<,>))
+            {
+                return iface.GetGenericArguments();
+            }
+        }
+
+        return null;
     }
 
     private static string SerializeArray(Array array, Type elementType)

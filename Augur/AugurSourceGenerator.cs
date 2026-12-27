@@ -1278,10 +1278,13 @@ namespace Augur
             .Invocations.SelectMany(invocation => invocation.InterceptsAttributes)
             .ToImmutableArray();
 
-        // A frozen declaration always gets a per call site literal: the literal
-        // is immutable, but its elements may be mutable collections, and a
-        // caller who casts past the interface should not reach into a value
-        // another caller shares. Everything else follows the value's own type.
+        // A frozen declaration always gets a per call site literal, even when
+        // its contents are already immutable: the literal is immutable, but its
+        // elements may be mutable collections, and a caller who casts past the
+        // interface should not reach into a value another caller shares. The
+        // choice is deliberate for immutable contents too - Case92 and Case100
+        // pin it - so a frozen call never hands out a shared instance.
+        // Everything else follows the value's own type.
         var mutable =
             target.Surface != FrozenSurface.Runtime
             || (limited.FrozenType is not null && Serializer.IsMutable(limited.FrozenType));

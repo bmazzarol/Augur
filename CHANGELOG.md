@@ -18,12 +18,13 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   same paths instead of `AUGUR003`. A frozen dictionary keeps the
   `ImmutableDictionary` literal shape, because a collection expression
   cannot target `IReadOnlyDictionary`, which is not constructible: a
-  compilation without `System.Collections.Immutable`, as a netstandard2.0 or
-  .NET Framework host may have, is reported by the new `AUGUR023` instead of
-  generating source that cannot compile. The immutability is the outer
-  collection's - nested collections inside it stay mutable - and each call
-  site still gets its own instance, except an empty frozen dictionary, which
-  is the shared immutable `ImmutableDictionary.Empty`: nothing to corrupt.
+  compilation without `System.Collections.Immutable`, as a netstandard2.0,
+  netstandard2.1 or .NET Framework host may have, is reported by the new
+  `AUGUR023` instead of generating source that cannot compile. The
+  immutability is the outer collection's - nested collections inside it stay
+  mutable - and each call site still gets its own instance, except an empty
+  frozen dictionary, which is the shared immutable `ImmutableDictionary.Empty`:
+  nothing to corrupt.
 * Enums freeze. A `[CompileTime]` method returning an enum is frozen to the
   member name at each call site, so `WhichMode(3)` becomes `Mode.On` in the
   generated source. A value that names no member - a cast, or a combination of

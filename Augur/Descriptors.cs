@@ -209,7 +209,7 @@ internal static class Descriptors
             Category,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            description: "A frozen IReadOnlyDictionary or ImmutableDictionary result is written as an ImmutableDictionary literal so a caller cannot mutate it. ImmutableDictionary lives in System.Collections.Immutable, which a compilation targeting netstandard2.0 or .NET Framework may not reference."
+            description: "A frozen IReadOnlyDictionary or ImmutableDictionary result is written as an ImmutableDictionary literal so a caller cannot mutate it. ImmutableDictionary lives in System.Collections.Immutable, which a compilation targeting netstandard2.0, netstandard2.1 or .NET Framework may not reference."
         );
 
     /// <summary>

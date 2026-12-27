@@ -55,8 +55,8 @@ Supported:
   `IReadOnlyCollection<T>` - or a frozen list or set type freezes as a
   collection expression the compiler types by the declaration; a frozen
   dictionary declaration - `IReadOnlyDictionary<K, V>` or
-  `ImmutableDictionary<K, V>` - freezes as an `ImmutableDictionary` literal,
-  and without `System.Collections.Immutable` is reported by `AUGUR023`.
+  `ImmutableDictionary<K, V>` - freezes as an `ImmutableDictionary` literal; a
+  compilation without `System.Collections.Immutable` is reported by `AUGUR023`.
 - `[CompileTime(min, max)]`, a declared domain of arguments that builds an
   indexed lookup table for call sites Augur cannot freeze.
 
