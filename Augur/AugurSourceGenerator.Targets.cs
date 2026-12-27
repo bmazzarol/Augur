@@ -189,54 +189,81 @@ public sealed partial class AugurSourceGenerator
 
         // Constructor arguments first: positional ones fill the next free slot,
         // a name fills the slot it names.
-        foreach (var argument in arguments)
+        if (!arguments.All(argument => BindPositional(argument, semanticModel, bounds, claimed)))
         {
-            if (argument.NameEquals is not null)
-            {
-                continue;
-            }
-
-            if (!TryReadConstant(argument.Expression, semanticModel, out int value))
-            {
-                return null;
-            }
-
-            var name = argument.NameColon?.Name.ToString();
-            var slot = name is null ? NextFreeSlot(claimed) : BoundSlot(name);
-            if (slot < 0 || claimed[slot])
-            {
-                return null;
-            }
-
-            bounds[slot] = value;
-            claimed[slot] = true;
+            return null;
         }
 
         // Then the property assignments, which override what the constructor set.
         // [CompileTime(0, 3, Max = 2)] declares 0..2, not a duplicate bound.
-        foreach (var argument in arguments)
+        if (!arguments.All(argument => BindNamed(argument, semanticModel, bounds, claimed)))
         {
-            if (argument.NameEquals is null)
-            {
-                continue;
-            }
-
-            if (!TryReadConstant(argument.Expression, semanticModel, out int value))
-            {
-                return null;
-            }
-
-            var slot = BoundSlot(argument.NameEquals.Name.ToString());
-            if (slot < 0)
-            {
-                return null;
-            }
-
-            bounds[slot] = value;
-            claimed[slot] = true;
+            return null;
         }
 
         return claimed[0] && claimed[1] ? bounds : null;
+    }
+
+    // One constructor argument: a positional one fills the next free slot, a
+    // named one fills the slot it names. A named argument is skipped here; the
+    // property pass below owns those.
+    private static bool BindPositional(
+        AttributeArgumentSyntax argument,
+        SemanticModel semanticModel,
+        int[] bounds,
+        bool[] claimed
+    )
+    {
+        if (argument.NameEquals is not null)
+        {
+            return true;
+        }
+
+        if (!TryReadConstant(argument.Expression, semanticModel, out int value))
+        {
+            return false;
+        }
+
+        var name = argument.NameColon?.Name.ToString();
+        var slot = name is null ? NextFreeSlot(claimed) : BoundSlot(name);
+        if (slot < 0 || claimed[slot])
+        {
+            return false;
+        }
+
+        bounds[slot] = value;
+        claimed[slot] = true;
+        return true;
+    }
+
+    // One property assignment, which overrides what the constructor set. A
+    // positional argument is skipped here; the constructor pass above owns those.
+    private static bool BindNamed(
+        AttributeArgumentSyntax argument,
+        SemanticModel semanticModel,
+        int[] bounds,
+        bool[] claimed
+    )
+    {
+        if (argument.NameEquals is null)
+        {
+            return true;
+        }
+
+        if (!TryReadConstant(argument.Expression, semanticModel, out int value))
+        {
+            return false;
+        }
+
+        var slot = BoundSlot(argument.NameEquals.Name.ToString());
+        if (slot < 0)
+        {
+            return false;
+        }
+
+        bounds[slot] = value;
+        claimed[slot] = true;
+        return true;
     }
 
     private static int BoundSlot(string name)
@@ -636,7 +663,7 @@ public sealed partial class AugurSourceGenerator
         var result = new List<Invocation>();
         foreach (var invocation in invocations)
         {
-            var node = invocation.Tree.GetRoot().FindNode(invocation.Span);
+            var node = invocation.Tree.GetRoot(context.CancellationToken).FindNode(invocation.Span);
 
             if (invocation.InvalidArgument is not null && !target.HasDomain)
             {

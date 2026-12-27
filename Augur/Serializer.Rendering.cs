@@ -657,127 +657,96 @@ internal static partial class Serializer
         }
     }
 
+    // One renderer per primitive type: a lookup, not a chain, so adding a
+    // primitive is an entry here. The string literal form is the fallback the
+    // chain this replaced ended with.
+    private static readonly Dictionary<Type, Action<StringBuilder, object>> PrimitiveRenderers =
+        new()
+        {
+            [typeof(bool)] = (builder, value) => builder.Append((bool)value ? "true" : "false"),
+            [typeof(byte)] = (builder, value) =>
+                builder.Append("(byte)" + ((byte)value).ToString(CultureInfo.InvariantCulture)),
+            [typeof(sbyte)] = (builder, value) =>
+                builder.Append("(sbyte)" + ((sbyte)value).ToString(CultureInfo.InvariantCulture)),
+            [typeof(short)] = (builder, value) =>
+                builder.Append("(short)" + ((short)value).ToString(CultureInfo.InvariantCulture)),
+            [typeof(ushort)] = (builder, value) =>
+                builder.Append("(ushort)" + ((ushort)value).ToString(CultureInfo.InvariantCulture)),
+            [typeof(int)] = (builder, value) =>
+                builder.Append(((int)value).ToString(CultureInfo.InvariantCulture)),
+            [typeof(uint)] = (builder, value) =>
+                builder.Append(((uint)value).ToString(CultureInfo.InvariantCulture) + "u"),
+            [typeof(long)] = (builder, value) =>
+                builder.Append(((long)value).ToString(CultureInfo.InvariantCulture) + "L"),
+            [typeof(ulong)] = (builder, value) =>
+                builder.Append(((ulong)value).ToString(CultureInfo.InvariantCulture) + "UL"),
+            [typeof(float)] = RenderFloat,
+            [typeof(double)] = RenderDouble,
+            [typeof(decimal)] = (builder, value) =>
+                builder.Append(((decimal)value).ToString(CultureInfo.InvariantCulture) + "m"),
+            [typeof(char)] = (builder, value) =>
+                builder.Append(SyntaxFactory.Literal((char)value).ToString()),
+        };
+
     private static void RenderPrimitive(StringBuilder builder, object value, Type type)
     {
-        if (type == typeof(bool))
+        if (PrimitiveRenderers.TryGetValue(type, out var render))
         {
-            builder.Append((bool)value ? "true" : "false");
-            return;
-        }
-
-        if (type == typeof(byte))
-        {
-            builder.Append("(byte)" + ((byte)value).ToString(CultureInfo.InvariantCulture));
-            return;
-        }
-
-        if (type == typeof(sbyte))
-        {
-            builder.Append("(sbyte)" + ((sbyte)value).ToString(CultureInfo.InvariantCulture));
-            return;
-        }
-
-        if (type == typeof(short))
-        {
-            builder.Append("(short)" + ((short)value).ToString(CultureInfo.InvariantCulture));
-            return;
-        }
-
-        if (type == typeof(ushort))
-        {
-            builder.Append("(ushort)" + ((ushort)value).ToString(CultureInfo.InvariantCulture));
-            return;
-        }
-
-        if (type == typeof(int))
-        {
-            builder.Append(((int)value).ToString(CultureInfo.InvariantCulture));
-            return;
-        }
-
-        if (type == typeof(uint))
-        {
-            builder.Append(((uint)value).ToString(CultureInfo.InvariantCulture) + "u");
-            return;
-        }
-
-        if (type == typeof(long))
-        {
-            builder.Append(((long)value).ToString(CultureInfo.InvariantCulture) + "L");
-            return;
-        }
-
-        if (type == typeof(ulong))
-        {
-            builder.Append(((ulong)value).ToString(CultureInfo.InvariantCulture) + "UL");
-            return;
-        }
-
-        if (type == typeof(float))
-        {
-            var number = (float)value;
-            if (float.IsNaN(number))
-            {
-                builder.Append("float.NaN");
-                return;
-            }
-
-            if (float.IsPositiveInfinity(number))
-            {
-                builder.Append("float.PositiveInfinity");
-                return;
-            }
-
-            if (float.IsNegativeInfinity(number))
-            {
-                builder.Append("float.NegativeInfinity");
-                return;
-            }
-
-            // G9 round-trips every single exactly.
-            builder.Append(number.ToString("G9", CultureInfo.InvariantCulture) + "f");
-            return;
-        }
-
-        if (type == typeof(double))
-        {
-            var number = (double)value;
-            if (double.IsNaN(number))
-            {
-                builder.Append("double.NaN");
-                return;
-            }
-
-            if (double.IsPositiveInfinity(number))
-            {
-                builder.Append("double.PositiveInfinity");
-                return;
-            }
-
-            if (double.IsNegativeInfinity(number))
-            {
-                builder.Append("double.NegativeInfinity");
-                return;
-            }
-
-            // R is the shortest round-trippable representation.
-            builder.Append(number.ToString("R", CultureInfo.InvariantCulture) + "d");
-            return;
-        }
-
-        if (type == typeof(decimal))
-        {
-            builder.Append(((decimal)value).ToString(CultureInfo.InvariantCulture) + "m");
-            return;
-        }
-
-        if (type == typeof(char))
-        {
-            builder.Append(SyntaxFactory.Literal((char)value).ToString());
+            render(builder, value);
             return;
         }
 
         builder.Append(SyntaxFactory.Literal((string)value).ToString());
+    }
+
+    private static void RenderFloat(StringBuilder builder, object value)
+    {
+        var number = (float)value;
+        if (float.IsNaN(number))
+        {
+            builder.Append("float.NaN");
+            return;
+        }
+
+        if (float.IsPositiveInfinity(number))
+        {
+            builder.Append("float.PositiveInfinity");
+            return;
+        }
+
+        if (float.IsNegativeInfinity(number))
+        {
+            builder.Append("float.NegativeInfinity");
+            return;
+        }
+
+        // G9 round-trips every single exactly.
+        builder.Append(number.ToString("G9", CultureInfo.InvariantCulture) + "f");
+    }
+
+    private static void RenderDouble(StringBuilder builder, object value)
+    {
+        var number = (double)value;
+        if (double.IsNaN(number))
+        {
+            builder.Append("double.NaN");
+            return;
+        }
+
+        if (double.IsPositiveInfinity(number))
+        {
+            builder.Append("double.PositiveInfinity");
+            return;
+        }
+
+        if (double.IsNegativeInfinity(number))
+        {
+            builder.Append("double.NegativeInfinity");
+            return;
+        }
+
+        // R is the shortest round-trippable representation.
+        builder.Append(number.ToString("R", CultureInfo.InvariantCulture) + "d");
     }
 
     private static void RenderEnum(StringBuilder builder, object value, Type type)
@@ -907,38 +876,33 @@ internal static partial class Serializer
         );
     }
 
+    // One C# keyword name per primitive type: a lookup, not a chain, so the
+    // name table and the renderer table above sit beside each other.
+    private static readonly Dictionary<Type, string> PrimitiveNames = new()
+    {
+        [typeof(bool)] = "bool",
+        [typeof(byte)] = "byte",
+        [typeof(sbyte)] = "sbyte",
+        [typeof(short)] = "short",
+        [typeof(ushort)] = "ushort",
+        [typeof(int)] = "int",
+        [typeof(uint)] = "uint",
+        [typeof(long)] = "long",
+        [typeof(ulong)] = "ulong",
+        [typeof(float)] = "float",
+        [typeof(double)] = "double",
+        [typeof(decimal)] = "decimal",
+        [typeof(char)] = "char",
+        [typeof(string)] = "string",
+        [typeof(object)] = "object",
+    };
+
     private static string TypeName(Type type)
     {
-        if (type == typeof(bool))
-            return "bool";
-        if (type == typeof(byte))
-            return "byte";
-        if (type == typeof(sbyte))
-            return "sbyte";
-        if (type == typeof(short))
-            return "short";
-        if (type == typeof(ushort))
-            return "ushort";
-        if (type == typeof(int))
-            return "int";
-        if (type == typeof(uint))
-            return "uint";
-        if (type == typeof(long))
-            return "long";
-        if (type == typeof(ulong))
-            return "ulong";
-        if (type == typeof(float))
-            return "float";
-        if (type == typeof(double))
-            return "double";
-        if (type == typeof(decimal))
-            return "decimal";
-        if (type == typeof(char))
-            return "char";
-        if (type == typeof(string))
-            return "string";
-        if (type == typeof(object))
-            return "object";
+        if (PrimitiveNames.TryGetValue(type, out var name))
+        {
+            return name;
+        }
 
         if (type.IsArray)
         {
