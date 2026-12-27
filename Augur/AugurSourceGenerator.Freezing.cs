@@ -409,7 +409,14 @@ public sealed partial class AugurSourceGenerator
 
         foreach (var invocation in invocations)
         {
-            var key = Concatenate(invocation.ArgumentExpressions, "|");
+            // The length prefix records every argument boundary: "|" is a valid
+            // C# operator, so argument text can contain the delimiter, and
+            // M(1|2, 3) and M(1, 2|3) must not share one key - the group would
+            // freeze the first call site's arguments for both.
+            var key = Concatenate(
+                invocation.ArgumentExpressions.Select(argument => argument.Length + ":" + argument),
+                "|"
+            );
             if (!groups.TryGetValue(key, out var list))
             {
                 list = new List<Invocation>();

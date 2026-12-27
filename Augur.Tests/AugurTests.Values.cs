@@ -515,4 +515,62 @@ public partial class AugurTests
             StringComparison.Ordinal
         );
     }
+
+    [Fact(DisplayName = "Named arguments freeze with their names")]
+    public void Case104()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Score(int a, int b) => a * 10 + b;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    // The named call means a = 2, b = 1: 21. A wrapper that
+                    // replayed the arguments positionally would freeze 12 at
+                    // this call site instead.
+                    System.Console.WriteLine(Calculator.Score(b: 1, a: 2));
+                    System.Console.WriteLine(Calculator.Score(1, 2));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("21\n12", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Argument text containing the delimiter does not collide")]
+    public void Case105()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Score(int a, int b) => a * 10 + b;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    // Joined with the delimiter both argument lists read
+                    // "1|2|3"; the group key must tell them apart, or the
+                    // second call site receives the first one's literal.
+                    System.Console.WriteLine(Calculator.Score(1|2, 3));
+                    System.Console.WriteLine(Calculator.Score(1, 2|3));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("33\n13", output, StringComparison.Ordinal);
+    }
 }

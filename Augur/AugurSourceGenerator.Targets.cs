@@ -417,8 +417,17 @@ public sealed partial class AugurSourceGenerator
             return (ImmutableArray<string>.Empty, invalidArgument);
         }
 
+        // The name stays in the stored text: the wrapper replays it verbatim, so
+        // a named call site must stay named, or M(b: 1, a: 2) would bind
+        // positionally and freeze the wrong value.
         return (
-            arguments.Select(argument => argument.Expression.ToString()).ToImmutableArray(),
+            arguments
+                .Select(argument =>
+                    argument.NameColon is null
+                        ? argument.Expression.ToString()
+                        : argument.NameColon.Name + ": " + argument.Expression
+                )
+                .ToImmutableArray(),
             null
         );
     }

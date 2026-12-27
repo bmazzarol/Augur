@@ -404,4 +404,55 @@ public partial class AugurTests
         Assert.Contains("\nFalse\n", output, StringComparison.Ordinal);
         Assert.Contains("immutable", output, StringComparison.Ordinal);
     }
+
+    [Fact(DisplayName = "A consumer container sharing a framework name freezes as an object")]
+    public void Case106()
+    {
+        var source = """
+            using Augur;
+
+            namespace System.Collections.Generic
+            {
+                // A consumer type with the framework's name: the table must
+                // not mistake it for List<T>, or the cast to IEnumerable
+                // would throw and the freeze would crash the generator.
+                public class List<T>
+                {
+                    public T Item;
+                }
+            }
+
+            public static class Holder
+            {
+                [CompileTime]
+                public static global::System.Collections.Generic.List<int> Make()
+                    => new global::System.Collections.Generic.List<int> { Item = 5 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Holder.Make().Item);
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+
+        // The freeze must not crash: without the identity check the lookalike
+        // would be cast to IEnumerable and throw, reported as AD0001 with no
+        // generated literal at all.
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            d => string.Equals(d.Id, "AD0001", StringComparison.Ordinal)
+        );
+        var generated = string.Join(
+            "\n",
+            result
+                .Results.SelectMany(generatorResult => generatorResult.GeneratedSources)
+                .Select(source => source.SourceText.ToString())
+        );
+        Assert.Contains("Item = 5", generated, StringComparison.Ordinal);
+    }
 }
