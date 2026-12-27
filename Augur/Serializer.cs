@@ -123,6 +123,11 @@ internal static partial class Serializer
         // A frozen collection type is frozen by the declaration it reaches the
         // caller through, so its element and value types have to be
         // serializable too.
+        return CanSerializeFrozenCollection(definition, arguments);
+    }
+
+    private static bool CanSerializeFrozenCollection(Type definition, Type[] arguments)
+    {
         return definition.FullName switch
         {
             "System.Collections.Immutable.ImmutableArray`1"
