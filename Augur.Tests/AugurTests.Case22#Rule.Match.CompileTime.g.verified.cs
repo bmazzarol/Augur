@@ -12,9 +12,9 @@ namespace Augur.Interceptors
         {
             return (int)letter switch
             {
-                97 => ['a'],
-                98 => ['b'],
-                99 => ['c'],
+                97 => new char[] { 'a' },
+                98 => new char[] { 'b' },
+                99 => new char[] { 'c' },
                 _ => global::Rule.Match(letter)
             };
         }

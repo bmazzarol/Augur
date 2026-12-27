@@ -96,7 +96,7 @@ Return values must be writable back into C# source as literals:
 - `Dictionary<TKey, TValue>` where both types are supported
 - `IReadOnlyList<T>`, `IReadOnlyCollection<T>` and
   `IReadOnlyDictionary<TKey, TValue>`, frozen as collection expressions and
-  `ImmutableDictionary` literals so a caller cannot mutate them
+  `ImmutableDictionary` literals respectively, so a caller cannot mutate them
 - `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableHashSet<T>` and
   `ImmutableDictionary<TKey, TValue>`, frozen as themselves whatever the body
   built; a compilation without `System.Collections.Immutable` is reported by

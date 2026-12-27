@@ -3790,7 +3790,7 @@ public class AugurTests
             public static class Frozen
             {
                 [CompileTime]
-                public static ImmutableArray<int> Array() => ImmutableArray.Create(1, 2);
+                public static ImmutableList<int> Array() => ImmutableList.Create(1, 2);
             }
 
             public class Program
@@ -3801,10 +3801,13 @@ public class AugurTests
                     var second = Frozen.Array();
                     Console.WriteLine(string.Join(",", first) + "|" + string.Join(",", second));
 
-                    // Each call site gets its own instance.
+                    // Each call site gets its own instance. ImmutableList is a
+                    // class, so ReferenceEquals sees the real instances rather
+                    // than boxing a value type, and it is True when the two
+                    // results share one value.
                     Console.WriteLine(ReferenceEquals(first, second));
 
-                    // The frozen value is an ImmutableArray, not a List, so a
+                    // The frozen value is an ImmutableList, not a List, so a
                     // caller reaching past the declaration throws instead.
                     try
                     {

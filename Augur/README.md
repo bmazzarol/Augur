@@ -51,11 +51,12 @@ Supported:
   of those.
 - Return types: primitives, `string`, `char`, `DateTime`, `TimeSpan`,
   `DateOnly`, `TimeOnly`, `DateTimeOffset`, arrays, lists and dictionaries of
-  those. A read-only declaration - `IReadOnlyList<T>`,
-  `IReadOnlyCollection<T>` or `IReadOnlyDictionary<K, V>` - or a frozen
-  collection type freezes as a collection expression the compiler types by
-  the declaration; a frozen dictionary without `System.Collections.Immutable`
-  is reported by `AUGUR023`.
+  those. A read-only list declaration - `IReadOnlyList<T>` or
+  `IReadOnlyCollection<T>` - or a frozen list or set type freezes as a
+  collection expression the compiler types by the declaration; a frozen
+  dictionary declaration - `IReadOnlyDictionary<K, V>` or
+  `ImmutableDictionary<K, V>` - freezes as an `ImmutableDictionary` literal,
+  and without `System.Collections.Immutable` is reported by `AUGUR023`.
 - `[CompileTime(min, max)]`, a declared domain of arguments that builds an
   indexed lookup table for call sites Augur cannot freeze.
 

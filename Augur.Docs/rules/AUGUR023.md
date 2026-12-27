@@ -9,9 +9,9 @@ mutate what the interceptor presented as frozen, whatever dictionary the body
 returned. A collection expression cannot target `IReadOnlyDictionary`, which
 is not constructible, so the dictionary keeps this literal shape.
 `ImmutableDictionary` lives in `System.Collections.Immutable`, which a
-compilation targeting netstandard2.0 or .NET Framework may not reference.
-Without it the generated source could not compile, so the target is reported
-instead of emitting code that fails inside the generated file.
+compilation targeting netstandard2.0, netstandard2.1 or .NET Framework may not
+reference. Without it the generated source could not compile, so the target is
+reported instead of emitting code that fails inside the generated file.
 
 A frozen list needs no reference of its own: it is frozen as a collection
 expression, and the compiler selects the type from the declared return type -
@@ -28,8 +28,8 @@ not reference System.Collections.Immutable
 ## Fix
 
 Reference `System.Collections.Immutable`: it is part of the shared framework
-from .NET Standard 2.1 and .NET Core onward, so a modern target framework
-needs nothing, and an older one needs the package.
+from .NET Core 3.0 onward, so those targets need nothing, while
+netstandard2.0, netstandard2.1 and .NET Framework need the package.
 
 ```xml
 <ItemGroup>
