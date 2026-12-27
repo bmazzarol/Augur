@@ -1355,8 +1355,20 @@ namespace Augur
         var serialized = Serializer.Serialize(value, target.Surface);
         if (!serialized.Try(out var text))
         {
+            // The serializer reports the reason only, unlocated; re-map it so
+            // the build output names the method and the reason at the call site
+            // instead of printing the descriptor's raw format.
+            var reason =
+                serialized is Err<string> failure && failure.Errors.Count > 0
+                    ? failure.Errors[0].Message
+                    : string.Empty;
             return FirebreakPipeline.Err<FrozenResult>(
-                serialized is Err<string> failure ? failure.Errors : []
+                GenerationError.AtFormat(
+                    Descriptors.SerializationFailed,
+                    attributeNode,
+                    target.MethodName,
+                    reason
+                )
             );
         }
 

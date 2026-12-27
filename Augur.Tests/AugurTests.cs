@@ -3827,4 +3827,42 @@ public class AugurTests
         Assert.Contains("\nFalse\n", output, StringComparison.Ordinal);
         Assert.Contains("immutable", output, StringComparison.Ordinal);
     }
+
+    [Fact(
+        DisplayName = "A serialization failure is reported located with the method name and reason"
+    )]
+    public void Case101()
+    {
+        var source = """
+            using Augur;
+            using System.Collections.Immutable;
+
+            public static class Frozen
+            {
+                [CompileTime]
+                public static ImmutableArray<int> Default() => default;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Frozen.Default().IsDefault);
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        var diagnostic = Assert.Single(
+            diagnostics.Where(d => string.Equals(d.Id, "AUGUR008", StringComparison.Ordinal))
+        );
+
+        // The method name and the reason reach the build output, and the
+        // diagnostic is squiggled on the attribute rather than reported at
+        // Location.None.
+        Assert.NotNull(diagnostic.Location.SourceTree);
+        var message = diagnostic.GetMessage();
+        Assert.Contains("Default", message, StringComparison.Ordinal);
+        Assert.Contains("default ImmutableArray", message, StringComparison.Ordinal);
+    }
 }
