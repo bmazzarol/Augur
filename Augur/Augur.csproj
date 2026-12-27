@@ -17,8 +17,11 @@
       which is exactly what the rule is warning about.
       MA0037: noise in generator code.
       RSEXPERIMENTAL002: GetInterceptableLocation is still experimental in Roslyn.
+      S3011: the accessibility bypass reads the state of a frozen value, a
+      record's compiler-generated backing fields included; the literal has to
+      reproduce all of it, private members included.
     -->
-    <NoWarn>$(NoWarn);RS1035;MA0037;RSEXPERIMENTAL002</NoWarn>
+    <NoWarn>$(NoWarn);RS1035;MA0037;RSEXPERIMENTAL002;S3011</NoWarn>
   </PropertyGroup>
   <!-- This ensures the library will be packaged as a source generator when we use `dotnet pack` -->
   <ItemGroup>

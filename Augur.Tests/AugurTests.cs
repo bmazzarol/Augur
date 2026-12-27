@@ -2315,11 +2315,12 @@ public class AugurTests
     {
         var source = """
             using Augur;
+            using System;
 
             public struct Point
             {
                 public int X;
-                public int Y;
+                public Guid Id;
             }
 
             public static class Geometry
@@ -2327,7 +2328,7 @@ public class AugurTests
                 [CompileTime]
                 public static Point MakePoint()
                 {
-                    return new Point { X = 1, Y = 2 };
+                    return new Point { X = 1, Id = Guid.Empty };
                 }
             }
 
@@ -2341,9 +2342,15 @@ public class AugurTests
             """;
 
         var diagnostics = RunGenerator(source).Diagnostics;
-        Assert.Contains(
+        var diagnostic = Assert.Single(
+            diagnostics.Where(d => string.Equals(d.Id, "AUGUR003", StringComparison.Ordinal))
+        );
+
+        // The refusal names the offending member, not just the type.
+        Assert.Contains("Id", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain(
             diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR003", StringComparison.Ordinal)
+            d => string.Equals(d.Id, "AD0001", StringComparison.Ordinal)
         );
     }
 
@@ -3864,5 +3871,125 @@ public class AugurTests
         var message = diagnostic.GetMessage();
         Assert.Contains("Default", message, StringComparison.Ordinal);
         Assert.Contains("default ImmutableArray", message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Tuples, structs and classes freeze as literals")]
+    public Task Case102()
+    {
+        var source = """
+            using Augur;
+
+            public readonly record struct Point(int X, int Y);
+
+            public struct Vec
+            {
+                public int X;
+                public int Y;
+            }
+
+            public class Person
+            {
+                public string Name = "";
+                public int Age;
+            }
+
+            public static class Shapes
+            {
+                [CompileTime]
+                public static (int, string) Origin() => (0, "zero");
+
+                [CompileTime]
+                public static Point Corner() => new Point(1, 2);
+
+                [CompileTime]
+                public static Vec Offset() => new Vec { X = 3, Y = 4 };
+
+                [CompileTime]
+                public static Person Alice() => new Person { Name = "alice", Age = 30 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Shapes.Origin());
+                    System.Console.WriteLine(Shapes.Corner());
+                    System.Console.WriteLine(Shapes.Offset().X);
+                    System.Console.WriteLine(Shapes.Alice().Name);
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "Frozen tuples, structs and classes round-trip at runtime")]
+    public void Case103()
+    {
+        var source = """
+            using Augur;
+
+            public readonly record struct Point(int X, int Y);
+
+            public struct Vec
+            {
+                public int X;
+                public int Y;
+            }
+
+            public class Person
+            {
+                public string Name = "";
+                public int Age;
+            }
+
+            public static class Shapes
+            {
+                [CompileTime]
+                public static (int, string) Origin() => (0, "zero");
+
+                [CompileTime]
+                public static Point Corner() => new Point(1, 2);
+
+                [CompileTime]
+                public static Vec Offset() => new Vec { X = 3, Y = 4 };
+
+                [CompileTime]
+                public static Person Alice() => new Person { Name = "alice", Age = 30 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var origin = Shapes.Origin();
+                    System.Console.WriteLine(origin);
+
+                    var corner = Shapes.Corner();
+                    System.Console.WriteLine(corner);
+
+                    var offset = Shapes.Offset();
+                    System.Console.WriteLine(offset.X + "," + offset.Y);
+
+                    var alice = Shapes.Alice();
+                    System.Console.WriteLine(alice.Name + "," + alice.Age);
+
+                    // A frozen class is a reference: each call site gets its
+                    // own instance, so ReferenceEquals sees the copies apart.
+                    var second = Shapes.Alice();
+                    System.Console.WriteLine(ReferenceEquals(alice, second));
+
+                    // A frozen struct is a value: the literal rebuilds it.
+                    System.Console.WriteLine(corner == Shapes.Corner());
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains(
+            "(0, zero)\nPoint { X = 1, Y = 2 }\n3,4\nalice,30\nFalse\nTrue",
+            output,
+            StringComparison.Ordinal
+        );
     }
 }

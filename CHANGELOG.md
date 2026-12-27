@@ -6,6 +6,16 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
+* Tuples, structs and classes freeze. A `[CompileTime]` method returning a
+  tuple, a struct, a record struct or a simple class is frozen as a literal:
+  a tuple as a tuple literal, a record struct as a constructor expression, a
+  struct as an object initializer or a constructor expression, and a class as
+  an object initializer over its public settable state. `AUGUR003` now names
+  the member a literal cannot reproduce - a private field, a get-only property,
+  instead of refusing the whole type. A frozen mutable value - a class, or a
+  struct with mutable fields - gets its own literal at each call site; an
+  immutable one - a readonly record struct, a tuple of immutable items - is
+  shared.
 * Frozen collections freeze as collection expressions. A `[CompileTime]`
   method declared to return a read-only collection - `IReadOnlyList<T>`,
   `IReadOnlyCollection<T>` or `IReadOnlyDictionary<K, V>` - or one of the

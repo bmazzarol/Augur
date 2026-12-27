@@ -50,13 +50,18 @@ Supported:
 - Constant arguments: literals, `const` values, enum members and expressions
   of those.
 - Return types: primitives, `string`, `char`, `DateTime`, `TimeSpan`,
-  `DateOnly`, `TimeOnly`, `DateTimeOffset`, arrays, lists and dictionaries of
-  those. A read-only list declaration - `IReadOnlyList<T>` or
-  `IReadOnlyCollection<T>` - or a frozen list or set type freezes as a
-  collection expression the compiler types by the declaration; a frozen
-  dictionary declaration - `IReadOnlyDictionary<K, V>` or
-  `ImmutableDictionary<K, V>` - freezes as an `ImmutableDictionary` literal; a
-  compilation without `System.Collections.Immutable` is reported by `AUGUR023`.
+  `DateOnly`, `TimeOnly`, `DateTimeOffset`, tuples, structs, record structs
+  and simple classes whose state is all serializable, and arrays, lists and
+  dictionaries of those. A tuple freezes as a tuple literal, a record struct
+  as a constructor expression, a struct as an object initializer or a
+  constructor expression, and a class as an object initializer; `AUGUR003`
+  names the member a literal cannot reproduce. A read-only list declaration -
+  `IReadOnlyList<T>` or `IReadOnlyCollection<T>` - or a frozen list or set
+  type freezes as a collection expression the compiler types by the
+  declaration; a frozen dictionary declaration - `IReadOnlyDictionary<K, V>`
+  or `ImmutableDictionary<K, V>` - freezes as an `ImmutableDictionary`
+  literal; a compilation without `System.Collections.Immutable` is reported by
+  `AUGUR023`.
 - `[CompileTime(min, max)]`, a declared domain of arguments that builds an
   indexed lookup table for call sites Augur cannot freeze.
 
@@ -65,8 +70,9 @@ Not supported yet:
 - Instance methods (`AUGUR001`).
 - Generic methods (`AUGUR002`).
 - Async methods (`AUGUR018`).
-- Custom or struct return types other than the date and time types
-  (`AUGUR003`).
+- Custom return types whose state a literal cannot reproduce: private fields,
+  get-only or privately set properties, and classes without a parameterless
+  constructor (`AUGUR003`, `AUGUR008`).
 - A frozen value larger than 8192 characters, or a domain table larger than
   65536 (`AUGUR004`).
 - A domain wider than 4096 values, or one on a method with more than one

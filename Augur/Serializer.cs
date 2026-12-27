@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using Firebreak;
 using Microsoft.CodeAnalysis.CSharp;
@@ -28,43 +29,101 @@ internal static partial class Serializer
             return true;
         }
 
-        if (!type.IsGenericType)
+        // The top type carries no state a literal could honour, and an enum is
+        // a value: neither is ever shared as a mutable instance.
+        if (type == typeof(object) || type.IsEnum)
         {
             return false;
         }
 
-        var definition = type.GetGenericTypeDefinition();
-        if (
-            definition == typeof(List<>)
-            || definition == typeof(IList<>)
-            || definition == typeof(IReadOnlyList<>)
-            || definition == typeof(IEnumerable<>)
-            || definition == typeof(ICollection<>)
-            || definition == typeof(IReadOnlyCollection<>)
-            || definition == typeof(Dictionary<,>)
-            || definition == typeof(IDictionary<,>)
-            || definition == typeof(IReadOnlyDictionary<,>)
-        )
+        if (type.IsGenericType)
         {
-            return true;
+            var definition = type.GetGenericTypeDefinition();
+            var arguments = type.GetGenericArguments();
+
+            if (definition == typeof(Nullable<>))
+            {
+                return IsMutable(arguments[0]);
+            }
+
+            if (IsTuple(type))
+            {
+                return arguments.Any(IsMutable);
+            }
+
+            if (
+                definition == typeof(List<>)
+                || definition == typeof(IList<>)
+                || definition == typeof(IReadOnlyList<>)
+                || definition == typeof(IEnumerable<>)
+                || definition == typeof(ICollection<>)
+                || definition == typeof(IReadOnlyCollection<>)
+                || definition == typeof(Dictionary<,>)
+                || definition == typeof(IDictionary<,>)
+                || definition == typeof(IReadOnlyDictionary<,>)
+            )
+            {
+                return true;
+            }
+
+            if (FrozenCollectionName(definition) is not null)
+            {
+                // A frozen container is shared only when everything inside it is
+                // immutable; a dictionary's key can be immutable while its value
+                // is mutable, so any mutable argument makes it mutable.
+                return arguments.Any(IsMutable);
+            }
         }
 
-        if (FrozenCollectionName(definition) is null)
+        if (!type.IsValueType)
+        {
+            // A class is a reference: each call site freezes its own instance.
+            // The immutable string is the exception, and a class Augur cannot
+            // freeze at all is never shared either.
+            return type != typeof(string) && CanSerialize(type);
+        }
+
+        // A struct is shared only when no member can change after construction.
+        return HasMutableState(type);
+    }
+
+    // A struct with a mutable field can be changed by the code that receives
+    // it. A record struct's mutability lives in its backing fields: a plain
+    // record struct's are writable, a readonly record struct's are not. The
+    // generated properties cannot tell an init accessor from a set one on
+    // netstandard2.0, so only non-record structs consult them.
+    private static bool HasMutableState(Type type)
+    {
+        foreach (var field in type.GetFields(DeclaredStateBindingFlags))
+        {
+            if (!field.IsInitOnly)
+            {
+                return true;
+            }
+        }
+
+        if (IsRecord(type))
         {
             return false;
         }
 
-        // A frozen container is shared only when everything inside it is
-        // immutable; a dictionary's key can be immutable while its value is
-        // mutable, so any mutable argument makes it mutable.
-        return type.GetGenericArguments().Any(IsMutable);
+        foreach (var property in type.GetProperties(DeclaredStateBindingFlags))
+        {
+            if (property.GetSetMethod() is { } setter && !setter.IsPrivate)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
     /// Whether a value of <paramref name="type" /> can be written as a C#
-    /// literal. Primitives, strings, chars, enums, the date and time types, and
-    /// lists, dictionaries and arrays of those types are supported; anything
-    /// else is not.
+    /// literal. Primitives, strings, chars, enums, the date and time types,
+    /// tuples, structs and classes whose state is all serializable, and lists,
+    /// dictionaries and arrays of those types are supported; anything else is
+    /// not.
     /// </summary>
     /// <param name="type">The type to check.</param>
     /// <returns>True when <see cref="Serialize" /> can handle the type.</returns>
@@ -73,6 +132,13 @@ internal static partial class Serializer
         if (IsPrimitive(type) || IsDateAndTime(type))
         {
             return true;
+        }
+
+        // The top type carries no state of its own: a frozen value is typed by
+        // the instance, so there is nothing a literal can honour.
+        if (type == typeof(object))
+        {
+            return false;
         }
 
         if (type.IsEnum)
@@ -91,9 +157,16 @@ internal static partial class Serializer
             return CanSerialize(type.GetElementType()!);
         }
 
+        // A tuple is a struct whose state is its items: every item must be
+        // serializable, and the literal form is the tuple literal.
+        if (IsTuple(type))
+        {
+            return type.GetGenericArguments().All(CanSerialize);
+        }
+
         if (!type.IsGenericType)
         {
-            return false;
+            return CanSerializeObject(type);
         }
 
         var definition = type.GetGenericTypeDefinition();
@@ -126,7 +199,23 @@ internal static partial class Serializer
             return CanSerialize(arguments[0]) && CanSerialize(arguments[1]);
         }
 
-        return CanSerializeFrozenCollection(definition, arguments);
+        if (CanSerializeFrozenCollection(definition, arguments))
+        {
+            return true;
+        }
+
+        // A generic struct or class is a plain object: its members are its state.
+        return CanSerializeObject(type);
+    }
+
+    // A struct or a class freezes when its state members are all serializable
+    // and no declared state a literal cannot reproduce exists.
+    private static bool CanSerializeObject(Type type)
+    {
+        return (
+            HiddenMembers(type).Length == 0
+            && StateMembers(type).All(member => CanSerialize(member.Type))
+        );
     }
 
     // The same four families FrozenCollectionName maps and the generator's
@@ -143,6 +232,206 @@ internal static partial class Serializer
             _ => false,
         };
     }
+
+    // The declared instance state of a type, whatever its visibility.
+    private static readonly BindingFlags DeclaredStateBindingFlags =
+        BindingFlags.Instance
+        | BindingFlags.Public
+        | BindingFlags.NonPublic
+        | BindingFlags.DeclaredOnly;
+
+    /// <summary>
+    /// The reason <paramref name="type" /> cannot be written as a literal, or
+    /// null when it can. For a struct or class the reason names the offending
+    /// member, so the build output points at the field instead of the type.
+    /// </summary>
+    /// <param name="type">The type to describe.</param>
+    /// <returns>The reason, or null when the type serializes.</returns>
+    public static string? DescribeFailure(Type type)
+    {
+        if (CanSerialize(type))
+        {
+            return null;
+        }
+
+        return DescribeMemberFailure(type, string.Empty);
+    }
+
+    // Names the first member a literal cannot reproduce, deepest first: a
+    // nested struct reports the full member path, and a type with no state a
+    // literal could write - IntPtr, Guid, a rank 2 array - leaves the naming
+    // to its caller.
+    private static string? DescribeMemberFailure(Type type, string path)
+    {
+        if (CanSerialize(type))
+        {
+            return null;
+        }
+
+        var members = StateMembers(type);
+        if (members.Length == 0)
+        {
+            return null;
+        }
+
+        var hidden = HiddenMembers(type);
+        if (hidden.Length > 0)
+        {
+            return MemberReason(path, hidden[0]);
+        }
+
+        foreach (var member in members)
+        {
+            if (CanSerialize(member.Type))
+            {
+                continue;
+            }
+
+            return (
+                DescribeMemberFailure(member.Type, JoinPath(path, member.Name))
+                ?? MemberReason(path, member)
+            );
+        }
+
+        return null;
+    }
+
+    private static string MemberReason(string path, StateMember member) =>
+        $"Member '{JoinPath(path, member.Name)}' of type '{TypeName(member.Type)}' has no literal form";
+
+    // One piece of state a literal has to reproduce, with the member that
+    // reads it. A record's state is its compiler-generated backing fields,
+    // while any other type's state is its public fields and public settable
+    // properties.
+    private readonly record struct StateMember(
+        string Name,
+        Type Type,
+        bool Settable,
+        MemberInfo Member
+    );
+
+    private static StateMember[] StateMembers(Type type)
+    {
+        if (IsRecord(type))
+        {
+            return type.GetFields(DeclaredStateBindingFlags)
+                .Where(IsBackingField)
+                .Select(field => new StateMember(
+                    Unmangle(field.Name),
+                    field.FieldType,
+                    Settable: false,
+                    field
+                ))
+                .ToArray();
+        }
+
+        var members = new List<StateMember>();
+        foreach (var field in type.GetFields(DeclaredStateBindingFlags).Where(f => f.IsPublic))
+        {
+            members.Add(new StateMember(field.Name, field.FieldType, !field.IsInitOnly, field));
+        }
+
+        foreach (
+            var property in type.GetProperties(DeclaredStateBindingFlags)
+                .Where(HasPublicAccessorPair)
+        )
+        {
+            if (IsRecordScaffolding(property))
+            {
+                continue;
+            }
+
+            members.Add(
+                new StateMember(property.Name, property.PropertyType, Settable: true, property)
+            );
+        }
+
+        return members.ToArray();
+    }
+
+    // Declared state a literal cannot reproduce: private fields, get-only or
+    // privately-set properties, and a class's readonly fields. A struct's
+    // readonly fields are not hidden - a constructor reproduces them.
+    private static StateMember[] HiddenMembers(Type type)
+    {
+        if (IsRecord(type))
+        {
+            return Array.Empty<StateMember>();
+        }
+
+        var hidden = new List<StateMember>();
+        foreach (var field in type.GetFields(DeclaredStateBindingFlags))
+        {
+            if (IsBackingField(field))
+            {
+                continue;
+            }
+
+            if (!field.IsPublic || (!type.IsValueType && field.IsInitOnly))
+            {
+                hidden.Add(new StateMember(field.Name, field.FieldType, Settable: false, field));
+            }
+        }
+
+        hidden.AddRange(
+            type.GetProperties(DeclaredStateBindingFlags)
+                .Where(property =>
+                    !HasPublicAccessorPair(property) && !IsRecordScaffolding(property)
+                )
+                .Select(property => new StateMember(
+                    property.Name,
+                    property.PropertyType,
+                    Settable: false,
+                    property
+                ))
+        );
+
+        return hidden.ToArray();
+    }
+
+    // A record struct: its state lives in compiler-generated backing fields.
+    private static bool IsRecord(Type type) =>
+        type.IsValueType && type.GetFields(DeclaredStateBindingFlags).Any(IsBackingField);
+
+    // The eight ValueTuple generic definitions, one per arity: an eighth
+    // element nests inside the seventh slot, so these cover every tuple.
+    private static readonly Type[] TupleDefinitions =
+    {
+        typeof(ValueTuple<>),
+        typeof(ValueTuple<,>),
+        typeof(ValueTuple<,,>),
+        typeof(ValueTuple<,,,>),
+        typeof(ValueTuple<,,,,>),
+        typeof(ValueTuple<,,,,,>),
+        typeof(ValueTuple<,,,,,,>),
+        typeof(ValueTuple<,,,,,,,>),
+    };
+
+    private static bool IsTuple(Type type) =>
+        type.IsGenericType && TupleDefinitions.Contains(type.GetGenericTypeDefinition());
+
+    private static bool IsBackingField(FieldInfo field) =>
+        field.Name.EndsWith("k__BackingField", StringComparison.Ordinal);
+
+    private static string Unmangle(string name) => name.Substring(1, name.IndexOf('>') - 1);
+
+    private static bool HasPublicAccessorPair(PropertyInfo property) =>
+        property.GetIndexParameters().Length == 0
+        && property.GetGetMethod() is { IsPublic: true }
+        && property.GetSetMethod() is { IsPublic: true };
+
+    // A record's compiler-generated scaffolding: EqualityContract carries the
+    // runtime type for record equality, not the author's state.
+    private static bool IsRecordScaffolding(PropertyInfo property) =>
+        string.Equals(property.Name, "EqualityContract", StringComparison.Ordinal);
+
+    private static string JoinPath(string path, string name) =>
+        path.Length > 0 ? path + "." + name : name;
+
+    private static object? ReadState(StateMember member, object value) =>
+        member.Member is FieldInfo field
+            ? field.GetValue(value)
+            : ((PropertyInfo)member.Member).GetValue(value);
 
     /// <summary>
     /// Serializes <paramref name="value" /> into a C# expression. A failure is
@@ -179,7 +468,8 @@ internal static partial class Serializer
     private static void RenderValue(
         StringBuilder builder,
         object? value,
-        FrozenSurface surface = FrozenSurface.Runtime
+        FrozenSurface surface = FrozenSurface.Runtime,
+        string path = ""
     )
     {
         if (value is null)
@@ -222,15 +512,254 @@ internal static partial class Serializer
             return;
         }
 
-        if (type.IsGenericType)
+        if (IsTuple(type))
         {
-            RenderGenericCollection(builder, value, type);
+            RenderTuple(builder, value, type, path);
             return;
         }
 
-        throw new NotSupportedException(
-            $"Cannot serialize a value of type '{TypeName(type)}' into C# source"
-        );
+        if (type.IsGenericType)
+        {
+            RenderGenericCollection(builder, value, type, path);
+            return;
+        }
+
+        // A struct or a class: the literal reproduces its state members.
+        RenderStructOrClass(builder, value, type, path);
+    }
+
+    // A tuple is written as the tuple literal the compiler types by the
+    // declaration; ValueTuple's Item fields hold the same state, in order.
+    private static void RenderTuple(StringBuilder builder, object value, Type type, string path)
+    {
+        builder.Append('(');
+        var first = true;
+        foreach (var field in type.GetFields())
+        {
+            if (!first)
+            {
+                builder.Append(", ");
+            }
+
+            first = false;
+            RenderValue(
+                builder,
+                field.GetValue(value),
+                FrozenSurface.Runtime,
+                JoinPath(path, field.Name)
+            );
+        }
+
+        builder.Append(')');
+    }
+
+    private static void RenderStructOrClass(
+        StringBuilder builder,
+        object value,
+        Type type,
+        string path
+    )
+    {
+        var hidden = HiddenMembers(type);
+        if (hidden.Length > 0)
+        {
+            throw new NotSupportedException(MemberReason(path, hidden[0]));
+        }
+
+        // The top type carries no state of its own; the value's own type does.
+        if (type == typeof(object))
+        {
+            throw new NotSupportedException(
+                "Cannot serialize a value of type 'object' into C# source"
+            );
+        }
+
+        if (type.IsValueType)
+        {
+            if (IsRecord(type))
+            {
+                // A record's state is its backing fields, and its primary
+                // constructor takes them in declaration order: a constructor
+                // expression is the faithful form.
+                RenderConstructorCall(builder, value, type, StateMembers(type), path);
+                return;
+            }
+
+            RenderStruct(builder, value, type, path);
+            return;
+        }
+
+        RenderClass(builder, value, type, path);
+    }
+
+    // A struct's readonly fields have no initializer form, so a constructor
+    // that takes them reproduces the state; any remaining settable members go
+    // through an object initializer.
+    private static void RenderStruct(StringBuilder builder, object value, Type type, string path)
+    {
+        var members = StateMembers(type);
+        var settable = members.Where(member => member.Settable).ToArray();
+        var readonlyMembers = members.Where(member => !member.Settable).ToArray();
+
+        if (readonlyMembers.Length == 0)
+        {
+            RenderInitializer(builder, type, settable, value, path);
+            return;
+        }
+
+        // A constructor that takes every member is the cleanest form; one that
+        // takes only the readonly members reproduces them, and any remaining
+        // settable members go through an object initializer.
+        var all = FindMatchingConstructor(type, members);
+        if (all is not null)
+        {
+            RenderConstructorCall(builder, value, type, members, path);
+            return;
+        }
+
+        RenderConstructorCall(builder, value, type, readonlyMembers, path);
+
+        if (settable.Length > 0)
+        {
+            builder.Append(" { ");
+            RenderInitializerMembers(builder, settable, value, path);
+            builder.Append(" }");
+        }
+    }
+
+    // A class freezes as an object initializer over its settable state; a
+    // constructor-only class waits for a later release.
+    private static void RenderClass(StringBuilder builder, object value, Type type, string path)
+    {
+        if (type.GetConstructor(Type.EmptyTypes) is null)
+        {
+            throw new NotSupportedException(
+                "'"
+                    + TypeName(type)
+                    + "' has no parameterless constructor, so Augur cannot write it as an object initializer"
+            );
+        }
+
+        RenderInitializer(builder, type, StateMembers(type), value, path);
+    }
+
+    private static void RenderInitializer(
+        StringBuilder builder,
+        Type type,
+        StateMember[] members,
+        object value,
+        string path
+    )
+    {
+        builder.Append("new " + TypeName(type));
+        if (members.Length == 0)
+        {
+            builder.Append("()");
+            return;
+        }
+
+        builder.Append(" { ");
+        RenderInitializerMembers(builder, members, value, path);
+        builder.Append(" }");
+    }
+
+    private static void RenderInitializerMembers(
+        StringBuilder builder,
+        StateMember[] members,
+        object value,
+        string path
+    )
+    {
+        var first = true;
+        foreach (var member in members)
+        {
+            if (!first)
+            {
+                builder.Append(", ");
+            }
+
+            first = false;
+            builder.Append(member.Name + " = ");
+            RenderValue(
+                builder,
+                ReadState(member, value),
+                FrozenSurface.Runtime,
+                JoinPath(path, member.Name)
+            );
+        }
+    }
+
+    // A constructor whose parameters match the members by name, in order.
+    // The probe on a real compiler confirmed CoreCLR's reflection field order
+    // is declaration order, so a record struct's primary constructor maps one
+    // to one; a struct's readonly fields match a constructor the same way.
+    private static void RenderConstructorCall(
+        StringBuilder builder,
+        object value,
+        Type type,
+        StateMember[] members,
+        string path
+    )
+    {
+        var ctor = FindMatchingConstructor(type, members);
+        if (ctor is null)
+        {
+            throw new NotSupportedException(
+                "'" + TypeName(type) + "' has members no constructor takes"
+            );
+        }
+
+        builder.Append("new " + TypeName(type) + "(");
+        var parameters = ctor.GetParameters();
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            if (i > 0)
+            {
+                builder.Append(", ");
+            }
+
+            var member = members.Single(candidate =>
+                string.Equals(
+                    candidate.Name,
+                    parameters[i].Name,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
+            RenderValue(
+                builder,
+                ReadState(member, value),
+                FrozenSurface.Runtime,
+                JoinPath(path, member.Name)
+            );
+        }
+
+        builder.Append(')');
+    }
+
+    private static ConstructorInfo? FindMatchingConstructor(Type type, StateMember[] members)
+    {
+        foreach (var ctor in type.GetConstructors())
+        {
+            var parameters = ctor.GetParameters();
+            if (parameters.Length != members.Length)
+            {
+                continue;
+            }
+
+            if (
+                parameters
+                    .Select(parameter => parameter.Name)
+                    .SequenceEqual(
+                        members.Select(member => member.Name),
+                        StringComparer.OrdinalIgnoreCase
+                    )
+            )
+            {
+                return ctor;
+            }
+        }
+
+        return null;
     }
 
     private static bool RenderSurface(StringBuilder builder, object value, FrozenSurface surface)
@@ -285,7 +814,12 @@ internal static partial class Serializer
 
     // A frozen declaration's surface is decided before the runtime type, so a
     // frozen value never reaches here; a runtime value keeps its own type's literal.
-    private static void RenderGenericCollection(StringBuilder builder, object value, Type type)
+    private static void RenderGenericCollection(
+        StringBuilder builder,
+        object value,
+        Type type,
+        string path
+    )
     {
         var definition = type.GetGenericTypeDefinition();
         var arguments = type.GetGenericArguments();
@@ -317,7 +851,7 @@ internal static partial class Serializer
             return;
         }
 
-        RenderFrozenCollection(builder, value, type, definition);
+        RenderFrozenCollection(builder, value, type, definition, path);
     }
 
     // The generator targets netstandard2.0, where the immutable types are
@@ -554,15 +1088,17 @@ internal static partial class Serializer
         StringBuilder builder,
         object value,
         Type type,
-        Type definition
+        Type definition,
+        string path
     )
     {
         var name = FrozenCollectionName(definition);
         if (name is null)
         {
-            throw new NotSupportedException(
-                $"Cannot serialize a value of type '{TypeName(type)}' into C# source"
-            );
+            // A generic struct or class is a plain object, not a collection:
+            // its state is the literal's state.
+            RenderStructOrClass(builder, value, type, path);
+            return;
         }
 
         if (definition.FullName is "System.Collections.Immutable.ImmutableDictionary`2")
