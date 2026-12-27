@@ -51,27 +51,18 @@ internal static partial class Serializer
                 return arguments.Any(IsMutable);
             }
 
-            if (
-                definition == typeof(List<>)
-                || definition == typeof(IList<>)
-                || definition == typeof(IReadOnlyList<>)
-                || definition == typeof(IEnumerable<>)
-                || definition == typeof(ICollection<>)
-                || definition == typeof(IReadOnlyCollection<>)
-                || definition == typeof(Dictionary<,>)
-                || definition == typeof(IDictionary<,>)
-                || definition == typeof(IReadOnlyDictionary<,>)
-            )
+            switch (ContainerFamilies.KindOf(definition))
             {
-                return true;
-            }
+                case ContainerFamilies.Kind.List:
+                case ContainerFamilies.Kind.Dictionary:
+                    return true;
 
-            if (FrozenCollectionName(definition) is not null)
-            {
-                // A frozen container is shared only when everything inside it is
-                // immutable; a dictionary's key can be immutable while its value
-                // is mutable, so any mutable argument makes it mutable.
-                return arguments.Any(IsMutable);
+                case ContainerFamilies.Kind.FrozenList:
+                case ContainerFamilies.Kind.FrozenDictionary:
+                    // A frozen container is shared only when everything inside it
+                    // is immutable; a dictionary's key can be immutable while its
+                    // value is mutable, so any mutable argument makes it mutable.
+                    return arguments.Any(IsMutable);
             }
         }
 
@@ -178,30 +169,15 @@ internal static partial class Serializer
             return CanSerialize(arguments[0]);
         }
 
-        if (
-            definition == typeof(List<>)
-            || definition == typeof(IList<>)
-            || definition == typeof(IReadOnlyList<>)
-            || definition == typeof(IEnumerable<>)
-            || definition == typeof(ICollection<>)
-            || definition == typeof(IReadOnlyCollection<>)
-        )
+        switch (ContainerFamilies.KindOf(definition))
         {
-            return CanSerialize(arguments[0]);
-        }
+            case ContainerFamilies.Kind.List:
+            case ContainerFamilies.Kind.FrozenList:
+                return CanSerialize(arguments[0]);
 
-        if (
-            definition == typeof(Dictionary<,>)
-            || definition == typeof(IDictionary<,>)
-            || definition == typeof(IReadOnlyDictionary<,>)
-        )
-        {
-            return CanSerialize(arguments[0]) && CanSerialize(arguments[1]);
-        }
-
-        if (CanSerializeFrozenCollection(definition, arguments))
-        {
-            return true;
+            case ContainerFamilies.Kind.Dictionary:
+            case ContainerFamilies.Kind.FrozenDictionary:
+                return CanSerialize(arguments[0]) && CanSerialize(arguments[1]);
         }
 
         // A generic struct or class is a plain object: its members are its state.
@@ -216,21 +192,6 @@ internal static partial class Serializer
             HiddenMembers(type).Length == 0
             && StateMembers(type).All(member => CanSerialize(member.Type))
         );
-    }
-
-    // The same four families FrozenCollectionName maps and the generator's
-    // SurfaceFor maps to a FrozenSurface; keep the three in step.
-    private static bool CanSerializeFrozenCollection(Type definition, Type[] arguments)
-    {
-        return definition.FullName switch
-        {
-            "System.Collections.Immutable.ImmutableArray`1"
-            or "System.Collections.Immutable.ImmutableList`1"
-            or "System.Collections.Immutable.ImmutableHashSet`1" => CanSerialize(arguments[0]),
-            "System.Collections.Immutable.ImmutableDictionary`2" => CanSerialize(arguments[0])
-                && CanSerialize(arguments[1]),
-            _ => false,
-        };
     }
 
     // The declared instance state of a type, whatever its visibility.
@@ -824,60 +785,29 @@ internal static partial class Serializer
         var definition = type.GetGenericTypeDefinition();
         var arguments = type.GetGenericArguments();
 
-        if (
-            definition == typeof(List<>)
-            || definition == typeof(IList<>)
-            || definition == typeof(IReadOnlyList<>)
-            || definition == typeof(IEnumerable<>)
-            || definition == typeof(ICollection<>)
-            || definition == typeof(IReadOnlyCollection<>)
-        )
+        switch (ContainerFamilies.KindOf(definition))
         {
-            builder.RenderEnumerableLiteral(TypeName(arguments[0]), (IEnumerable)value);
-            return;
+            case ContainerFamilies.Kind.List:
+                builder.RenderEnumerableLiteral(TypeName(arguments[0]), (IEnumerable)value);
+                return;
+
+            case ContainerFamilies.Kind.Dictionary:
+                builder.RenderDictionaryLiteral(
+                    TypeName(arguments[0]),
+                    TypeName(arguments[1]),
+                    (IDictionary)value
+                );
+                return;
+
+            case ContainerFamilies.Kind.FrozenList:
+            case ContainerFamilies.Kind.FrozenDictionary:
+                RenderFrozenCollection(builder, value, type, definition, path);
+                return;
         }
 
-        if (
-            definition == typeof(Dictionary<,>)
-            || definition == typeof(IDictionary<,>)
-            || definition == typeof(IReadOnlyDictionary<,>)
-        )
-        {
-            builder.RenderDictionaryLiteral(
-                TypeName(arguments[0]),
-                TypeName(arguments[1]),
-                (IDictionary)value
-            );
-            return;
-        }
-
-        RenderFrozenCollection(builder, value, type, definition, path);
-    }
-
-    // The generator targets netstandard2.0, where the immutable types are
-    // absent, so the names are strings; AUGUR023 reports a consumer lacking them.
-    private const string ImmutableArrayName = "global::System.Collections.Immutable.ImmutableArray";
-
-    private const string ImmutableListName = "global::System.Collections.Immutable.ImmutableList";
-
-    private const string ImmutableHashSetName =
-        "global::System.Collections.Immutable.ImmutableHashSet";
-
-    private const string ImmutableDictionaryName =
-        "global::System.Collections.Immutable.ImmutableDictionary";
-
-    // FrozenCollectionName, CanSerializeFrozenCollection and the generator's
-    // SurfaceFor map the same four families; keep them in step.
-    private static string? FrozenCollectionName(Type definition)
-    {
-        return definition.FullName switch
-        {
-            "System.Collections.Immutable.ImmutableArray`1" => ImmutableArrayName,
-            "System.Collections.Immutable.ImmutableList`1" => ImmutableListName,
-            "System.Collections.Immutable.ImmutableHashSet`1" => ImmutableHashSetName,
-            "System.Collections.Immutable.ImmutableDictionary`2" => ImmutableDictionaryName,
-            _ => null,
-        };
+        // A generic struct or class is a plain object, not a collection: its
+        // state is the literal's state.
+        RenderStructOrClass(builder, value, type, path);
     }
 
     // Cutout templates hold the wrapping; {% call %} helpers append items into
@@ -1060,7 +990,7 @@ internal static partial class Serializer
         }
 
         builder.RenderImmutableDictionaryLiteral(
-            ImmutableDictionaryName,
+            ContainerFamilies.ImmutableDictionaryName,
             TypeName(arguments[0]),
             TypeName(arguments[1]),
             dictionary
@@ -1092,7 +1022,7 @@ internal static partial class Serializer
         string path
     )
     {
-        var name = FrozenCollectionName(definition);
+        var name = ContainerFamilies.LiteralOf(definition);
         if (name is null)
         {
             // A generic struct or class is a plain object, not a collection:
@@ -1101,7 +1031,7 @@ internal static partial class Serializer
             return;
         }
 
-        if (definition.FullName is "System.Collections.Immutable.ImmutableDictionary`2")
+        if (ContainerFamilies.KindOf(definition) == ContainerFamilies.Kind.FrozenDictionary)
         {
             RenderImmutableDictionaryValue(builder, value);
             return;

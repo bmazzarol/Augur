@@ -353,28 +353,31 @@ namespace Augur
     {
         if (returnType is INamedTypeSymbol named)
         {
-            var definition = named.OriginalDefinition.ToDisplayString(
-                SymbolDisplayFormat.FullyQualifiedFormat
-            );
-            return definition switch
-            {
-                "global::System.Collections.Generic.IReadOnlyList<T>" => FrozenSurface.FrozenList,
-                "global::System.Collections.Generic.IReadOnlyCollection<T>" =>
-                    FrozenSurface.FrozenList,
-                "global::System.Collections.Immutable.ImmutableArray<T>" =>
-                    FrozenSurface.FrozenList,
-                "global::System.Collections.Immutable.ImmutableList<T>" => FrozenSurface.FrozenList,
-                "global::System.Collections.Immutable.ImmutableHashSet<T>" =>
-                    FrozenSurface.FrozenList,
-                "global::System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>" =>
-                    FrozenSurface.FrozenDictionary,
-                "global::System.Collections.Immutable.ImmutableDictionary<TKey, TValue>" =>
-                    FrozenSurface.FrozenDictionary,
-                _ => FrozenSurface.Runtime,
-            };
+            return ContainerFamilies.SurfaceOf(DefinitionName(named)) ?? FrozenSurface.Runtime;
         }
 
         return FrozenSurface.Runtime;
+    }
+
+    // The container table is keyed by generic definition full names with the
+    // arity tick appended, so a symbol's fully qualified display name has to be
+    // normalised into that shape before the table is asked.
+    private static string DefinitionName(INamedTypeSymbol named)
+    {
+        var display = named.OriginalDefinition.ToDisplayString(
+            SymbolDisplayFormat.FullyQualifiedFormat
+        );
+        if (display.StartsWith("global::", StringComparison.Ordinal))
+        {
+            display = display.Substring("global::".Length);
+        }
+
+        var tick = display.IndexOf('<');
+        return tick >= 0
+            ? display.Substring(0, tick)
+                + "`"
+                + named.TypeArguments.Length.ToString(CultureInfo.InvariantCulture)
+            : display;
     }
 
     // The domain is the pair of bounds written on the attribute. Both bounds have
