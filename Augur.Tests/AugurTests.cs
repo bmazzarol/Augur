@@ -3322,23 +3322,45 @@ public class AugurTests
 
             public static class Clock
             {
-                [CompileTime]
-                public static DateTime Deadline() =>
-                    new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc).AddTicks(1234567);
+                // The original methods set this when they run at runtime; a
+                // frozen call site never runs them, so the counter stays zero.
+                public static int Runs;
 
                 [CompileTime]
-                public static TimeSpan Gap() => TimeSpan.FromHours(2.5);
+                public static DateTime Deadline()
+                {
+                    Runs++;
+                    return new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc)
+                        .AddTicks(1234567);
+                }
 
                 [CompileTime]
-                public static DateOnly Day() => new DateOnly(2020, 1, 1);
+                public static TimeSpan Gap()
+                {
+                    Runs++;
+                    return TimeSpan.FromHours(2.5);
+                }
 
                 [CompileTime]
-                public static TimeOnly TimeOfDay() =>
-                    TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5));
+                public static DateOnly Day()
+                {
+                    Runs++;
+                    return new DateOnly(2020, 1, 1);
+                }
 
                 [CompileTime]
-                public static DateTimeOffset Moment() =>
-                    new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2));
+                public static TimeOnly TimeOfDay()
+                {
+                    Runs++;
+                    return TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5));
+                }
+
+                [CompileTime]
+                public static DateTimeOffset Moment()
+                {
+                    Runs++;
+                    return new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2));
+                }
             }
 
             public class Program
@@ -3380,11 +3402,12 @@ public class AugurTests
                             )
                             && moment.Offset == TimeSpan.FromHours(2)
                     );
+                    Console.WriteLine(Clock.Runs);
                 }
             }
             """;
 
         var output = RunConsumer(source);
-        Assert.Contains("True\nTrue\nTrue\nTrue\nTrue", output, StringComparison.Ordinal);
+        Assert.Contains("True\nTrue\nTrue\nTrue\nTrue\n0", output, StringComparison.Ordinal);
     }
 }

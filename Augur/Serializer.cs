@@ -449,14 +449,20 @@ internal static class Serializer
     // TimeOnly are not part of the surface, so the date and time types are
     // dispatched by name and the two that cannot be named in source are read
     // through reflection. The runtime that produced the frozen value has them.
+    // A name alone is not identity: a custom type can share a framework type's
+    // full name, and its parts would not be the ones the literal assumes, so
+    // the assembly the nameable members come from has to match too.
     private static bool IsDateAndTime(Type type)
     {
-        return type.FullName
-            is "System.DateTime"
-                or "System.TimeSpan"
-                or "System.DateTimeOffset"
-                or "System.DateOnly"
-                or "System.TimeOnly";
+        return (
+            type.FullName
+                is "System.DateTime"
+                    or "System.TimeSpan"
+                    or "System.DateTimeOffset"
+                    or "System.DateOnly"
+                    or "System.TimeOnly"
+            && type.Assembly == typeof(DateTime).Assembly
+        );
     }
 
     private static string? SerializeDateAndTime(object value, Type type)
