@@ -179,7 +179,12 @@ internal static partial class Serializer
     {
         try
         {
-            return FirebreakPipeline.Ok(SerializeValue(value, surface));
+            // One builder for the whole literal: RenderValue and the {% call %}
+            // helpers thread it through nested items, so a nested collection
+            // renders into the same builder instead of allocating its own.
+            var builder = new StringBuilder();
+            RenderValue(builder, value, surface);
+            return FirebreakPipeline.Ok(builder.ToString());
         }
         catch (NotSupportedException ex)
         {
@@ -189,43 +194,46 @@ internal static partial class Serializer
         }
     }
 
-    private static string SerializeValue(
+    private static void RenderValue(
+        StringBuilder builder,
         object? value,
         FrozenSurface surface = FrozenSurface.Runtime
     )
     {
         if (value is null)
         {
-            return "null";
+            builder.Append("null");
+            return;
         }
 
         // The declared surface wins over the value's own type: a method that
         // returns a read-only collection or a frozen collection type freezes a
         // literal the compiler types by the declaration, even when the body
         // built a List<T> or an array, so a caller gets what the declaration
-        // promises. A runtime surface returns null, and the value is serialized
-        // by its own type.
-        var surfaced = SerializeSurface(value, surface);
-        if (surfaced is not null)
+        // promises. A runtime surface renders by the value's own type.
+        if (RenderSurface(builder, value, surface))
         {
-            return surfaced;
+            return;
         }
 
         var type = value.GetType();
 
         if (IsPrimitive(type))
         {
-            return SerializePrimitive(value, type);
+            builder.Append(SerializePrimitive(value, type));
+            return;
         }
 
         if (type.IsEnum)
         {
-            return SerializeEnum(value, type);
+            builder.Append(SerializeEnum(value, type));
+            return;
         }
 
         if (type.IsArray)
         {
-            return SerializeArrayValue(value, type);
+            RenderArrayValue(builder, value, type);
+            return;
         }
 
         // The date and time types have no literal form, but DateTime, TimeSpan
@@ -236,12 +244,14 @@ internal static partial class Serializer
         var serializedDateAndTime = SerializeDateAndTime(value, type);
         if (serializedDateAndTime is not null)
         {
-            return serializedDateAndTime;
+            builder.Append(serializedDateAndTime);
+            return;
         }
 
         if (type.IsGenericType)
         {
-            return SerializeGenericCollection(value, type);
+            RenderGenericCollection(builder, value, type);
+            return;
         }
 
         throw new NotSupportedException(
@@ -249,38 +259,26 @@ internal static partial class Serializer
         );
     }
 
-    // A rank 2 or higher array has no literal form: there is nothing to write
-    // back that recreates the same shape, so the generator refuses it here
-    // instead of throwing while serializing.
-    private static string SerializeArrayValue(object value, Type type)
+    private static bool RenderSurface(StringBuilder builder, object value, FrozenSurface surface)
     {
-        if (type.GetArrayRank() > 1)
+        switch (surface)
         {
-            throw new NotSupportedException(
-                "a rank "
-                    + type.GetArrayRank().ToString(CultureInfo.InvariantCulture)
-                    + " array has no literal form"
-            );
+            case FrozenSurface.FrozenList:
+                RenderCollectionValue(builder, value);
+                return true;
+            case FrozenSurface.FrozenDictionary:
+                RenderImmutableDictionaryValue(builder, value);
+                return true;
+            default:
+                return false;
         }
-
-        return SerializeArray((Array)value, type.GetElementType()!);
-    }
-
-    private static string? SerializeSurface(object value, FrozenSurface surface)
-    {
-        return surface switch
-        {
-            FrozenSurface.FrozenList => SerializeCollectionLiteral(value),
-            FrozenSurface.FrozenDictionary => SerializeImmutableDictionary(value),
-            _ => null,
-        };
     }
 
     // A frozen list is a collection expression: the compiler selects the type
     // from the declared return type, so the literal names no type of its own.
     // A dictionary does not enumerate as a list, and the value has to enumerate
     // for the expression to have elements, so both are refused here.
-    private static string SerializeCollectionLiteral(object value)
+    private static void RenderCollectionValue(StringBuilder builder, object value)
     {
         if (value is IDictionary)
         {
@@ -301,7 +299,24 @@ internal static partial class Serializer
         // from inside the render.
         RequireNotDefaultImmutableArray(value);
 
-        return Render(builder => builder.RenderCollectionLiteral(enumerable));
+        builder.RenderCollectionLiteral(enumerable);
+    }
+
+    // A rank 2 or higher array has no literal form: there is nothing to write
+    // back that recreates the same shape, so the generator refuses it here
+    // instead of throwing while serializing.
+    private static void RenderArrayValue(StringBuilder builder, object value, Type type)
+    {
+        if (type.GetArrayRank() > 1)
+        {
+            throw new NotSupportedException(
+                "a rank "
+                    + type.GetArrayRank().ToString(CultureInfo.InvariantCulture)
+                    + " array has no literal form"
+            );
+        }
+
+        builder.RenderArrayLiteral(TypeName(type.GetElementType()!), (Array)value);
     }
 
     // A generic collection is written as the literal of the value's own type,
@@ -310,7 +325,7 @@ internal static partial class Serializer
     // collection as its own Create or Empty form. A frozen declaration has its
     // surface decided before the runtime type is consulted, so it never
     // reaches here.
-    private static string SerializeGenericCollection(object value, Type type)
+    private static void RenderGenericCollection(StringBuilder builder, object value, Type type)
     {
         var definition = type.GetGenericTypeDefinition();
         var arguments = type.GetGenericArguments();
@@ -324,7 +339,8 @@ internal static partial class Serializer
             || definition == typeof(IReadOnlyCollection<>)
         )
         {
-            return SerializeEnumerable((IEnumerable)value, arguments[0]);
+            builder.RenderEnumerableLiteral(TypeName(arguments[0]), (IEnumerable)value);
+            return;
         }
 
         if (
@@ -333,10 +349,15 @@ internal static partial class Serializer
             || definition == typeof(IReadOnlyDictionary<,>)
         )
         {
-            return SerializeDictionary((IDictionary)value, arguments[0], arguments[1]);
+            builder.RenderDictionaryLiteral(
+                TypeName(arguments[0]),
+                TypeName(arguments[1]),
+                (IDictionary)value
+            );
+            return;
         }
 
-        return SerializeFrozenCollection(value, type, definition);
+        RenderFrozenCollection(builder, value, type, definition);
     }
 
     // The generator compiles against netstandard2.0, where the immutable
@@ -463,7 +484,7 @@ internal static partial class Serializer
             }
 
             first = false;
-            builder.Append(SerializeValue(item));
+            RenderValue(builder, item, FrozenSurface.Runtime);
         }
     }
 
@@ -486,7 +507,14 @@ internal static partial class Serializer
             }
 
             first = false;
-            builder.Append(item is null ? "(" + elementType + ")null" : SerializeValue(item));
+            if (item is null)
+            {
+                builder.Append("(" + elementType + ")null");
+            }
+            else
+            {
+                RenderValue(builder, item, FrozenSurface.Runtime);
+            }
         }
     }
 
@@ -504,9 +532,9 @@ internal static partial class Serializer
 
             first = false;
             builder.Append("{ ");
-            builder.Append(SerializeValue(entry.Key));
+            RenderValue(builder, entry.Key, FrozenSurface.Runtime);
             builder.Append(", ");
-            builder.Append(SerializeValue(entry.Value));
+            RenderValue(builder, entry.Value, FrozenSurface.Runtime);
             builder.Append(" }");
         }
     }
@@ -519,14 +547,14 @@ internal static partial class Serializer
         foreach (DictionaryEntry entry in entries)
         {
             builder.Append(".Add(");
-            builder.Append(SerializeValue(entry.Key));
+            RenderValue(builder, entry.Key, FrozenSurface.Runtime);
             builder.Append(", ");
-            builder.Append(SerializeValue(entry.Value));
+            RenderValue(builder, entry.Value, FrozenSurface.Runtime);
             builder.Append(')');
         }
     }
 
-    private static string SerializeImmutableDictionary(object value)
+    private static void RenderImmutableDictionaryValue(StringBuilder builder, object value)
     {
         if (value is not IDictionary dictionary)
         {
@@ -556,13 +584,11 @@ internal static partial class Serializer
             );
         }
 
-        return Render(builder =>
-            builder.RenderImmutableDictionaryLiteral(
-                ImmutableDictionaryName,
-                TypeName(arguments[0]),
-                TypeName(arguments[1]),
-                dictionary
-            )
+        builder.RenderImmutableDictionaryLiteral(
+            ImmutableDictionaryName,
+            TypeName(arguments[0]),
+            TypeName(arguments[1]),
+            dictionary
         );
     }
 
@@ -584,18 +610,6 @@ internal static partial class Serializer
         return null;
     }
 
-    private static string SerializeArray(Array array, Type elementType)
-    {
-        return Render(builder => builder.RenderArrayLiteral(TypeName(elementType), array));
-    }
-
-    private static string SerializeEnumerable(IEnumerable enumerable, Type elementType)
-    {
-        return Render(builder =>
-            builder.RenderEnumerableLiteral(TypeName(elementType), enumerable)
-        );
-    }
-
     // A frozen collection value reaches the runtime surface when its
     // declaration is weak - a method declared as IEnumerable returning an
     // ImmutableArray, for example - so the value is written as the literal of
@@ -603,7 +617,12 @@ internal static partial class Serializer
     // a frozen dictionary as a chain of Add calls over the shared empty
     // instance. The element type comes from the value's type arguments, which
     // is what the elements serialize as.
-    private static string SerializeFrozenCollection(object value, Type type, Type definition)
+    private static void RenderFrozenCollection(
+        StringBuilder builder,
+        object value,
+        Type type,
+        Type definition
+    )
     {
         var name = FrozenCollectionName(definition);
         if (name is null)
@@ -615,7 +634,8 @@ internal static partial class Serializer
 
         if (definition.FullName is "System.Collections.Immutable.ImmutableDictionary`2")
         {
-            return SerializeImmutableDictionary(value);
+            RenderImmutableDictionaryValue(builder, value);
+            return;
         }
 
         if (value is IDictionary)
@@ -634,9 +654,7 @@ internal static partial class Serializer
 
         RequireNotDefaultImmutableArray(value);
 
-        return Render(builder =>
-            builder.RenderCreateLiteral(name, TypeName(type.GetGenericArguments()[0]), enumerable)
-        );
+        builder.RenderCreateLiteral(name, TypeName(type.GetGenericArguments()[0]), enumerable);
     }
 
     // A default ImmutableArray<T> has no backing array, so enumerating it
@@ -775,7 +793,7 @@ internal static partial class Serializer
             Enum.GetUnderlyingType(type),
             CultureInfo.InvariantCulture
         );
-        return "(" + TypeName(type) + ")" + SerializeValue(underlying);
+        return "(" + TypeName(type) + ")" + SerializePrimitive(underlying, underlying.GetType());
     }
 
     // A member declared with a keyword name and an @ escape comes back from
@@ -787,25 +805,6 @@ internal static partial class Serializer
     {
         var token = SyntaxFactory.ParseToken(name);
         return SyntaxFacts.IsReservedKeyword(token.Kind()) ? "@" + name : name;
-    }
-
-    private static string SerializeDictionary(IDictionary dictionary, Type keyType, Type valueType)
-    {
-        return Render(builder =>
-            builder.RenderDictionaryLiteral(TypeName(keyType), TypeName(valueType), dictionary)
-        );
-    }
-
-    // Every Cutout template renders into a StringBuilder - the generator's own
-    // InterceptorFile template works the same way - so producing a literal means
-    // allocating a builder, rendering into it, and reading it back. This is the
-    // one place that allocates a builder, so each render site reads as "render X
-    // into a string" instead of repeating the allocate-render-return dance.
-    private static string Render(Action<StringBuilder> render)
-    {
-        var builder = new StringBuilder();
-        render(builder);
-        return builder.ToString();
     }
 
     private static bool IsPrimitive(Type type)
