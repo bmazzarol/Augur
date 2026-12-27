@@ -301,9 +301,7 @@ internal static partial class Serializer
         // from inside the render.
         RequireNotDefaultImmutableArray(value);
 
-        var builder = new StringBuilder();
-        builder.RenderCollectionLiteral(enumerable);
-        return builder.ToString();
+        return Render(builder => builder.RenderCollectionLiteral(enumerable));
     }
 
     // A generic collection is written as the literal of the value's own type,
@@ -558,14 +556,14 @@ internal static partial class Serializer
             );
         }
 
-        var builder = new StringBuilder();
-        builder.RenderImmutableDictionaryLiteral(
-            ImmutableDictionaryName,
-            TypeName(arguments[0]),
-            TypeName(arguments[1]),
-            dictionary
+        return Render(builder =>
+            builder.RenderImmutableDictionaryLiteral(
+                ImmutableDictionaryName,
+                TypeName(arguments[0]),
+                TypeName(arguments[1]),
+                dictionary
+            )
         );
-        return builder.ToString();
     }
 
     // The key and value types of the generic IDictionary a type implements, or
@@ -588,16 +586,14 @@ internal static partial class Serializer
 
     private static string SerializeArray(Array array, Type elementType)
     {
-        var builder = new StringBuilder();
-        builder.RenderArrayLiteral(TypeName(elementType), array);
-        return builder.ToString();
+        return Render(builder => builder.RenderArrayLiteral(TypeName(elementType), array));
     }
 
     private static string SerializeEnumerable(IEnumerable enumerable, Type elementType)
     {
-        var builder = new StringBuilder();
-        builder.RenderEnumerableLiteral(TypeName(elementType), enumerable);
-        return builder.ToString();
+        return Render(builder =>
+            builder.RenderEnumerableLiteral(TypeName(elementType), enumerable)
+        );
     }
 
     // A frozen collection value reaches the runtime surface when its
@@ -638,9 +634,9 @@ internal static partial class Serializer
 
         RequireNotDefaultImmutableArray(value);
 
-        var builder = new StringBuilder();
-        builder.RenderCreateLiteral(name, TypeName(type.GetGenericArguments()[0]), enumerable);
-        return builder.ToString();
+        return Render(builder =>
+            builder.RenderCreateLiteral(name, TypeName(type.GetGenericArguments()[0]), enumerable)
+        );
     }
 
     // A default ImmutableArray<T> has no backing array, so enumerating it
@@ -795,8 +791,20 @@ internal static partial class Serializer
 
     private static string SerializeDictionary(IDictionary dictionary, Type keyType, Type valueType)
     {
+        return Render(builder =>
+            builder.RenderDictionaryLiteral(TypeName(keyType), TypeName(valueType), dictionary)
+        );
+    }
+
+    // Every Cutout template renders into a StringBuilder - the generator's own
+    // InterceptorFile template works the same way - so producing a literal means
+    // allocating a builder, rendering into it, and reading it back. This is the
+    // one place that allocates a builder, so each render site reads as "render X
+    // into a string" instead of repeating the allocate-render-return dance.
+    private static string Render(Action<StringBuilder> render)
+    {
         var builder = new StringBuilder();
-        builder.RenderDictionaryLiteral(TypeName(keyType), TypeName(valueType), dictionary);
+        render(builder);
         return builder.ToString();
     }
 
