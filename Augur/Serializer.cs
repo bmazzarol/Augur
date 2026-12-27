@@ -12,7 +12,7 @@ namespace Augur;
 /// Turns the result of a compile-time method call back into C# source that
 /// recreates the same value at runtime.
 /// </summary>
-internal static class Serializer
+internal static partial class Serializer
 {
     /// <summary>
     /// Whether a frozen value of <paramref name="type" /> can be changed by the
@@ -282,6 +282,130 @@ internal static class Serializer
     private const string ImmutableDictionaryName =
         "global::System.Collections.Immutable.ImmutableDictionary";
 
+    // The literal shapes are Cutout templates: the template holds the wrapping,
+    // the separators and the type parameters, and the items and entries are
+    // appended by plain C# helpers that {% call %} invokes, each writing
+    // straight into the builder the template renders into, so no intermediate
+    // string is allocated per render.
+
+    private const string ArrayLiteralTemplate =
+        "new {{ elementType }}[] { {% call RenderCollectionItems(items, elementType) %} }";
+
+    private const string EnumerableLiteralTemplate =
+        "new global::System.Collections.Generic.List<{{ elementType }}> "
+        + "{ {% call RenderCollectionItems(items, elementType) %} }";
+
+    private const string DictionaryLiteralTemplate =
+        "new global::System.Collections.Generic.Dictionary<{{ keyType }}, {{ valueType }}> "
+        + "{ {% call RenderDictionaryEntries(entries) %} }";
+
+    private const string ImmutableArrayLiteralTemplate =
+        "{{ immutableArrayName }}.Create<{{ elementType }}>"
+        + "({% call RenderCollectionItems(items, elementType) %})";
+
+    private const string ImmutableDictionaryLiteralTemplate =
+        "{{ immutableDictionaryName }}<{{ keyType }}, {{ valueType }}>.Empty"
+        + "{% call RenderImmutableEntries(entries) %}";
+
+    [Cutout.Template(ArrayLiteralTemplate)]
+    private static partial void RenderArrayLiteral(
+        this StringBuilder builder,
+        string elementType,
+        IEnumerable items
+    );
+
+    [Cutout.Template(EnumerableLiteralTemplate)]
+    private static partial void RenderEnumerableLiteral(
+        this StringBuilder builder,
+        string elementType,
+        IEnumerable items
+    );
+
+    [Cutout.Template(DictionaryLiteralTemplate)]
+    private static partial void RenderDictionaryLiteral(
+        this StringBuilder builder,
+        string keyType,
+        string valueType,
+        IDictionary entries
+    );
+
+    [Cutout.Template(ImmutableArrayLiteralTemplate)]
+    private static partial void RenderImmutableArrayLiteral(
+        this StringBuilder builder,
+        string immutableArrayName,
+        string elementType,
+        IEnumerable items
+    );
+
+    [Cutout.Template(ImmutableDictionaryLiteralTemplate)]
+    private static partial void RenderImmutableDictionaryLiteral(
+        this StringBuilder builder,
+        string immutableDictionaryName,
+        string keyType,
+        string valueType,
+        IDictionary entries
+    );
+
+    // A plain C# helper, not a template: {% call %} invokes it with the builder
+    // the template writes into. A bare null is ambiguous between Create<T>(T)
+    // and Create<T>(params T[]), and the array overload would drop the element,
+    // so a null element is cast to the emitted element type, which binds the
+    // single-item overload and keeps the null in the frozen collection.
+    private static void RenderCollectionItems(
+        StringBuilder builder,
+        IEnumerable items,
+        string elementType
+    )
+    {
+        var first = true;
+        foreach (var item in items)
+        {
+            if (!first)
+            {
+                builder.Append(", ");
+            }
+
+            first = false;
+            builder.Append(item is null ? "(" + elementType + ")null" : SerializeValue(item));
+        }
+    }
+
+    // The entries of a runtime dictionary, each written as a { key, value }
+    // literal.
+    private static void RenderDictionaryEntries(StringBuilder builder, IDictionary entries)
+    {
+        var first = true;
+        foreach (DictionaryEntry entry in entries)
+        {
+            if (!first)
+            {
+                builder.Append(", ");
+            }
+
+            first = false;
+            builder.Append("{ ");
+            builder.Append(SerializeValue(entry.Key));
+            builder.Append(", ");
+            builder.Append(SerializeValue(entry.Value));
+            builder.Append(" }");
+        }
+    }
+
+    // The entries of an immutable dictionary: ImmutableDictionary has no public
+    // constructor, so each entry is a link of Add calls over the shared empty
+    // instance, and the empty dictionary is the chain with no links.
+    private static void RenderImmutableEntries(StringBuilder builder, IDictionary entries)
+    {
+        foreach (DictionaryEntry entry in entries)
+        {
+            builder.Append(".Add(");
+            builder.Append(SerializeValue(entry.Key));
+            builder.Append(", ");
+            builder.Append(SerializeValue(entry.Value));
+            builder.Append(')');
+        }
+    }
+
     private static string SerializeImmutableList(object value)
     {
         if (value is IDictionary)
@@ -304,33 +428,7 @@ internal static class Serializer
 
         var elementType = ImmutableListElementType(value);
         var builder = new StringBuilder();
-        builder.Append(ImmutableArrayName);
-        builder.Append(".Create<");
-        builder.Append(TypeName(elementType));
-        builder.Append(">(");
-
-        var first = true;
-        foreach (var item in enumerable)
-        {
-            if (!first)
-            {
-                builder.Append(", ");
-            }
-
-            first = false;
-
-            // A bare null is ambiguous between Create<T>(T) and Create<T>(params
-            // T[]), and the array overload would drop the element. The cast to
-            // the emitted element type binds the single-item overload and keeps
-            // the null in the frozen collection.
-            builder.Append(
-                item is null
-                    ? "(" + TypeName(elementType) + ")null"
-                    : SerializeValue(item, FrozenSurface.Runtime)
-            );
-        }
-
-        builder.Append(')');
+        builder.RenderImmutableArrayLiteral(ImmutableArrayName, TypeName(elementType), enumerable);
         return builder.ToString();
     }
 
@@ -376,25 +474,12 @@ internal static class Serializer
         var type = value.GetType();
         var arguments = type.GetGenericArguments();
         var builder = new StringBuilder();
-        builder.Append(ImmutableDictionaryName);
-        builder.Append('<');
-        builder.Append(TypeName(arguments[0]));
-        builder.Append(", ");
-        builder.Append(TypeName(arguments[1]));
-        builder.Append(">.Empty");
-
-        // ImmutableDictionary has no public constructor, so the literal is a
-        // chain of Add calls over the shared empty instance: each Add returns
-        // a new dictionary, and the empty case is the chain with no links.
-        foreach (DictionaryEntry entry in dictionary)
-        {
-            builder.Append(".Add(");
-            builder.Append(SerializeValue(entry.Key, FrozenSurface.Runtime));
-            builder.Append(", ");
-            builder.Append(SerializeValue(entry.Value, FrozenSurface.Runtime));
-            builder.Append(')');
-        }
-
+        builder.RenderImmutableDictionaryLiteral(
+            ImmutableDictionaryName,
+            TypeName(arguments[0]),
+            TypeName(arguments[1]),
+            dictionary
+        );
         return builder.ToString();
     }
 
@@ -535,73 +620,21 @@ internal static class Serializer
     private static string SerializeArray(Array array, Type elementType)
     {
         var builder = new StringBuilder();
-        builder.Append("new ");
-        builder.Append(TypeName(elementType));
-        builder.Append("[] { ");
-
-        for (var index = 0; index < array.Length; index++)
-        {
-            if (index > 0)
-            {
-                builder.Append(", ");
-            }
-
-            builder.Append(SerializeValue(array.GetValue(index)));
-        }
-
-        builder.Append(" }");
+        builder.RenderArrayLiteral(TypeName(elementType), array);
         return builder.ToString();
     }
 
     private static string SerializeEnumerable(IEnumerable enumerable, Type elementType)
     {
         var builder = new StringBuilder();
-        builder.Append("new global::System.Collections.Generic.List<");
-        builder.Append(TypeName(elementType));
-        builder.Append("> { ");
-
-        var first = true;
-        foreach (var item in enumerable)
-        {
-            if (!first)
-            {
-                builder.Append(", ");
-            }
-
-            first = false;
-            builder.Append(SerializeValue(item));
-        }
-
-        builder.Append(" }");
+        builder.RenderEnumerableLiteral(TypeName(elementType), enumerable);
         return builder.ToString();
     }
 
     private static string SerializeDictionary(IDictionary dictionary, Type keyType, Type valueType)
     {
         var builder = new StringBuilder();
-        builder.Append("new global::System.Collections.Generic.Dictionary<");
-        builder.Append(TypeName(keyType));
-        builder.Append(", ");
-        builder.Append(TypeName(valueType));
-        builder.Append("> { ");
-
-        var first = true;
-        foreach (DictionaryEntry entry in dictionary)
-        {
-            if (!first)
-            {
-                builder.Append(", ");
-            }
-
-            first = false;
-            builder.Append("{ ");
-            builder.Append(SerializeValue(entry.Key));
-            builder.Append(", ");
-            builder.Append(SerializeValue(entry.Value));
-            builder.Append(" }");
-        }
-
-        builder.Append(" }");
+        builder.RenderDictionaryLiteral(TypeName(keyType), TypeName(valueType), dictionary);
         return builder.ToString();
     }
 
