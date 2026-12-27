@@ -23,12 +23,18 @@ Augur is Tier 1. These are the edges, and what to do about them.
 - **Wide domains.** `AUGUR011`. A domain is a table, and a table costs build
   time. Augur caps it at 4096 values, and the bounds have to be constants the
   parameter type can actually represent.
-- **Custom return types.** `AUGUR003`. Structs, classes and tuples are not
-  written back as literals. `decimal`, `char`, enums and the date and time
-  types - `DateTime`, `TimeSpan`, `DateOnly`, `TimeOnly`, `DateTimeOffset` -
-  are, and round-trip exactly. Neither are multidimensional arrays: a rank 2 or higher
-  array has no literal form, so it is refused before the generator tries to
-  serialize it.
+- **Custom return types.** `AUGUR003`. Tuples, structs, record structs and
+  simple classes are written back as literals: a tuple as a tuple literal, a
+  record struct as a constructor expression, a struct as an object initializer
+  or a constructor expression, and a class as an object initializer over its
+  public settable state. A type whose state a literal cannot reproduce - a
+  private field, a get-only or privately set property - is refused, and the
+  diagnostic names the offending member. A class without a parameterless
+  constructor has no initializer form yet and is reported as a serialization
+  failure (`AUGUR008`). `decimal`, `char`, enums and the date and time types -
+  `DateTime`, `TimeSpan`, `DateOnly`, `TimeOnly`, `DateTimeOffset` - round-trip
+  exactly. Neither are multidimensional arrays: a rank 2 or higher array has no
+  literal form, so it is refused before the generator tries to serialize it.
 - **Frozen dictionaries without System.Collections.Immutable.** `AUGUR023`. A
   frozen `IReadOnlyDictionary<K, V>` or `ImmutableDictionary<K, V>` is written
   as an `ImmutableDictionary` literal, and a compilation that does not

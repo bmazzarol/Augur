@@ -1342,7 +1342,8 @@ namespace Augur
                     Descriptors.UnsupportedReturnType,
                     attributeNode,
                     target.MethodName,
-                    frozenType.FullName ?? frozenType.Name
+                    frozenType.FullName ?? frozenType.Name,
+                    DescribeReason(frozenType)
                 )
             );
         }
@@ -1377,6 +1378,11 @@ namespace Augur
         );
     }
 
+    // The reason AUGUR003 appends to the refusal: the offending member of a
+    // struct or class, or nothing when the type itself has no literal form.
+    private static string DescribeReason(Type type) =>
+        Serializer.DescribeFailure(type) is string reason ? ". " + reason : string.Empty;
+
     private static Result<FrozenResult> FreezeDomain(
         Target target,
         IEnumerable table,
@@ -1409,7 +1415,8 @@ namespace Augur
                     Descriptors.UnsupportedReturnType,
                     attributeNode,
                     target.MethodName,
-                    elementType.FullName ?? elementType.Name
+                    elementType.FullName ?? elementType.Name,
+                    DescribeReason(elementType)
                 )
             );
         }

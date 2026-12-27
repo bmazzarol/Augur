@@ -7,8 +7,10 @@ using Firebreak;
 
 // The tests below hand the serializer inline constant arrays as the very
 // values they serialise. CA1861 wants those hoisted into static readonly
-// fields; for test data that is noise, not a win, so the rule is off here.
-#pragma warning disable CA1861
+// fields, and MA0008 wants a StructLayout on every test struct, and S4487
+// wants the test structs' readonly fields read in code: none of that is the
+// point of test data, so the rules are off here.
+#pragma warning disable CA1861, MA0008, S4487
 
 namespace Augur.Tests;
 
@@ -420,6 +422,41 @@ public class SerializerTests
     // IDictionary<string, int>, not on the type itself.
     private sealed class MyDict : Dictionary<string, int> { }
 
+    // The shapes #13 freezes: a record struct, a struct with settable fields,
+    // a readonly-field struct with a matching constructor, a simple class and
+    // a struct carrying an unsupportable field.
+    private readonly record struct Point(int X, int Y);
+
+    private struct Vec
+    {
+        public int X;
+        public int Y;
+    }
+
+    private readonly struct Line
+    {
+        public readonly int From;
+        public readonly int To;
+
+        public Line(int from, int to)
+        {
+            From = from;
+            To = to;
+        }
+    }
+
+    private sealed class Person
+    {
+        public string Name = "";
+        public int Age;
+    }
+
+    private struct BadBox
+    {
+        public int Ok;
+        public Guid Handle;
+    }
+
     [Fact(DisplayName = "Enums serialize to their fully qualified member name")]
     public void Case13()
     {
@@ -523,6 +560,81 @@ public class SerializerTests
             "new global::System.DateTimeOffset(637134786450000000L, new global::System.TimeSpan(72000000000L))",
             Serialize(new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2)))
         );
+    }
+
+    [Fact(DisplayName = "Tuples serialize to tuple literals")]
+    public void Case23()
+    {
+        Assert.Equal("(0, \"x\")", Serialize((0, "x")));
+        Assert.Equal("((1, 2), (3, 4))", Serialize(((1, 2), (3, 4))));
+        Assert.Equal("(1, 2, 3)", Serialize((1, 2, 3)));
+    }
+
+    [Fact(DisplayName = "A record struct serializes to a constructor expression")]
+    public void Case24()
+    {
+        Assert.Equal(
+            "new global::Augur.Tests.SerializerTests.Point(1, 2)",
+            Serialize(new Point(1, 2))
+        );
+    }
+
+    [Fact(DisplayName = "Structs serialize to initializers or constructor expressions")]
+    public void Case25()
+    {
+        Assert.Equal(
+            "new global::Augur.Tests.SerializerTests.Vec { X = 1, Y = 2 }",
+            Serialize(new Vec { X = 1, Y = 2 })
+        );
+
+        // Readonly fields have no initializer form; the constructor reproduces them.
+        Assert.Equal(
+            "new global::Augur.Tests.SerializerTests.Line(1, 2)",
+            Serialize(new Line(1, 2))
+        );
+    }
+
+    [Fact(DisplayName = "A simple class serializes to an object initializer")]
+    public void Case26()
+    {
+        Assert.Equal(
+            "new global::Augur.Tests.SerializerTests.Person { Name = \"alice\", Age = 30 }",
+            Serialize(new Person { Name = "alice", Age = 30 })
+        );
+    }
+
+    [Fact(DisplayName = "An unsupportable field fails with the field named")]
+    public void Case27()
+    {
+        var failure = Failure(new BadBox { Ok = 1, Handle = Guid.Empty });
+        Assert.Contains("Handle", failure.Message, StringComparison.Ordinal);
+
+        Assert.Null(Serializer.DescribeFailure(typeof(Point)));
+        Assert.Equal(
+            "Member 'Handle' of type 'global::System.Guid' has no literal form",
+            Serializer.DescribeFailure(typeof(BadBox))
+        );
+    }
+
+    [Fact(DisplayName = "CanSerialize and IsMutable cover tuples, structs and classes")]
+    public void Case28()
+    {
+        Assert.True(Serializer.CanSerialize(typeof((int, string))));
+        Assert.True(Serializer.CanSerialize(typeof(Point)));
+        Assert.True(Serializer.CanSerialize(typeof(Vec)));
+        Assert.True(Serializer.CanSerialize(typeof(Person)));
+        Assert.True(Serializer.CanSerialize(typeof(List<Vec>)));
+        Assert.True(Serializer.CanSerialize(typeof(List<(int, string)>)));
+        Assert.False(Serializer.CanSerialize(typeof(BadBox)));
+
+        // A mutable class, struct or tuple element is frozen per call site,
+        // while readonly state is shared.
+        Assert.True(Serializer.IsMutable(typeof(Person)));
+        Assert.True(Serializer.IsMutable(typeof(Vec)));
+        Assert.True(Serializer.IsMutable(typeof((int, List<int>))));
+        Assert.False(Serializer.IsMutable(typeof(Point)));
+        Assert.False(Serializer.IsMutable(typeof(Line)));
+        Assert.False(Serializer.IsMutable(typeof((int, string))));
     }
 }
 
