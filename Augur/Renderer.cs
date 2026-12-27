@@ -126,6 +126,26 @@ internal readonly record struct ComputedValue(
 );
 
 /// <summary>
+/// A frozen value as it will be written: the literal, the per-domain entries
+/// (empty for a single value), and the type the call returned.
+/// </summary>
+internal readonly record struct FrozenResult(
+    string Text,
+    ImmutableArray<string> Entries,
+    Type? FrozenType
+);
+
+/// <summary>
+/// One unique argument set of a target's call sites: the argument expressions
+/// the wrapper evaluates, and every invocation bound to them.
+/// </summary>
+internal readonly record struct ArgumentGroup(
+    string Key,
+    Invocation First,
+    ImmutableArray<Invocation> Invocations
+);
+
+/// <summary>
 /// Renders a [CompileTime] target and its computed values into a generated source
 /// file: a cached field per unique argument set, plus the interceptor methods
 /// that Roslyn wires to the call sites. Interceptors live in a dedicated
