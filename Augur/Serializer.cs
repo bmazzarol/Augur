@@ -17,10 +17,7 @@ internal static partial class Serializer
 {
     /// <summary>
     /// Whether a frozen value of <paramref name="type" /> can be changed by the
-    /// code that receives it. Arrays, lists and dictionaries can; primitives,
-    /// strings and chars cannot. Mutable values are written into the interceptor
-    /// body so that every call gets its own instance instead of one static shared
-    /// by every call site.
+    /// code that receives it, and so must not be shared between call sites.
     /// </summary>
     /// <param name="type">The type of the frozen value.</param>
     /// <returns>True when the value must not be shared between call sites.</returns>
@@ -58,10 +55,8 @@ internal static partial class Serializer
         }
 
         // A frozen container is shared only when everything inside it is
-        // immutable: one mutable element or value makes the whole container
-        // mutable, or a caller mutating an inner value would reach the next
-        // caller's view. A dictionary's key is often immutable while its value
-        // is not, so any mutable argument makes it mutable.
+        // immutable; a dictionary's key can be immutable while its value is
+        // mutable, so any mutable argument makes it mutable.
         return type.GetGenericArguments().Any(IsMutable);
     }
 
@@ -80,20 +75,14 @@ internal static partial class Serializer
             return true;
         }
 
-        // An enum is written back as its member name, or as a cast of its
-        // underlying value when the value names no member.
         if (type.IsEnum)
         {
             return true;
         }
 
-        // Arrays are mutable, so a frozen one is emitted as a literal at each
-        // call site rather than as a shared static. See Renderer.
         if (type.IsArray)
         {
-            // A rank 2 or higher array has no literal form: there is nothing to
-            // write back that recreates the same shape, so the generator refuses
-            // it here instead of throwing while serializing.
+            // A rank 2 or higher array has no literal form.
             if (type.GetArrayRank() > 1)
             {
                 return false;
@@ -110,8 +99,7 @@ internal static partial class Serializer
         var definition = type.GetGenericTypeDefinition();
         var arguments = type.GetGenericArguments();
 
-        // A boxed nullable holds its underlying value, so the serialization
-        // path is the same; only the declared return type differs.
+        // A boxed nullable holds its underlying value, so the path is the same.
         if (definition == typeof(Nullable<>))
         {
             return CanSerialize(arguments[0]);
@@ -138,9 +126,6 @@ internal static partial class Serializer
             return CanSerialize(arguments[0]) && CanSerialize(arguments[1]);
         }
 
-        // A frozen collection type is frozen by the declaration it reaches the
-        // caller through, so its element and value types have to be
-        // serializable too.
         return CanSerializeFrozenCollection(definition, arguments);
     }
 
@@ -166,10 +151,8 @@ internal static partial class Serializer
     /// </summary>
     /// <param name="value">The value produced at compile time.</param>
     /// <param name="surface">
-    /// The literal form the declared return type asks for. A read-only surface
-    /// freezes the value as an immutable literal even when the value itself is
-    /// a mutable collection; <see cref="FrozenSurface.Runtime" /> serializes by
-    /// the value's own type.
+    /// The literal form the declared return type asks for; <see cref="FrozenSurface.Runtime" />
+    /// renders by the value's own type.
     /// </param>
     /// <returns>The C# expression, or a located failure.</returns>
     public static Result<string> Serialize(
@@ -180,8 +163,7 @@ internal static partial class Serializer
         try
         {
             // One builder for the whole literal: RenderValue and the {% call %}
-            // helpers thread it through nested items, so a nested collection
-            // renders into the same builder instead of allocating its own.
+            // helpers thread it through nested items.
             var builder = new StringBuilder();
             RenderValue(builder, value, surface);
             return FirebreakPipeline.Ok(builder.ToString());
@@ -206,11 +188,9 @@ internal static partial class Serializer
             return;
         }
 
-        // The declared surface wins over the value's own type: a method that
-        // returns a read-only collection or a frozen collection type freezes a
-        // literal the compiler types by the declaration, even when the body
-        // built a List<T> or an array, so a caller gets what the declaration
-        // promises. A runtime surface renders by the value's own type.
+        // The declared surface wins: a read-only or frozen declaration freezes a
+        // literal the compiler types by the declaration, even when the body built
+        // a mutable collection. A runtime surface renders by the value's own type.
         if (RenderSurface(builder, value, surface))
         {
             return;
@@ -220,13 +200,13 @@ internal static partial class Serializer
 
         if (IsPrimitive(type))
         {
-            builder.Append(SerializePrimitive(value, type));
+            RenderPrimitive(builder, value, type);
             return;
         }
 
         if (type.IsEnum)
         {
-            builder.Append(SerializeEnum(value, type));
+            RenderEnum(builder, value, type);
             return;
         }
 
@@ -236,15 +216,9 @@ internal static partial class Serializer
             return;
         }
 
-        // The date and time types have no literal form, but DateTime, TimeSpan
-        // and TimeOnly recreate exactly from their tick count, and DateOnly and
-        // DateTimeOffset from their parts, so the constructor forms keep every
-        // digit and DateTimeKind and the offset survive a round trip. The
-        // calendar constructors would silently drop sub-millisecond ticks.
-        var serializedDateAndTime = SerializeDateAndTime(value, type);
-        if (serializedDateAndTime is not null)
+        if (IsDateAndTime(type))
         {
-            builder.Append(serializedDateAndTime);
+            RenderDateAndTime(builder, value, type);
             return;
         }
 
@@ -274,10 +248,6 @@ internal static partial class Serializer
         }
     }
 
-    // A frozen list is a collection expression: the compiler selects the type
-    // from the declared return type, so the literal names no type of its own.
-    // A dictionary does not enumerate as a list, and the value has to enumerate
-    // for the expression to have elements, so both are refused here.
     private static void RenderCollectionValue(StringBuilder builder, object value)
     {
         if (value is IDictionary)
@@ -294,17 +264,11 @@ internal static partial class Serializer
             );
         }
 
-        // A default ImmutableArray has no backing array to enumerate, so it is
-        // refused here and reported as a located AUGUR008 rather than thrown
-        // from inside the render.
         RequireNotDefaultImmutableArray(value);
 
         builder.RenderCollectionLiteral(enumerable);
     }
 
-    // A rank 2 or higher array has no literal form: there is nothing to write
-    // back that recreates the same shape, so the generator refuses it here
-    // instead of throwing while serializing.
     private static void RenderArrayValue(StringBuilder builder, object value, Type type)
     {
         if (type.GetArrayRank() > 1)
@@ -319,12 +283,8 @@ internal static partial class Serializer
         builder.RenderArrayLiteral(TypeName(type.GetElementType()!), (Array)value);
     }
 
-    // A generic collection is written as the literal of the value's own type,
-    // so the runtime surface hands the caller back what the body built: a
-    // List reaches a caller declared as IEnumerable as a List, and a frozen
-    // collection as its own Create or Empty form. A frozen declaration has its
-    // surface decided before the runtime type is consulted, so it never
-    // reaches here.
+    // A frozen declaration's surface is decided before the runtime type, so a
+    // frozen value never reaches here; a runtime value keeps its own type's literal.
     private static void RenderGenericCollection(StringBuilder builder, object value, Type type)
     {
         var definition = type.GetGenericTypeDefinition();
@@ -360,11 +320,8 @@ internal static partial class Serializer
         RenderFrozenCollection(builder, value, type, definition);
     }
 
-    // The generator compiles against netstandard2.0, where the immutable
-    // collection types are not part of the surface either, so the names are
-    // written as strings and the families are dispatched by full name. The
-    // consumer that compiles the generated file has them: the generator
-    // reports AUGUR023 before freezing when it does not.
+    // The generator targets netstandard2.0, where the immutable types are
+    // absent, so the names are strings; AUGUR023 reports a consumer lacking them.
     private const string ImmutableArrayName = "global::System.Collections.Immutable.ImmutableArray";
 
     private const string ImmutableListName = "global::System.Collections.Immutable.ImmutableList";
@@ -375,10 +332,8 @@ internal static partial class Serializer
     private const string ImmutableDictionaryName =
         "global::System.Collections.Immutable.ImmutableDictionary";
 
-    // The literal name of a frozen collection family, or null when the
-    // definition is not one. The full name carries the arity marker, so the
-    // element and value counts follow from the family. CanSerializeFrozenCollection
-    // and the generator's SurfaceFor map the same four families; keep them in step.
+    // FrozenCollectionName, CanSerializeFrozenCollection and the generator's
+    // SurfaceFor map the same four families; keep them in step.
     private static string? FrozenCollectionName(Type definition)
     {
         return definition.FullName switch
@@ -391,20 +346,15 @@ internal static partial class Serializer
         };
     }
 
-    // The literal shapes are Cutout templates: the template holds the wrapping,
-    // the separators and the entries, and the items and entries are appended by
-    // plain C# helpers that {% call %} invokes, each writing straight into the
-    // builder the template renders into, so no intermediate string is allocated
-    // per render.
+    // Cutout templates hold the wrapping; {% call %} helpers append items into
+    // the builder, so no intermediate string is allocated per render.
 
-    // A frozen list is a collection expression: the compiler selects the type
-    // from the declared return type, so the literal names no type of its own.
+    // A collection expression names no type - the compiler selects it from the
+    // declaration.
     private const string CollectionLiteralTemplate = "[{% call RenderCollectionItems(items) %}]";
 
-    // A runtime-surface value keeps the literal of its own type, so the type
-    // names the template: an array literal converts to every declaration the
-    // element type converts to, and a frozen collection keeps its own Create
-    // form.
+    // A runtime-surface literal names its own type, so it converts to any
+    // declaration the value converts to.
     private const string ArrayLiteralTemplate =
         "new {{ elementType }}[] { {% call RenderCollectionItems(items) %} }";
 
@@ -469,10 +419,8 @@ internal static partial class Serializer
         IDictionary entries
     );
 
-    // A plain C# helper, not a template: {% call %} invokes it with the builder
-    // the template writes into. A null element is written as null: the compiler
-    // converts the element to the declared element type, and a collection
-    // expression does so without the overload ambiguity Create has.
+    // A {% call %} helper writes into the builder. A bare null is fine here: the
+    // compiler converts it to the declared element type.
     private static void RenderCollectionItems(StringBuilder builder, IEnumerable items)
     {
         var first = true;
@@ -488,10 +436,8 @@ internal static partial class Serializer
         }
     }
 
-    // The items of a Create literal: a bare null is ambiguous between
-    // Create<T>(T) and Create<T>(params T[]), and the array overload would
-    // drop the element, so a null element is cast to the emitted element
-    // type, which binds the single-item overload and keeps the null.
+    // A bare null is ambiguous between Create<T>(T) and Create<T>(params T[]),
+    // so cast it to the element type to bind the single-item overload.
     private static void RenderCreateItems(
         StringBuilder builder,
         IEnumerable items,
@@ -518,8 +464,6 @@ internal static partial class Serializer
         }
     }
 
-    // The entries of a runtime dictionary, each written as a { key, value }
-    // literal.
     private static void RenderDictionaryEntries(StringBuilder builder, IDictionary entries)
     {
         var first = true;
@@ -539,9 +483,8 @@ internal static partial class Serializer
         }
     }
 
-    // The entries of an immutable dictionary: ImmutableDictionary has no public
-    // constructor, so each entry is a link of Add calls over the shared empty
-    // instance, and the empty dictionary is the chain with no links.
+    // ImmutableDictionary has no public constructor, so entries are Add links
+    // over the shared empty instance.
     private static void RenderImmutableEntries(StringBuilder builder, IDictionary entries)
     {
         foreach (DictionaryEntry entry in entries)
@@ -568,10 +511,8 @@ internal static partial class Serializer
         var type = value.GetType();
         var arguments = type.GetGenericArguments();
 
-        // A non-generic type implementing IDictionary - a subclass of
-        // Dictionary<K,V>, or a custom table - carries its key and value types
-        // on the interface rather than on itself, so read them off the generic
-        // IDictionary it implements instead of empty generic arguments.
+        // A non-generic IDictionary implementer carries its key and value types
+        // on the interface, not on itself.
         if (arguments.Length != 2)
         {
             arguments = DictionaryInterfaceArguments(type) ?? Array.Empty<Type>();
@@ -593,10 +534,7 @@ internal static partial class Serializer
     }
 
     // The key and value types of the generic IDictionary a type implements, or
-    // null when it implements none. A frozen dictionary literal names its key
-    // and value types, so a value whose runtime type is non-generic still has
-    // to yield them - through the interface - rather than crashing on empty
-    // generic arguments.
+    // null when it implements none.
     private static Type[]? DictionaryInterfaceArguments(Type type)
     {
         foreach (var iface in type.GetInterfaces())
@@ -610,13 +548,8 @@ internal static partial class Serializer
         return null;
     }
 
-    // A frozen collection value reaches the runtime surface when its
-    // declaration is weak - a method declared as IEnumerable returning an
-    // ImmutableArray, for example - so the value is written as the literal of
-    // its own type: a frozen list as a Create call over its element type, and
-    // a frozen dictionary as a chain of Add calls over the shared empty
-    // instance. The element type comes from the value's type arguments, which
-    // is what the elements serialize as.
+    // A weak declaration (an IEnumerable-returning method, say) renders the
+    // frozen value as its own type's literal.
     private static void RenderFrozenCollection(
         StringBuilder builder,
         object value,
@@ -657,15 +590,11 @@ internal static partial class Serializer
         builder.RenderCreateLiteral(name, TypeName(type.GetGenericArguments()[0]), enumerable);
     }
 
-    // A default ImmutableArray<T> has no backing array, so enumerating it
-    // throws; Serialize reports a located AUGUR008 for NotSupportedException,
-    // which an unhandled throw would not. The check happens before rendering:
-    // substituting an empty literal would quietly turn IsDefault false.
+    // A default ImmutableArray has no backing array; refusing keeps IsDefault
+    // true, which an empty literal would quietly flip.
     private static void RequireNotDefaultImmutableArray(object value)
     {
-        // IsDefault belongs to ImmutableArray alone; every other frozen
-        // collection is a class whose default form is null, which Serialize
-        // handles upstream.
+        // Only ImmutableArray has IsDefault; the others are classes whose default is null.
         var isDefault = value.GetType().GetProperty("IsDefault");
         if (isDefault is not null && (bool)isDefault.GetValue(value)!)
         {
@@ -673,51 +602,60 @@ internal static partial class Serializer
         }
     }
 
-    private static string SerializePrimitive(object value, Type type)
+    private static void RenderPrimitive(StringBuilder builder, object value, Type type)
     {
         if (type == typeof(bool))
         {
-            return (bool)value ? "true" : "false";
+            builder.Append((bool)value ? "true" : "false");
+            return;
         }
 
         if (type == typeof(byte))
         {
-            return "(byte)" + ((byte)value).ToString(CultureInfo.InvariantCulture);
+            builder.Append("(byte)" + ((byte)value).ToString(CultureInfo.InvariantCulture));
+            return;
         }
 
         if (type == typeof(sbyte))
         {
-            return "(sbyte)" + ((sbyte)value).ToString(CultureInfo.InvariantCulture);
+            builder.Append("(sbyte)" + ((sbyte)value).ToString(CultureInfo.InvariantCulture));
+            return;
         }
 
         if (type == typeof(short))
         {
-            return "(short)" + ((short)value).ToString(CultureInfo.InvariantCulture);
+            builder.Append("(short)" + ((short)value).ToString(CultureInfo.InvariantCulture));
+            return;
         }
 
         if (type == typeof(ushort))
         {
-            return "(ushort)" + ((ushort)value).ToString(CultureInfo.InvariantCulture);
+            builder.Append("(ushort)" + ((ushort)value).ToString(CultureInfo.InvariantCulture));
+            return;
         }
 
         if (type == typeof(int))
         {
-            return ((int)value).ToString(CultureInfo.InvariantCulture);
+            builder.Append(((int)value).ToString(CultureInfo.InvariantCulture));
+            return;
         }
 
         if (type == typeof(uint))
         {
-            return ((uint)value).ToString(CultureInfo.InvariantCulture) + "u";
+            builder.Append(((uint)value).ToString(CultureInfo.InvariantCulture) + "u");
+            return;
         }
 
         if (type == typeof(long))
         {
-            return ((long)value).ToString(CultureInfo.InvariantCulture) + "L";
+            builder.Append(((long)value).ToString(CultureInfo.InvariantCulture) + "L");
+            return;
         }
 
         if (type == typeof(ulong))
         {
-            return ((ulong)value).ToString(CultureInfo.InvariantCulture) + "UL";
+            builder.Append(((ulong)value).ToString(CultureInfo.InvariantCulture) + "UL");
+            return;
         }
 
         if (type == typeof(float))
@@ -725,21 +663,25 @@ internal static partial class Serializer
             var number = (float)value;
             if (float.IsNaN(number))
             {
-                return "float.NaN";
+                builder.Append("float.NaN");
+                return;
             }
 
             if (float.IsPositiveInfinity(number))
             {
-                return "float.PositiveInfinity";
+                builder.Append("float.PositiveInfinity");
+                return;
             }
 
             if (float.IsNegativeInfinity(number))
             {
-                return "float.NegativeInfinity";
+                builder.Append("float.NegativeInfinity");
+                return;
             }
 
             // G9 round-trips every single exactly.
-            return number.ToString("G9", CultureInfo.InvariantCulture) + "f";
+            builder.Append(number.ToString("G9", CultureInfo.InvariantCulture) + "f");
+            return;
         }
 
         if (type == typeof(double))
@@ -747,60 +689,64 @@ internal static partial class Serializer
             var number = (double)value;
             if (double.IsNaN(number))
             {
-                return "double.NaN";
+                builder.Append("double.NaN");
+                return;
             }
 
             if (double.IsPositiveInfinity(number))
             {
-                return "double.PositiveInfinity";
+                builder.Append("double.PositiveInfinity");
+                return;
             }
 
             if (double.IsNegativeInfinity(number))
             {
-                return "double.NegativeInfinity";
+                builder.Append("double.NegativeInfinity");
+                return;
             }
 
             // R is the shortest round-trippable representation.
-            return number.ToString("R", CultureInfo.InvariantCulture) + "d";
+            builder.Append(number.ToString("R", CultureInfo.InvariantCulture) + "d");
+            return;
         }
 
         if (type == typeof(decimal))
         {
-            return ((decimal)value).ToString(CultureInfo.InvariantCulture) + "m";
+            builder.Append(((decimal)value).ToString(CultureInfo.InvariantCulture) + "m");
+            return;
         }
 
         if (type == typeof(char))
         {
-            return SyntaxFactory.Literal((char)value).ToString();
+            builder.Append(SyntaxFactory.Literal((char)value).ToString());
+            return;
         }
 
-        return SyntaxFactory.Literal((string)value).ToString();
+        builder.Append(SyntaxFactory.Literal((string)value).ToString());
     }
 
-    private static string SerializeEnum(object value, Type type)
+    private static void RenderEnum(StringBuilder builder, object value, Type type)
     {
         var name = Enum.GetName(type, value);
         if (name is not null)
         {
-            return TypeName(type) + "." + EscapeIdentifier(name);
+            builder.Append(TypeName(type) + "." + EscapeIdentifier(name));
+            return;
         }
 
         // A value that names no member - a cast, or a combination of flags -
-        // is still a value the runtime can reproduce, so it is written as a
-        // cast of its underlying value instead of being refused.
+        // is written as a cast of its underlying value instead of being refused.
         var underlying = Convert.ChangeType(
             value,
             Enum.GetUnderlyingType(type),
             CultureInfo.InvariantCulture
         );
-        return "(" + TypeName(type) + ")" + SerializePrimitive(underlying, underlying.GetType());
+        builder.Append("(" + TypeName(type) + ")");
+        RenderPrimitive(builder, underlying, underlying.GetType());
     }
 
-    // A member declared with a keyword name and an @ escape comes back from
-    // Enum.GetName without the escape, and the unescaped form is not C# in a
-    // member access. A reserved keyword is written back with the escape; a
-    // contextual keyword such as value or record parses as an identifier in
-    // member position and needs none.
+    // Enum.GetName drops the @ escape; re-add it for reserved keywords - a
+    // contextual keyword (value, record) parses as an identifier and needs none.
     private static string EscapeIdentifier(string name)
     {
         var token = SyntaxFactory.ParseToken(name);
@@ -825,13 +771,8 @@ internal static partial class Serializer
             || type == typeof(string);
     }
 
-    // The generator compiles against netstandard2.0, where DateOnly and
-    // TimeOnly are not part of the surface, so the date and time types are
-    // dispatched by name and the two that cannot be named in source are read
-    // through reflection. The runtime that produced the frozen value has them.
-    // A name alone is not identity: a custom type can share a framework type's
-    // full name, and its parts would not be the ones the literal assumes, so
-    // the assembly the nameable members come from has to match too.
+    // Dispatch date and time types by name - netstandard2.0 lacks DateOnly and
+    // TimeOnly - and match the assembly, since a custom type can share a name.
     private static bool IsDateAndTime(Type type)
     {
         return (
@@ -845,64 +786,66 @@ internal static partial class Serializer
         );
     }
 
-    private static string? SerializeDateAndTime(object value, Type type)
+    private static void RenderDateAndTime(StringBuilder builder, object value, Type type)
     {
         switch (type.FullName)
         {
             case "System.DateTime":
                 var moment = (DateTime)value;
-                return (
+                builder.Append(
                     "new global::System.DateTime("
-                    + moment.Ticks.ToString(CultureInfo.InvariantCulture)
-                    + "L, global::System.DateTimeKind."
-                    + moment.Kind.ToString()
-                    + ")"
+                        + moment.Ticks.ToString(CultureInfo.InvariantCulture)
+                        + "L, global::System.DateTimeKind."
+                        + moment.Kind.ToString()
+                        + ")"
                 );
+                break;
 
             case "System.TimeSpan":
-                return (
+                builder.Append(
                     "new global::System.TimeSpan("
-                    + ((TimeSpan)value).Ticks.ToString(CultureInfo.InvariantCulture)
-                    + "L)"
+                        + ((TimeSpan)value).Ticks.ToString(CultureInfo.InvariantCulture)
+                        + "L)"
                 );
+                break;
 
             case "System.DateTimeOffset":
                 var offsetMoment = (DateTimeOffset)value;
-                return (
+                builder.Append(
                     "new global::System.DateTimeOffset("
-                    + offsetMoment.Ticks.ToString(CultureInfo.InvariantCulture)
-                    + "L, new global::System.TimeSpan("
-                    + offsetMoment.Offset.Ticks.ToString(CultureInfo.InvariantCulture)
-                    + "L))"
+                        + offsetMoment.Ticks.ToString(CultureInfo.InvariantCulture)
+                        + "L, new global::System.TimeSpan("
+                        + offsetMoment.Offset.Ticks.ToString(CultureInfo.InvariantCulture)
+                        + "L))"
                 );
+                break;
 
             case "System.DateOnly":
-                return (
+                builder.Append(
                     "new global::System.DateOnly("
-                    + ReadLong(value, "Year").ToString(CultureInfo.InvariantCulture)
-                    + ", "
-                    + ReadLong(value, "Month").ToString(CultureInfo.InvariantCulture)
-                    + ", "
-                    + ReadLong(value, "Day").ToString(CultureInfo.InvariantCulture)
-                    + ")"
+                        + ReadLong(value, "Year").ToString(CultureInfo.InvariantCulture)
+                        + ", "
+                        + ReadLong(value, "Month").ToString(CultureInfo.InvariantCulture)
+                        + ", "
+                        + ReadLong(value, "Day").ToString(CultureInfo.InvariantCulture)
+                        + ")"
                 );
+                break;
 
             case "System.TimeOnly":
-                return (
+                builder.Append(
                     "new global::System.TimeOnly("
-                    + ReadLong(value, "Ticks").ToString(CultureInfo.InvariantCulture)
-                    + "L)"
+                        + ReadLong(value, "Ticks").ToString(CultureInfo.InvariantCulture)
+                        + "L)"
                 );
-
-            default:
-                return null;
+                break;
         }
     }
 
     private static long ReadLong(object value, string propertyName)
     {
-        // Unboxing casts only to the exact type, and the properties differ
-        // (DateOnly parts are int, TimeOnly ticks are long), so convert.
+        // The properties differ by type (DateOnly parts are int, TimeOnly ticks
+        // are long), so convert rather than unbox.
         return Convert.ToInt64(
             value.GetType().GetProperty(propertyName)!.GetValue(value),
             CultureInfo.InvariantCulture
@@ -965,8 +908,7 @@ internal static partial class Serializer
 
     private static string FlattenFullName(Type type)
     {
-        // Nested types use '+' in FullName but '.' in C# source, and generic
-        // definitions carry a arity marker like List`1 that C# source does not.
+        // FullName uses '+' for nested types and a `arity marker; C# source uses '.' and none.
         var fullName = (type.FullName ?? type.Name).Replace('+', '.');
         var tick = fullName.IndexOf('`');
         return tick > 0 ? fullName.Substring(0, tick) : fullName;
