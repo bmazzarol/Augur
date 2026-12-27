@@ -40,20 +40,20 @@ internal static class ContainerFamilies
 
     private static readonly Dictionary<string, Entry> ByName = new(StringComparer.Ordinal)
     {
-        ["System.Collections.Generic.List`1"] = new(
+        ["System.Collections.Generic.List`1"] = new(Kind.List, FrozenSurface.Runtime, null),
+        ["System.Collections.Generic.IList`1"] = new(Kind.List, FrozenSurface.Runtime, null),
+        ["System.Collections.Generic.IReadOnlyList`1"] = new(
             Kind.List,
-            FrozenSurface.Runtime,
+            FrozenSurface.FrozenList,
             null
         ),
-        ["System.Collections.Generic.IList`1"] = new(Kind.List, FrozenSurface.Runtime, null),
-        [
-            "System.Collections.Generic.IReadOnlyList`1"
-        ] = new(Kind.List, FrozenSurface.FrozenList, null),
         ["System.Collections.Generic.IEnumerable`1"] = new(Kind.List, FrozenSurface.Runtime, null),
         ["System.Collections.Generic.ICollection`1"] = new(Kind.List, FrozenSurface.Runtime, null),
-        [
-            "System.Collections.Generic.IReadOnlyCollection`1"
-        ] = new(Kind.List, FrozenSurface.FrozenList, null),
+        ["System.Collections.Generic.IReadOnlyCollection`1"] = new(
+            Kind.List,
+            FrozenSurface.FrozenList,
+            null
+        ),
         ["System.Collections.Generic.Dictionary`2"] = new(
             Kind.Dictionary,
             FrozenSurface.Runtime,
@@ -64,21 +64,27 @@ internal static class ContainerFamilies
             FrozenSurface.Runtime,
             null
         ),
-        [
-            "System.Collections.Generic.IReadOnlyDictionary`2"
-        ] = new(Kind.Dictionary, FrozenSurface.FrozenDictionary, null),
-        [
-            "System.Collections.Immutable.ImmutableArray`1"
-        ] = new(Kind.FrozenList, FrozenSurface.FrozenList, ImmutableArrayName),
-        [
-            "System.Collections.Immutable.ImmutableList`1"
-        ] = new(Kind.FrozenList, FrozenSurface.FrozenList, ImmutableListName),
-        [
-            "System.Collections.Immutable.ImmutableHashSet`1"
-        ] = new(Kind.FrozenList, FrozenSurface.FrozenList, ImmutableHashSetName),
-        [
-            "System.Collections.Immutable.ImmutableDictionary`2"
-        ] = new(
+        ["System.Collections.Generic.IReadOnlyDictionary`2"] = new(
+            Kind.Dictionary,
+            FrozenSurface.FrozenDictionary,
+            null
+        ),
+        ["System.Collections.Immutable.ImmutableArray`1"] = new(
+            Kind.FrozenList,
+            FrozenSurface.FrozenList,
+            ImmutableArrayName
+        ),
+        ["System.Collections.Immutable.ImmutableList`1"] = new(
+            Kind.FrozenList,
+            FrozenSurface.FrozenList,
+            ImmutableListName
+        ),
+        ["System.Collections.Immutable.ImmutableHashSet`1"] = new(
+            Kind.FrozenList,
+            FrozenSurface.FrozenList,
+            ImmutableHashSetName
+        ),
+        ["System.Collections.Immutable.ImmutableDictionary`2"] = new(
             Kind.FrozenDictionary,
             FrozenSurface.FrozenDictionary,
             ImmutableDictionaryName
@@ -93,10 +99,9 @@ internal static class ContainerFamilies
     /// <returns>The family, or null.</returns>
     internal static Kind? KindOf(Type definition)
     {
-        return definition.FullName is string name
-            && ByName.TryGetValue(name, out var entry)
-                ? entry.Kind
-                : null;
+        return definition.FullName is string name && ByName.TryGetValue(name, out var entry)
+            ? entry.Kind
+            : null;
     }
 
     /// <summary>
@@ -107,10 +112,9 @@ internal static class ContainerFamilies
     /// <returns>The literal name, or null.</returns>
     internal static string? LiteralOf(Type definition)
     {
-        return definition.FullName is string name
-            && ByName.TryGetValue(name, out var entry)
-                ? entry.Literal
-                : null;
+        return definition.FullName is string name && ByName.TryGetValue(name, out var entry)
+            ? entry.Literal
+            : null;
     }
 
     /// <summary>
