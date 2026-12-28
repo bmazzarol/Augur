@@ -386,6 +386,20 @@ internal static partial class Serializer
 
         RequireNotDefaultImmutableArray(value);
 
+        // A set with a comparer cannot be written as a collection expression -
+        // the expression names no type and carries no comparer - so the
+        // literal is the named form instead.
+        if (SetComparer(value) is { } set)
+        {
+            builder.RenderSetLiteral(
+                ContainerFamilies.ImmutableHashSetName,
+                TypeName(set.ElementType),
+                set.Expression,
+                enumerable
+            );
+            return;
+        }
+
         builder.RenderCollectionLiteral(enumerable);
     }
 
@@ -425,6 +439,7 @@ internal static partial class Serializer
                 builder.RenderDictionaryLiteral(
                     TypeName(arguments[0]),
                     TypeName(arguments[1]),
+                    DictionaryComparerArgument(value, arguments[0]),
                     (IDictionary)value
                 );
                 return;
@@ -461,12 +476,19 @@ internal static partial class Serializer
         + "({% call RenderCreateItems(items, elementType) %})";
 
     private const string DictionaryLiteralTemplate =
-        "new global::System.Collections.Generic.Dictionary<{{ keyType }}, {{ valueType }}> "
+        "new global::System.Collections.Generic.Dictionary<{{ keyType }}, {{ valueType }}>{{ comparer }} "
         + "{ {% call RenderDictionaryEntries(entries) %} }";
 
     private const string ImmutableDictionaryLiteralTemplate =
-        "{{ immutableDictionaryName }}<{{ keyType }}, {{ valueType }}>.Empty"
+        "{{ immutableDictionaryName }}<{{ keyType }}, {{ valueType }}>.Empty{{ comparers }}"
         + "{% call RenderImmutableEntries(entries) %}";
+
+    // A set with a comparer has no collection-expression form: the named
+    // literal is an Empty.WithComparer chain with one Add per element.
+    private const string SetLiteralTemplate =
+        "{{ immutableHashSetName }}<{{ elementType }}>.Empty"
+        + ".WithComparer({{ comparer }})"
+        + "{% call RenderSetAdditions(items) %}";
 
     [Cutout.Template(CollectionLiteralTemplate)]
     private static partial void RenderCollectionLiteral(
@@ -501,6 +523,7 @@ internal static partial class Serializer
         this StringBuilder builder,
         string keyType,
         string valueType,
+        string comparer,
         IDictionary entries
     );
 
@@ -510,7 +533,17 @@ internal static partial class Serializer
         string immutableDictionaryName,
         string keyType,
         string valueType,
+        string comparers,
         IDictionary entries
+    );
+
+    [Cutout.Template(SetLiteralTemplate)]
+    private static partial void RenderSetLiteral(
+        this StringBuilder builder,
+        string immutableHashSetName,
+        string elementType,
+        string comparer,
+        IEnumerable items
     );
 
     // A {% call %} helper writes into the builder. A bare null is fine here: the
@@ -577,6 +610,18 @@ internal static partial class Serializer
         }
     }
 
+    // A set with a comparer is an Empty.WithComparer chain, so its entries
+    // are Add links over the compared empty instance.
+    private static void RenderSetAdditions(StringBuilder builder, IEnumerable items)
+    {
+        foreach (var item in items)
+        {
+            builder.Append(".Add(");
+            RenderValue(builder, item, FrozenSurface.Runtime);
+            builder.Append(')');
+        }
+    }
+
     // ImmutableDictionary has no public constructor, so entries are Add links
     // over the shared empty instance.
     private static void RenderImmutableEntries(StringBuilder builder, IDictionary entries)
@@ -623,6 +668,7 @@ internal static partial class Serializer
             ContainerFamilies.ImmutableDictionaryName,
             TypeName(arguments[0]),
             TypeName(arguments[1]),
+            ComparersSegment(arguments[0], arguments[1], value),
             dictionary
         );
     }
@@ -682,6 +728,19 @@ internal static partial class Serializer
         }
 
         RequireNotDefaultImmutableArray(value);
+
+        // A set with a comparer has no Create form that takes one, so the
+        // literal is the named form instead.
+        if (SetComparer(value) is { } set)
+        {
+            builder.RenderSetLiteral(
+                ContainerFamilies.ImmutableHashSetName,
+                TypeName(set.ElementType),
+                set.Expression,
+                enumerable
+            );
+            return;
+        }
 
         builder.RenderCreateLiteral(name, TypeName(type.GetGenericArguments()[0]), enumerable);
     }

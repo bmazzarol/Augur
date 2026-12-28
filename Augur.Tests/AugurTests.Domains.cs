@@ -938,7 +938,7 @@ public partial class AugurTests
         Assert.Contains("value < 1 || value > 4", generated, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "A frozen dictionary keeps its entries but not its comparer")]
+    [Fact(DisplayName = "A frozen dictionary keeps its entries and its comparer")]
     public void Case50()
     {
         var source = """
@@ -969,10 +969,10 @@ public partial class AugurTests
             """;
 
         var output = RunConsumer(source);
-        // The frozen literal is rebuilt with the default comparer: the entries
-        // survive, the case-insensitive comparison does not.
+        // The frozen literal names the comparer the method gave the
+        // dictionary, so the case-insensitive lookup survives the freeze.
         Assert.Contains("on kept", output, StringComparison.Ordinal);
-        Assert.Contains("ON lost", output, StringComparison.Ordinal);
+        Assert.Contains("ON kept", output, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "Domain bounds the parameter type cannot hold are rejected")]

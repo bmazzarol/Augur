@@ -45,17 +45,21 @@ Augur is Tier 1. These are the edges, and what to do about them.
   reference it could not compile the generated source, so the target is
   reported instead of frozen. A frozen list needs no reference: it is a
   collection expression the compiler types by the declaration.
-- **Comparers on frozen dictionaries.** A frozen `Dictionary<K, V>` is written as
-  a literal, so it is rebuilt with the default comparer. A dictionary the method
-  created with a custom key comparer keeps its entries but not its comparer, so
-  key lookups after the freeze use `EqualityComparer<K>.Default`. Freeze the
-  entries, not the comparison rule.
-- **Comparers on frozen sets.** A frozen `ImmutableHashSet<T>` is written as a
-  collection expression, so the compiler builds it with the default comparer.
-  A set the method created with a custom comparer keeps its elements but not
-  its comparer, so membership after the freeze uses
-  `EqualityComparer<T>.Default`. The same contract as frozen dictionaries:
-  freeze the entries, not the comparison rule.
+- **Comparers on frozen collections.** A frozen collection keeps the comparer
+  the method gave it. A well-known static - one of the six `StringComparer`
+  comparers - is named in the literal: `new Dictionary<K, V>(...)`,
+  `ImmutableDictionary<K, V>.Empty.WithComparers(...)`, or, for a set,
+  `ImmutableHashSet<T>.Empty.WithComparer(...).Add(...)`. A custom comparer is
+  frozen through the value surface like any other state. A comparer that is
+  neither named nor freezable - one whose state a literal cannot reproduce - is
+  refused by `AUGUR008`, which names the type, so a lookup never silently loses
+  its comparison rule. A set with a comparer cannot be written as a collection
+  expression, so it takes the named literal form instead; a set with the
+  default comparer keeps the collection expression.
+- **Sorted collections.** `SortedSet<T>`, `SortedDictionary<K, V>` and their
+  immutable counterparts have no literal form, so `AUGUR003` refuses them
+  before a comparer could surface: the comparer question only arises for the
+  collections Augur can write back.
 - **Very large frozen values.** `AUGUR004`. A frozen value is refused when it
   serialises to more than 8192 characters, or when a domain table serialises to
   more than 65536. Arrays, lists and dictionaries are frozen as
