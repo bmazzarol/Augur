@@ -177,11 +177,21 @@ internal static partial class Serializer
         }
     }
 
-    // A class freezes as an object initializer over its settable state; a
-    // constructor-only class waits for a later release.
+    // A class freezes as an object initializer over its settable state; with
+    // no parameterless constructor, a constructor covering the head of the
+    // state reproduces it and the initializer writes any remaining settable
+    // members.
     private static void RenderClass(StringBuilder builder, object value, Type type, string path)
     {
-        if (type.GetConstructor(Type.EmptyTypes) is null)
+        var members = StateMembers(type);
+        var placement = Place(type, members);
+
+        if (placement.Unplaced is { } unplaced)
+        {
+            throw new NotSupportedException(PlacementReason(path, unplaced));
+        }
+
+        if (placement.Constructor is not { } ctor)
         {
             throw new NotSupportedException(
                 "'"
@@ -190,7 +200,23 @@ internal static partial class Serializer
             );
         }
 
-        RenderInitializer(builder, type, StateMembers(type), value, path);
+        var covered = members.Take(placement.Covered).ToArray();
+        var remaining = members.Skip(placement.Covered).ToArray();
+
+        if (covered.Length == 0)
+        {
+            RenderInitializer(builder, type, remaining, value, path);
+            return;
+        }
+
+        RenderConstructorCall(builder, ctor, value, type, covered, path);
+
+        if (remaining.Length > 0)
+        {
+            builder.Append(" { ");
+            RenderInitializerMembers(builder, remaining, value, path);
+            builder.Append(" }");
+        }
     }
 
     private static void RenderInitializer(
@@ -259,6 +285,21 @@ internal static partial class Serializer
             );
         }
 
+        RenderConstructorCall(builder, ctor, value, type, members, path);
+    }
+
+    // A class passes the constructor its placement chose, so the literal
+    // writes the overload the gate matched; the struct paths re-derive one by
+    // name alone.
+    private static void RenderConstructorCall(
+        StringBuilder builder,
+        ConstructorInfo ctor,
+        object value,
+        Type type,
+        StateMember[] members,
+        string path
+    )
+    {
         builder.Append("new " + TypeName(type) + "(");
         var parameters = ctor.GetParameters();
         for (var i = 0; i < parameters.Length; i++)

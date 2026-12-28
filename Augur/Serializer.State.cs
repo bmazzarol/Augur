@@ -99,8 +99,8 @@ internal static partial class Serializer
     }
 
     // Declared state a literal cannot reproduce: private fields, get-only or
-    // privately-set properties, and a class's readonly fields. A struct's
-    // readonly fields are not hidden - a constructor reproduces them.
+    // privately-set properties. A readonly field - of a struct or a class - is
+    // not hidden: a constructor reproduces it.
     private static StateMember[] HiddenMembers(Type type)
     {
         if (IsRecord(type))
@@ -116,7 +116,7 @@ internal static partial class Serializer
                 continue;
             }
 
-            if (!field.IsPublic || (!type.IsValueType && field.IsInitOnly))
+            if (!field.IsPublic)
             {
                 hidden.Add(new StateMember(field.Name, field.FieldType, Settable: false, field));
             }
@@ -181,4 +181,81 @@ internal static partial class Serializer
         member.Member is FieldInfo field
             ? field.GetValue(value)
             : ((PropertyInfo)member.Member).GetValue(value);
+
+    // Where a class's state members land in the literal: the constructor call
+    // covering the prefix of the members, and the object initializer writing
+    // the rest. Unplaced is the first member no constructor covers and no
+    // initializer can set, or null when every member is placed.
+    private readonly record struct Placement(
+        ConstructorInfo? Constructor,
+        int Covered,
+        StateMember? Unplaced
+    );
+
+    // The longest prefix of the members a public constructor takes, matched by
+    // name and by type. The parameterless constructor is the empty prefix, so
+    // a class whose state is all settable keeps the initializer form.
+    private static Placement Place(Type type, StateMember[] members)
+    {
+        ConstructorInfo? best = null;
+        var covered = 0;
+
+        foreach (var ctor in type.GetConstructors())
+        {
+            var parameters = ctor.GetParameters();
+            if (parameters.Length > members.Length || !MatchesPrefix(parameters, members))
+            {
+                continue;
+            }
+
+            if (best is null || parameters.Length > covered)
+            {
+                best = ctor;
+                covered = parameters.Length;
+            }
+        }
+
+        // With no constructor to call, the initializer has nothing to start
+        // from, so the first member is the one a literal could not place.
+        if (best is null)
+        {
+            return new Placement(null, 0, members.Length > 0 ? members[0] : null);
+        }
+
+        // Past the constructor's parameters only settable members can go, and
+        // a readonly one there is a member no literal can place.
+        for (var i = covered; i < members.Length; i++)
+        {
+            if (!members[i].Settable)
+            {
+                return new Placement(best, covered, members[i]);
+            }
+        }
+
+        return new Placement(best, covered, null);
+    }
+
+    // A parameter maps to the member at the same position by name,
+    // case-insensitively, and the member's type must convert to the parameter's.
+    private static bool MatchesPrefix(
+        System.Reflection.ParameterInfo[] parameters,
+        StateMember[] members
+    )
+    {
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            if (
+                !string.Equals(
+                    parameters[i].Name,
+                    members[i].Name,
+                    StringComparison.OrdinalIgnoreCase
+                ) || !parameters[i].ParameterType.IsAssignableFrom(members[i].Type)
+            )
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

@@ -149,13 +149,24 @@ internal static partial class Serializer
     }
 
     // A struct or a class freezes when its state members are all serializable
-    // and no declared state a literal cannot reproduce exists.
+    // and no declared state a literal cannot reproduce exists. A class must
+    // also be placeable: a constructor has to cover its readonly members.
     private static bool CanSerializeObject(Type type)
     {
-        return (
-            HiddenMembers(type).Length == 0
-            && StateMembers(type).All(member => CanSerialize(member.Type))
-        );
+        if (HiddenMembers(type).Length > 0)
+        {
+            return false;
+        }
+
+        var members = StateMembers(type);
+        if (!members.All(member => CanSerialize(member.Type)))
+        {
+            return false;
+        }
+
+        // A struct's literal form is decided by its own renderer, so only a
+        // class consults placement here.
+        return type.IsValueType || Place(type, members).Unplaced is null;
     }
 
     /// <summary>
@@ -211,11 +222,25 @@ internal static partial class Serializer
             );
         }
 
+        // Every member has a literal form, but a class can still fail
+        // placement when no constructor covers its readonly members.
+        if (!type.IsValueType)
+        {
+            var placement = Place(type, members);
+            if (placement.Unplaced is { } unplaced)
+            {
+                return PlacementReason(path, unplaced);
+            }
+        }
+
         return null;
     }
 
     private static string MemberReason(string path, StateMember member) =>
         $"Member '{JoinPath(path, member.Name)}' of type '{TypeName(member.Type)}' has no literal form";
+
+    private static string PlacementReason(string path, StateMember member) =>
+        $"Member '{JoinPath(path, member.Name)}' of type '{TypeName(member.Type)}' is not covered by any constructor";
 
     /// <summary>
     /// Serializes <paramref name="value" /> into a C# expression. A failure is

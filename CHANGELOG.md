@@ -6,11 +6,22 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
+* Constructor-only classes and record classes freeze. A `[CompileTime]` method
+  returning a class with no parameterless constructor is frozen as a
+  constructor expression: a public constructor whose parameters match the
+  class's state members by name, in declaration order, reproduces them as
+  `new C(args)`, and any remaining settable members go through an object
+  initializer. A record class freezes through its primary constructor. A
+  readonly field on a class is no longer hidden state - a constructor
+  reproduces it, as with a struct. A class whose state no constructor can
+  reproduce is refused by `AUGUR003`, which names the member it could not
+  place.
 * Tuples, structs and classes freeze. A `[CompileTime]` method returning a
   tuple, a struct, a record struct or a simple class is frozen as a literal:
   a tuple as a tuple literal, a record struct as a constructor expression, a
   struct as an object initializer or a constructor expression, and a class as
-  an object initializer over its public settable state. `AUGUR003` now names
+  an object initializer over its public settable state, or - with no
+  parameterless constructor - as a constructor expression. `AUGUR003` now names
   the member a literal cannot reproduce - a private field, a get-only property,
   instead of refusing the whole type. A frozen mutable value - a class, or a
   struct with mutable fields - gets its own literal at each call site; an
