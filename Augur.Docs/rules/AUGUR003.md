@@ -4,8 +4,8 @@
 
 Augur runs the method in the compiler and writes the result back into your source
 as a literal. It can write primitives, `string`, `char`, `null`, enums, the date
-and time types, tuples, structs, record structs and simple classes, and
-collections of those. Anything else has no literal form it can trust.
+and time types, tuples, structs, record structs, record classes and classes,
+and collections of those. Anything else has no literal form it can trust.
 
 ```csharp
 using Augur;
@@ -48,7 +48,7 @@ error AUGUR003: [CompileTime] method 'Make' returns 'Handle' which cannot be ser
 | Nullable | `int?`, `string?`, `Mode?` |
 | Tuples | `(int, string)`, nested tuples |
 | Structs | `Vec`, `readonly record struct Point` |
-| Classes | a DTO with public settable fields or properties |
+| Classes | a DTO with public settable fields or properties, a record class, or a class whose constructor covers its state |
 | Collections | `List<int>`, `IReadOnlyList<string>`, `Dictionary<string, int>` |
 
 The element type of a collection has to be supported too, so `List<Point>` is
@@ -63,9 +63,12 @@ refused as well unless `Point` itself freezes.
 | Struct with settable fields | `new Vec { X = 1, Y = 2 }` - an object initializer |
 | Struct with readonly fields | `new Line(1, 2)` - a constructor expression, plus an initializer for the rest |
 | Class | `new Person { Name = "a", Age = 3 }` - an object initializer |
+| Record class | `new Contact("alice", "a@example.com")` - a constructor expression |
+| Class with no parameterless constructor | `new Order("sku", 2) { Note = "rush" }` - a constructor expression over the head of the state, plus an initializer for the rest |
 
-A class without a parameterless constructor has no initializer form yet, so it
-is reported as a serialization failure (`AUGUR008`) rather than frozen.
+A class without a parameterless constructor freezes through the longest prefix
+of its state a public constructor takes, matched by name; a readonly member
+past that prefix is refused, and the diagnostic names it.
 
 ## Fix
 

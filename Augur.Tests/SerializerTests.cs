@@ -415,16 +415,21 @@ public class SerializerTests
     }
 
     // A nested type exercises the '+' to '.' rewrite the serializer applies to
-    // type names, and a type nothing can serialize exercises the refusal.
-    private sealed record Payload(int Tag);
+    // type names, and a class whose only constructor takes a parameter no state
+    // member can supply exercises the refusal: there is nothing to reproduce it
+    // from.
+    private sealed class Payload
+    {
+        public Payload(int tag) { }
+    }
 
     // A non-generic dictionary: its key and value types live on the inherited
     // IDictionary<string, int>, not on the type itself.
     private sealed class MyDict : Dictionary<string, int> { }
 
-    // The shapes #13 freezes: a record struct, a struct with settable fields,
-    // a readonly-field struct with a matching constructor, a simple class and
-    // a struct carrying an unsupportable field.
+    // The shapes the serializer freezes for structs: a record struct, a struct
+    // with settable fields, a readonly-field struct with a matching
+    // constructor, a simple class and a struct carrying an unsupportable field.
     private readonly record struct Point(int X, int Y);
 
     private struct Vec
@@ -455,6 +460,82 @@ public class SerializerTests
     {
         public int Ok;
         public Guid Handle;
+    }
+
+    // The shapes constructor-only classes freeze as: a record class, a class
+    // whose constructor covers the head of its state, a class with a readonly
+    // field the constructor reproduces, and a class no constructor can place.
+    private record class Contact(string Name, string Email);
+
+    private class Order
+    {
+        public Order(string sku, int count)
+        {
+            Sku = sku;
+            Count = count;
+        }
+
+        public string Sku;
+        public int Count;
+        public string Note = "";
+    }
+
+    private class Money
+    {
+        public readonly decimal Amount;
+        public string Currency = "";
+
+        public Money(decimal amount)
+        {
+            Amount = amount;
+        }
+    }
+
+    private class Tag
+    {
+        public readonly int Id;
+
+        public Tag(string label) { }
+    }
+
+    // A readonly member past the covered prefix: no literal can place it, and
+    // a name-only match would emit an initializer the host cannot compile.
+    private class Bad
+    {
+        public int Id;
+        public readonly string Name = "";
+
+        public Bad(int id)
+        {
+            Id = id;
+        }
+    }
+
+    // A constructor whose parameter type does not match the member's: the name
+    // matches, so only the type check keeps the literal compilable.
+    private class Wrong
+    {
+        public int Id;
+
+        public Wrong(string id) { }
+    }
+
+    // Two constructors take prefixes of different length; the longest wins.
+    private class Longest
+    {
+        public int A;
+        public int B;
+
+        public Longest(int a)
+        {
+            A = a;
+        }
+
+        public Longest(int a, int b)
+        {
+            A = a;
+            B = b;
+        }
     }
 
     [Fact(DisplayName = "Enums serialize to their fully qualified member name")]
@@ -635,6 +716,89 @@ public class SerializerTests
         Assert.False(Serializer.IsMutable(typeof(Point)));
         Assert.False(Serializer.IsMutable(typeof(Line)));
         Assert.False(Serializer.IsMutable(typeof((int, string))));
+    }
+
+    [Fact(DisplayName = "A record class serializes to a constructor expression")]
+    public void Case29()
+    {
+        Assert.Equal(
+            "new global::Augur.Tests.SerializerTests.Contact(\"alice\", \"alice@example.com\")",
+            Serialize(new Contact("alice", "alice@example.com"))
+        );
+
+        Assert.True(Serializer.CanSerialize(typeof(Contact)));
+    }
+
+    [Fact(
+        DisplayName = "A constructor-only class serializes to a constructor call and an initializer"
+    )]
+    public void Case30()
+    {
+        // The constructor covers the head of the state; the initializer writes
+        // the remaining settable member.
+        Assert.Equal(
+            "new global::Augur.Tests.SerializerTests.Order(\"sku\", 2) { Note = \"\" }",
+            Serialize(new Order("sku", 2) { Note = "" })
+        );
+
+        // A readonly field has no initializer form; the constructor reproduces
+        // it and the initializer writes the rest.
+        Assert.Equal(
+            "new global::Augur.Tests.SerializerTests.Money(1.5m) { Currency = \"USD\" }",
+            Serialize(new Money(1.5m) { Currency = "USD" })
+        );
+
+        Assert.True(Serializer.CanSerialize(typeof(Order)));
+        Assert.True(Serializer.CanSerialize(typeof(Money)));
+        Assert.True(Serializer.IsMutable(typeof(Order)));
+    }
+
+    [Fact(DisplayName = "A class no constructor can reproduce fails with the member named")]
+    public void Case31()
+    {
+        var failure = Failure(new Tag("x"));
+        Assert.Contains("Id", failure.Message, StringComparison.Ordinal);
+
+        Assert.False(Serializer.CanSerialize(typeof(Tag)));
+        Assert.Equal(
+            "Member 'Id' of type 'int' is not covered by any constructor",
+            Serializer.DescribeFailure(typeof(Tag))
+        );
+    }
+
+    [Fact(DisplayName = "A readonly member past the covered prefix fails with the member named")]
+    public void Case32()
+    {
+        var failure = Failure(new Bad(1));
+        Assert.Contains("Name", failure.Message, StringComparison.Ordinal);
+
+        Assert.False(Serializer.CanSerialize(typeof(Bad)));
+        Assert.Equal(
+            "Member 'Name' of type 'string' is not covered by any constructor",
+            Serializer.DescribeFailure(typeof(Bad))
+        );
+    }
+
+    [Fact(DisplayName = "A constructor whose parameter type does not match is not a match")]
+    public void Case33()
+    {
+        var failure = Failure(new Wrong("x"));
+        Assert.Contains("Id", failure.Message, StringComparison.Ordinal);
+
+        Assert.False(Serializer.CanSerialize(typeof(Wrong)));
+        Assert.Equal(
+            "Member 'Id' of type 'int' is not covered by any constructor",
+            Serializer.DescribeFailure(typeof(Wrong))
+        );
+    }
+
+    [Fact(DisplayName = "The longest matching constructor wins")]
+    public void Case34()
+    {
+        Assert.Equal(
+            "new global::Augur.Tests.SerializerTests.Longest(1, 2)",
+            Serialize(new Longest(1, 2))
+        );
     }
 }
 

@@ -27,11 +27,15 @@ Augur is Tier 1. These are the edges, and what to do about them.
   simple classes are written back as literals: a tuple as a tuple literal, a
   record struct as a constructor expression, a struct as an object initializer
   or a constructor expression, and a class as an object initializer over its
-  public settable state. A type whose state a literal cannot reproduce - a
-  private field, a get-only or privately set property - is refused, and the
-  diagnostic names the offending member. A class without a parameterless
-  constructor has no initializer form yet and is reported as a serialization
-  failure (`AUGUR008`). `decimal`, `char`, enums and the date and time types -
+  public settable state, or - with no parameterless constructor - as a
+  constructor expression over the head of its state, with any remaining
+  settable members through an initializer. A record class freezes through its
+  primary constructor. A class whose only constructors take parameters has no
+  state a literal can reproduce from, and is reported as a serialization
+  failure (`AUGUR008`). A type whose state a literal cannot reproduce - a
+  private field, a get-only or privately set property, or a readonly member no
+  constructor covers - is refused, and the diagnostic names the offending
+  member. `decimal`, `char`, enums and the date and time types -
   `DateTime`, `TimeSpan`, `DateOnly`, `TimeOnly`, `DateTimeOffset` - round-trip
   exactly. Neither are multidimensional arrays: a rank 2 or higher array has no
   literal form, so it is refused before the generator tries to serialize it.

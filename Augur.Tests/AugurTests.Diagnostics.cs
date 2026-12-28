@@ -922,4 +922,51 @@ public partial class AugurTests
         Assert.Contains("Default", message, StringComparison.Ordinal);
         Assert.Contains("default ImmutableArray", message, StringComparison.Ordinal);
     }
+
+    [Fact(DisplayName = "A class no constructor can reproduce is refused with the member named")]
+    public void Case109()
+    {
+        var source = """
+            using Augur;
+
+            public class Tag
+            {
+                public readonly int Id;
+
+                public Tag(string label)
+                {
+                }
+            }
+
+            public static class Frozen
+            {
+                [CompileTime]
+                public static Tag Get() => new Tag("x");
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Frozen.Get().Id);
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        var diagnostic = Assert.Single(
+            diagnostics.Where(d => string.Equals(d.Id, "AUGUR003", StringComparison.Ordinal))
+        );
+
+        // The refusal names the member no constructor covers, and the
+        // diagnostic points at the attribute.
+        Assert.NotNull(diagnostic.Location.SourceTree);
+        var message = diagnostic.GetMessage();
+        Assert.Contains("Get", message, StringComparison.Ordinal);
+        Assert.Contains(
+            "Member 'Id' of type 'int' is not covered by any constructor",
+            message,
+            StringComparison.Ordinal
+        );
+    }
 }

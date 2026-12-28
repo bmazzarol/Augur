@@ -573,4 +573,135 @@ public partial class AugurTests
         var output = RunConsumer(source);
         Assert.Contains("33\n13", output, StringComparison.Ordinal);
     }
+
+    [Fact(DisplayName = "Record classes and constructor-only classes freeze as literals")]
+    public Task Case107()
+    {
+        var source = """
+            using Augur;
+
+            public record class Contact(string Name, string Email);
+
+            public class Order
+            {
+                public Order(string sku, int count)
+                {
+                    Sku = sku;
+                    Count = count;
+                }
+
+                public string Sku;
+                public int Count;
+                public string Note = "";
+            }
+
+            public class Money
+            {
+                public readonly decimal Amount;
+                public string Currency = "";
+
+                public Money(decimal amount)
+                {
+                    Amount = amount;
+                }
+            }
+
+            public static class Shop
+            {
+                [CompileTime]
+                public static Contact Alice() => new Contact("alice", "alice@example.com");
+
+                [CompileTime]
+                public static Order First() => new Order("sku", 2) { Note = "rush" };
+
+                [CompileTime]
+                public static Money Price() => new Money(1.5m) { Currency = "USD" };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Shop.Alice());
+                    System.Console.WriteLine(Shop.First().Note);
+                    System.Console.WriteLine(Shop.Price().Currency);
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source));
+    }
+
+    [Fact(DisplayName = "Constructor-only classes and record classes round-trip at runtime")]
+    public void Case108()
+    {
+        var source = """
+            using Augur;
+
+            public record class Contact(string Name, string Email);
+
+            public class Order
+            {
+                public Order(string sku, int count)
+                {
+                    Sku = sku;
+                    Count = count;
+                }
+
+                public string Sku;
+                public int Count;
+                public string Note = "";
+            }
+
+            public class Money
+            {
+                public readonly decimal Amount;
+                public string Currency = "";
+
+                public Money(decimal amount)
+                {
+                    Amount = amount;
+                }
+            }
+
+            public static class Shop
+            {
+                [CompileTime]
+                public static Contact Alice() => new Contact("alice", "alice@example.com");
+
+                [CompileTime]
+                public static Order First() => new Order("sku", 2) { Note = "rush" };
+
+                [CompileTime]
+                public static Money Price() => new Money(1.5m) { Currency = "USD" };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    var alice = Shop.Alice();
+                    System.Console.WriteLine(alice.Name + "," + alice.Email);
+
+                    var order = Shop.First();
+                    System.Console.WriteLine(order.Sku + "," + order.Count + "," + order.Note);
+
+                    var price = Shop.Price();
+                    System.Console.WriteLine(price.Amount + "," + price.Currency);
+
+                    // A frozen class is a reference: each call site gets its
+                    // own instance.
+                    var second = Shop.Price();
+                    System.Console.WriteLine(ReferenceEquals(price, second));
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains(
+            "alice,alice@example.com\nsku,2,rush\n1.5,USD\nFalse",
+            output,
+            StringComparison.Ordinal
+        );
+    }
 }
