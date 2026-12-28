@@ -140,16 +140,18 @@ public class SerializerTests
     [Fact(DisplayName = "Dictionaries serialize as Dictionary<K,V> literals")]
     public void Case7()
     {
+        // The comparer the author named rides in the literal: a well-known
+        // static is named by instance identity.
         Assert.Equal(
-            "new global::System.Collections.Generic.Dictionary<string, int> { { \"a\", 1 }, { \"b\", 2 } }",
+            "new global::System.Collections.Generic.Dictionary<string, int>(global::System.StringComparer.Ordinal) { { \"a\", 1 }, { \"b\", 2 } }",
             Serialize(new Dictionary<string, int>(StringComparer.Ordinal) { ["a"] = 1, ["b"] = 2 })
         );
         Assert.Equal(
-            "new global::System.Collections.Generic.Dictionary<string, int> {  }",
+            "new global::System.Collections.Generic.Dictionary<string, int>(global::System.StringComparer.Ordinal) {  }",
             Serialize(new Dictionary<string, int>(StringComparer.Ordinal))
         );
         Assert.Equal(
-            "new global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>> { { \"a\", new global::System.Collections.Generic.List<int> { 1 } } }",
+            "new global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>>(global::System.StringComparer.Ordinal) { { \"a\", new global::System.Collections.Generic.List<int> { 1 } } }",
             Serialize(
                 new Dictionary<string, List<int>>(StringComparer.Ordinal)
                 {
@@ -315,16 +317,17 @@ public class SerializerTests
     {
         // ImmutableDictionary has no public constructor, so the literal is a
         // chain of Add calls over the shared empty instance, and the empty
-        // dictionary is the chain with no links.
+        // dictionary is the chain with no links. A comparer the author named
+        // rides in the WithComparers segment.
         Assert.Equal(
-            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.Add(\"a\", 1).Add(\"b\", 2)",
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.WithComparers(global::System.StringComparer.Ordinal).Add(\"a\", 1).Add(\"b\", 2)",
             Serialize(
                 new Dictionary<string, int>(StringComparer.Ordinal) { ["a"] = 1, ["b"] = 2 },
                 FrozenSurface.FrozenDictionary
             )
         );
         Assert.Equal(
-            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty",
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.WithComparers(global::System.StringComparer.Ordinal)",
             Serialize(
                 new Dictionary<string, int>(StringComparer.Ordinal),
                 FrozenSurface.FrozenDictionary
@@ -799,6 +802,132 @@ public class SerializerTests
             "new global::Augur.Tests.SerializerTests.Longest(1, 2)",
             Serialize(new Longest(1, 2))
         );
+    }
+
+    [Fact(DisplayName = "A well-known comparer is named in the literal")]
+    public void Case35()
+    {
+        // The StringComparer statics are named by instance identity; the
+        // default comparer is the one the literal uses anyway, so it stays
+        // out and the literal keeps its existing form.
+        Assert.Equal(
+            "new global::System.Collections.Generic.Dictionary<string, int>(global::System.StringComparer.OrdinalIgnoreCase) { { \"on\", 1 } }",
+            Serialize(new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["on"] = 1 })
+        );
+        Assert.Equal(
+            "new global::System.Collections.Generic.Dictionary<string, int> { { \"on\", 1 } }",
+            Serialize(new Dictionary<string, int> { ["on"] = 1 })
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, int>.Empty.WithComparers(global::System.StringComparer.OrdinalIgnoreCase).Add(\"on\", 1)",
+            Serialize(
+                new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["on"] = 1 },
+                FrozenSurface.FrozenDictionary
+            )
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableHashSet<string>.Empty.WithComparer(global::System.StringComparer.OrdinalIgnoreCase).Add(\"on\")",
+            Serialize(
+                ImmutableHashSet<string>
+                    .Empty.WithComparer(StringComparer.OrdinalIgnoreCase)
+                    .Add("on")
+            )
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableHashSet<string>.Empty.WithComparer(global::System.StringComparer.OrdinalIgnoreCase)",
+            Serialize(ImmutableHashSet<string>.Empty.WithComparer(StringComparer.OrdinalIgnoreCase))
+        );
+
+        // A value comparer has no one-comparer overload: the key is named as
+        // EqualityComparer<T>.Default when it is the default but the value
+        // comparer must still be written out.
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableDictionary<string, string>.Empty"
+                + ".WithComparers(global::System.Collections.Generic.EqualityComparer<string>.Default, global::System.StringComparer.Ordinal)"
+                + ".Add(\"a\", \"A\")",
+            Serialize(
+                ImmutableDictionary<string, string>
+                    .Empty.WithComparers(EqualityComparer<string>.Default, StringComparer.Ordinal)
+                    .Add("a", "A")
+            )
+        );
+    }
+
+    [Fact(DisplayName = "A custom comparer freezes through the value surface")]
+    public void Case36()
+    {
+        // A comparer is a struct or class like any other: its state is the
+        // literal's state, so it freezes through the same machinery - the
+        // empty initializer for one with no state, an object initializer for
+        // one with public settable state.
+        Assert.Equal(
+            "new global::System.Collections.Generic.Dictionary<string, int>(new global::Augur.Tests.SerializerTests.PrefixComparer()) { { \"apple\", 1 } }",
+            Serialize(new Dictionary<string, int>(new PrefixComparer()) { ["apple"] = 1 })
+        );
+        Assert.Equal(
+            "new global::System.Collections.Generic.Dictionary<string, int>(new global::Augur.Tests.SerializerTests.PrefixedComparer { Prefix = 3 }) { { \"apple\", 1 } }",
+            Serialize(
+                new Dictionary<string, int>(new PrefixedComparer { Prefix = 3 }) { ["apple"] = 1 }
+            )
+        );
+        Assert.Equal(
+            "global::System.Collections.Immutable.ImmutableHashSet<string>.Empty.WithComparer(new global::Augur.Tests.SerializerTests.PrefixComparer()).Add(\"apple\")",
+            Serialize(
+                ImmutableHashSet<string>.Empty.WithComparer(new PrefixComparer()).Add("apple")
+            )
+        );
+    }
+
+    [Fact(DisplayName = "A comparer that is neither named nor frozen is refused")]
+    public void Case37()
+    {
+        // A private field is hidden state: no literal can reproduce the
+        // comparer, so the dictionary that carries it is refused instead of
+        // silently losing the comparison rule.
+        var runtime = Failure(new Dictionary<string, int>(new OpaqueComparer(2)) { ["a"] = 1 });
+        Assert.Contains("OpaqueComparer", runtime.Message, StringComparison.Ordinal);
+
+        var frozen = Failure(
+            new Dictionary<string, int>(new OpaqueComparer(2)) { ["a"] = 1 },
+            FrozenSurface.FrozenDictionary
+        );
+        Assert.Contains("OpaqueComparer", frozen.Message, StringComparison.Ordinal);
+    }
+
+    // A comparer with no state: it freezes as the empty initializer form.
+    private sealed class PrefixComparer : IEqualityComparer<string>
+    {
+        public bool Equals(string? x, string? y) => string.Equals(x, y, StringComparison.Ordinal);
+
+        public int GetHashCode(string obj) => obj.GetHashCode();
+    }
+
+    // A comparer with public settable state: it freezes through an object
+    // initializer, exactly like any other class.
+    private sealed class PrefixedComparer : IEqualityComparer<string>
+    {
+        public int Prefix { get; set; }
+
+        public bool Equals(string? x, string? y) =>
+            string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode(string obj) => obj.GetHashCode();
+    }
+
+    // A comparer whose state is private: hidden state no literal can
+    // reproduce, so the collection that carries it is refused.
+    private sealed class OpaqueComparer : IEqualityComparer<string>
+    {
+        private readonly int _factor;
+
+        public OpaqueComparer(int factor)
+        {
+            _factor = factor;
+        }
+
+        public bool Equals(string? x, string? y) => string.Equals(x, y, StringComparison.Ordinal);
+
+        public int GetHashCode(string obj) => obj.GetHashCode();
     }
 }
 

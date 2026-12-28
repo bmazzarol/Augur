@@ -6,6 +6,17 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
+* Frozen collections keep the user's comparer. A `[CompileTime]` method that
+  builds a `Dictionary<K, V>`, `ImmutableDictionary<K, V>` or
+  `ImmutableHashSet<T>` with a comparer freezes the comparer into the literal:
+  a well-known static - one of the six `StringComparer` comparers - is named by
+  instance identity, a custom comparer is frozen through the value surface like
+  any other state, and one that is neither is refused by `AUGUR008`, which
+  names the type. A frozen set with a comparer takes the
+  `ImmutableHashSet<T>.Empty.WithComparer(...).Add(...)` form, because a
+  collection expression carries no comparer; a set with the default comparer
+  keeps the collection expression. `HashSet<T>` and the sorted collections
+  have no literal form and stay refused by `AUGUR003`.
 * Constructor-only classes and record classes freeze. A `[CompileTime]` method
   returning a class with no parameterless constructor is frozen as a
   constructor expression: a public constructor whose parameters match the

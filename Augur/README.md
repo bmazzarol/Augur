@@ -63,7 +63,10 @@ Supported:
   by the declaration; a frozen dictionary declaration -
   `IReadOnlyDictionary<K, V>` or `ImmutableDictionary<K, V>` - freezes as an
   `ImmutableDictionary` literal; a compilation without
-  `System.Collections.Immutable` is reported by `AUGUR023`.
+  `System.Collections.Immutable` is reported by `AUGUR023`. A frozen
+  collection keeps the comparer the method gave it: a well-known static is
+  named in the literal, a custom comparer freezes through the value surface,
+  and one that is neither is refused.
 - `[CompileTime(min, max)]`, a declared domain of arguments that builds an
   indexed lookup table for call sites Augur cannot freeze.
 

@@ -455,4 +455,101 @@ public partial class AugurTests
         );
         Assert.Contains("Item = 5", generated, StringComparison.Ordinal);
     }
+
+    // A dictionary built with a well-known comparer names it in the literal;
+    // a set built with a comparer takes the named Empty.WithComparer form,
+    // because a collection expression carries no comparer.
+    private const string ComparerSource = """
+        using Augur;
+        using System;
+        using System.Collections.Generic;
+        using System.Collections.Immutable;
+
+        public static class Lookup
+        {
+            [CompileTime]
+            public static IReadOnlyDictionary<string, int> CaseInsensitive()
+                => new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["on"] = 1 };
+
+            [CompileTime]
+            public static ImmutableHashSet<string> Names()
+                => ImmutableHashSet<string>.Empty
+                    .WithComparer(StringComparer.OrdinalIgnoreCase)
+                    .Add("on");
+        }
+
+        public class Program
+        {
+            public static void Main()
+            {
+                System.Console.WriteLine(Lookup.CaseInsensitive()["ON"]);
+                System.Console.WriteLine(Lookup.Names().Contains("ON"));
+            }
+        }
+        """;
+
+    [Fact(DisplayName = "A frozen collection keeps its comparer in the literal")]
+    public Task Case111()
+    {
+        return Verify(RunGenerator(ComparerSource)).WithoutInjectedAttribute();
+    }
+
+    [Fact(DisplayName = "A case-insensitive lookup survives the freeze")]
+    public void Case112()
+    {
+        var output = RunConsumer(ComparerSource);
+        Assert.Contains("1\nTrue", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A comparer that is neither named nor frozen is reported")]
+    public void Case113()
+    {
+        var source = """
+            using Augur;
+            using System;
+            using System.Collections.Generic;
+
+            public sealed class OpaqueComparer : IEqualityComparer<string>
+            {
+                private readonly int _factor;
+
+                public OpaqueComparer(int factor)
+                {
+                    _factor = factor;
+                }
+
+                public bool Equals(string? x, string? y)
+                    => string.Equals(x, y, StringComparison.Ordinal);
+
+                public int GetHashCode(string obj) => obj.GetHashCode();
+            }
+
+            public static class Lookup
+            {
+                [CompileTime]
+                public static IReadOnlyDictionary<string, int> Weird()
+                    => new Dictionary<string, int>(new OpaqueComparer(2)) { ["a"] = 1 };
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Lookup.Weird()["a"]);
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+
+        // The refusal names the comparer's type, and the refused target must
+        // not appear in the generated sources.
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic =>
+                string.Equals(diagnostic.Id, "AUGUR008", StringComparison.Ordinal)
+                && diagnostic.GetMessage().Contains("OpaqueComparer", StringComparison.Ordinal)
+        );
+        Assert.Equal(new[] { VerifyGeneratorRun.AttributeHintName }, HintNames(result));
+    }
 }
