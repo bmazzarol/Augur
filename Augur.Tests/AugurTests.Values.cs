@@ -203,7 +203,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "Frozen enum values are reproduced at runtime")]
@@ -295,7 +295,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "The date and time types round-trip through the frozen value")]
@@ -443,7 +443,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "Frozen tuples, structs and classes round-trip at runtime")]
@@ -629,7 +629,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "Constructor-only classes and record classes round-trip at runtime")]

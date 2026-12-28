@@ -63,7 +63,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "Read-only list results are frozen per call site")]
@@ -160,7 +160,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "Read-only dictionary results are frozen per call site")]
@@ -238,7 +238,7 @@ public partial class AugurTests
 
         // A refused target must not appear in the generated sources; the
         // attribute file the generator always injects is the only one left.
-        Assert.Equal(new[] { "CompileTimeAttribute.g.cs" }, HintNames(result));
+        Assert.Equal(new[] { VerifyGeneratorRun.AttributeHintName }, HintNames(result));
     }
 
     [Fact(DisplayName = "A read-only domain freezes its entries as collection expressions")]
@@ -263,7 +263,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "A read-only domain entry cannot be mutated")]
@@ -352,7 +352,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "Declared frozen collection results are frozen per call site")]

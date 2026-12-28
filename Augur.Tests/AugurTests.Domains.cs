@@ -64,7 +64,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "A mutable domain writes switch arms so callers do not share the table")]
@@ -92,7 +92,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "Argument outside the domain falls back to the real method")]
