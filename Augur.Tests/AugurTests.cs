@@ -22,6 +22,25 @@ public static class ModuleInit
     }
 }
 
+public static class VerifyGeneratorRun
+{
+    public const string AttributeHintName = "CompileTimeAttribute.g.cs";
+
+    // The marker attribute is post-initialisation output, so every compilation
+    // gets it and every snapshot would repeat the same text. Case110 asserts it
+    // once; the other snapshots filter it out.
+    public static SettingsTask WithoutInjectedAttribute(this SettingsTask settings)
+    {
+        return settings.IgnoreGeneratedResult(generated => generated.HintName == AttributeHintName);
+    }
+
+    // The mirror of the above, for the one case that asserts the attribute.
+    public static SettingsTask WithInjectedAttributeOnly(this SettingsTask settings)
+    {
+        return settings.IgnoreGeneratedResult(generated => generated.HintName != AttributeHintName);
+    }
+}
+
 public partial class AugurTests
 {
     private static MetadataReference[] FrameworkReferences()
@@ -338,7 +357,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "Simple int returns intercepted value")]
@@ -667,7 +686,7 @@ public partial class AugurTests
             }
             """;
 
-        return Verify(RunGenerator(source));
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
 
     [Fact(DisplayName = "Overloads are both intercepted")]
@@ -1043,5 +1062,31 @@ public partial class AugurTests
 
         var output = RunConsumer(source);
         Assert.Contains("81\n49", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "The marker attribute is injected into the compilation")]
+    public Task Case110()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Add(int a, int b) => a + b;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Add(2, 3));
+                }
+            }
+            """;
+
+        // The attribute text is identical in every run, so it is asserted here
+        // and filtered out of the other snapshots.
+        return Verify(RunGenerator(source)).WithInjectedAttributeOnly();
     }
 }
