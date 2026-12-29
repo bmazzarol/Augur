@@ -25,21 +25,30 @@ binary.
 ```csharp
 using Augur;
 
-[CompileTime]
-static int Add(int a, int b) => a + b;
+namespace Cases;
 
-Console.WriteLine(Add(2, 3)); // prints 5
+public static partial class Calculator
+{
+    [CompileTime]
+    public static int Add(int a, int b) => a + b;
+}
+
+Console.WriteLine(Calculator.Add(2, 3)); // prints 5
 ```
 
 `Add` runs while the compiler is building the project. In the compiled binary,
 `Add(2, 3)` is replaced by an interceptor that returns `5`. The original method
 is never called.
 
-For that replacement to apply, your project must opt in to Augur interceptors:
+For that replacement to apply, two things are required: the receiver type must
+be `partial`, and its namespace must be opted in to interceptors:
 
 ```xml
-<InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+<InterceptorsNamespaces>$(InterceptorsNamespaces);Cases</InterceptorsNamespaces>
 ```
+
+The package ships that opt-in for every namespace it needs; with a
+`ProjectReference` instead, add the line for the receiver's namespace yourself.
 
 ## See also
 

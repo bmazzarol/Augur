@@ -2,10 +2,11 @@
 
 **Severity:** error - the method is not frozen, and the build fails.
 
-Augur writes two files you never wrote: the interceptor, in namespace
-`Augur.Interceptors`, and the throwaway wrapper that runs the method, in
-namespace `Augur.Internal.Execution`. Both are ordinary files in your assembly,
-so the `[CompileTime]` method has to be reachable from them.
+Augur writes two files you never wrote: the interceptor - a partial part of
+the receiver's own type, in the receiver's namespace - and the throwaway wrapper
+that runs the method, in namespace `Augur.Internal.Execution`. Both are
+ordinary files in your assembly, so the `[CompileTime]` method has to be
+reachable from the wrapper.
 
 ```text
 error AUGUR015: [CompileTime] method 'Add' cannot be frozen because
@@ -17,8 +18,10 @@ internal.
 The reason names whatever is out of reach, so a target buried in a private nested
 type is reported as `'Calculator.Inner' is private` rather than as the method.
 
-Before this diagnostic existed the same declaration failed as `AUGUR006`, with
-`CS0122` quoted from a generated file nobody can open.
+The interceptor itself is not affected: it is a part of your own type and sees
+everything your type sees. It is the execution that needs the target nameable
+from outside. Before this diagnostic existed the same declaration failed as
+`AUGUR006`, with `CS0122` quoted from a generated file nobody can open.
 
 ## When it happens
 
@@ -28,7 +31,8 @@ The method, or any type that contains it, is:
 - `protected`
 - `private protected`
 - declared inside a `file` scoped type - `file class Calculator { ... }` is
-  visible only in the file that declares it, and the interceptor is another file
+  visible only in the file that declares it, and the wrapper is another
+  namespace
 
 The signature is checked as well. A method that is reachable but mentions a type
 no generated file can name is reported too.
@@ -36,16 +40,18 @@ no generated file can name is reported too.
 ```csharp
 using Augur;
 
-public static class Calculator
+namespace Cases;
+
+public static partial class Calculator
 {
-    // The method is private, so the generated wrapper cannot call it.
+    // The method is private, so the execution wrapper cannot call it.
     [CompileTime]
     private static int Add(int a, int b) => a + b;
 }
 
 // A file scoped type is visible only in the file that declares it, and the
-// interceptor is another file.
-file static class Inner
+// wrapper is another namespace.
+file static partial class Inner
 {
     [CompileTime]
     public static int Square(int value) => value * value;
@@ -92,13 +98,14 @@ public static class Calculator
 
 ## Why Augur cannot just reach in
 
-The wrapper Augur generates is a static class in its own namespace. It is not
-nested inside your type, and a source generator cannot add members to a type it
-does not own, so it has no way to call a member that is private to your class.
+The interceptor Augur generates is a part of your own type, so it sees
+everything. But the wrapper is a static class in its own namespace, and a source
+generator cannot add members to a type it does not own, so it has no way to
+call a member that is private to your class.
 
 ## See also
 
 - [AUGUR006](AUGUR006.md) - the host project did not compile, which is where
   an inaccessible target used to end up
-- [Interceptors](../articles/interceptors.md) - the namespace Augur generates
-  its interceptors into
+- [AUGUR026](AUGUR026.md) - an instance receiver needs an accessible
+  parameterless constructor

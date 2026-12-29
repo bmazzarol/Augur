@@ -40,5 +40,5 @@ statement.
 
 ## See also
 
-- [AUGUR001](AUGUR001.md) - the target is not static
+- [AUGUR026](AUGUR026.md) - the instance target has no accessible parameterless constructor
 - [AUGUR022](AUGUR022.md) - the target has no call site to intercept

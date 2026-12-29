@@ -19,6 +19,22 @@ public static class ModuleInit
     public static void Init()
     {
         VerifySourceGenerators.Initialize();
+
+        // Auto-accept is opt-in through the environment so a plain run stays
+        // strict: a snapshot mismatch fails unless the environment bar sets
+        // Augur_AutoVerify, which rewrites the verified files in place for the
+        // accept-all workflow after an intentional carrier change.
+        if (IsAutoVerifyRequested())
+        {
+            VerifierSettings.AutoVerify();
+        }
+    }
+
+    private static bool IsAutoVerifyRequested()
+    {
+        var value = Environment.GetEnvironmentVariable("Augur_AutoVerify");
+        return value is not null
+            && value.Trim().ToLowerInvariant() is "1" or "true" or "yes" or "on";
     }
 }
 
@@ -26,18 +42,27 @@ public static class VerifyGeneratorRun
 {
     public const string AttributeHintName = "CompileTimeAttribute.g.cs";
 
-    // The marker attribute is post-initialisation output, so every compilation
-    // gets it and every snapshot would repeat the same text. Case110 asserts it
-    // once; the other snapshots filter it out.
+    public const string InterceptsLocationHintName = "InterceptsLocationAttribute.g.cs";
+
+    // The marker attribute and the interceptor attribute are post-initialisation
+    // output, so every compilation gets them and every snapshot would repeat the
+    // same text. Case110 asserts them once; the other snapshots filter them out.
     public static SettingsTask WithoutInjectedAttribute(this SettingsTask settings)
     {
-        return settings.IgnoreGeneratedResult(generated => generated.HintName == AttributeHintName);
+        return settings.IgnoreGeneratedResult(generated =>
+            generated.HintName == AttributeHintName
+            || generated.HintName == InterceptsLocationHintName
+        );
     }
 
-    // The mirror of the above, for the one case that asserts the attribute.
+    // The mirror of the above, for the one case that asserts the injected
+    // declarations.
     public static SettingsTask WithInjectedAttributeOnly(this SettingsTask settings)
     {
-        return settings.IgnoreGeneratedResult(generated => generated.HintName != AttributeHintName);
+        return settings.IgnoreGeneratedResult(generated =>
+            generated.HintName != AttributeHintName
+            && generated.HintName != InterceptsLocationHintName
+        );
     }
 }
 
@@ -138,7 +163,7 @@ public partial class AugurTests
                 + Environment.NewLine
                 + "    <ImplicitUsings>enable</ImplicitUsings>"
                 + Environment.NewLine
-                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>"
+                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);Cases</InterceptorsNamespaces>"
                 + Environment.NewLine
                 + "  </PropertyGroup>"
                 + Environment.NewLine
@@ -243,9 +268,10 @@ public partial class AugurTests
     }
 
     // Builds a scratch consumer that installs the packed Augur from a local
-    // feed and nothing else: no Firebreak reference, no InterceptorsNamespaces
-    // property. Whatever the consumer needs to intercept has to travel inside
-    // the package, because that is all a real consumer ever installs.
+    // feed and nothing else: no Firebreak reference. The generator and its
+    // dependencies travel inside the package; the only thing the consumer adds
+    // is the opt-in line for its own receiver namespace, which is inherently
+    // consumer-side because the package cannot know it.
     private static string RunPackageConsumer(string source, string packDirectory)
     {
         var tempDirectory = Path.Combine(
@@ -279,6 +305,8 @@ public partial class AugurTests
                 + "    <TargetFramework>net10.0</TargetFramework>"
                 + Environment.NewLine
                 + "    <ImplicitUsings>enable</ImplicitUsings>"
+                + Environment.NewLine
+                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);Cases</InterceptorsNamespaces>"
                 + Environment.NewLine
                 // The package version is fixed, so a stale copy in the global
                 // package cache would shadow the freshly packed one. Restoring
@@ -338,13 +366,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Add(int a, int b)
+                public static partial class Calculator
                 {
-                    return a + b;
+                    [CompileTime]
+                    public static int Add(int a, int b)
+                    {
+                        return a + b;
+                    }
                 }
             }
 
@@ -365,13 +397,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Add(int a, int b)
+                public static partial class Calculator
                 {
-                    return a + b;
+                    [CompileTime]
+                    public static int Add(int a, int b)
+                    {
+                        return a + b;
+                    }
                 }
             }
 
@@ -395,18 +431,22 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             System.Console.WriteLine(Calculator.Add(2, 3));
             System.Console.WriteLine(Calculator.Pad(3));
             System.Console.WriteLine(Calculator.Pad(1000).Length);
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Add(int a, int b) => a + b;
+                public static partial class Calculator
+                {
+                    [CompileTime]
+                    public static int Add(int a, int b) => a + b;
 
-                [CompileTime(0, 255)]
-                public static string Pad(int n) => new string('0', n);
+                    [CompileTime(0, 255)]
+                    public static string Pad(int n) => new string('0', n);
+                }
             }
             """;
 
@@ -419,16 +459,20 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                public static bool OriginalMethodRan;
-
-                [CompileTime]
-                public static int Add(int a, int b)
+                public static partial class Calculator
                 {
-                    OriginalMethodRan = true;
-                    return a + b;
+                    public static bool OriginalMethodRan;
+
+                    [CompileTime]
+                    public static int Add(int a, int b)
+                    {
+                        OriginalMethodRan = true;
+                        return a + b;
+                    }
                 }
             }
 
@@ -452,34 +496,38 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
             using System.Collections.Generic;
 
-            public static class Primes
+            namespace Cases
             {
-                [CompileTime]
-                public static List<int> UpTo(int limit)
+                public static partial class Primes
                 {
-                    var result = new List<int>();
-                    for (int candidate = 2; candidate <= limit; candidate++)
+                    [CompileTime]
+                    public static List<int> UpTo(int limit)
                     {
-                        bool prime = true;
-                        for (int divisor = 2; divisor * divisor <= candidate; divisor++)
+                        var result = new List<int>();
+                        for (int candidate = 2; candidate <= limit; candidate++)
                         {
-                            if (candidate % divisor == 0)
+                            bool prime = true;
+                            for (int divisor = 2; divisor * divisor <= candidate; divisor++)
                             {
-                                prime = false;
-                                break;
+                                if (candidate % divisor == 0)
+                                {
+                                    prime = false;
+                                    break;
+                                }
+                            }
+
+                            if (prime)
+                            {
+                                result.Add(candidate);
                             }
                         }
 
-                        if (prime)
-                        {
-                            result.Add(candidate);
-                        }
+                        return result;
                     }
-
-                    return result;
                 }
             }
 
@@ -504,18 +552,22 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
             using System.Collections.Generic;
 
-            public static class Primes
+            namespace Cases
             {
-                public static bool MethodRan;
-
-                [CompileTime]
-                public static List<int> UpTo(int limit)
+                public static partial class Primes
                 {
-                    MethodRan = true;
-                    return new List<int> { 2, 3, 5, 7, 11, 13, 17, 19 };
+                    public static bool MethodRan;
+
+                    [CompileTime]
+                    public static List<int> UpTo(int limit)
+                    {
+                        MethodRan = true;
+                        return new List<int> { 2, 3, 5, 7, 11, 13, 17, 19 };
+                    }
                 }
             }
 
@@ -539,14 +591,18 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System.Collections.Generic;
 
-            public static class Lookup
+            namespace Cases
             {
-                [CompileTime]
-                public static Dictionary<string, int> Build()
+                public static partial class Lookup
                 {
-                    return new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 };
+                    [CompileTime]
+                    public static Dictionary<string, int> Build()
+                    {
+                        return new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 };
+                    }
                 }
             }
 
@@ -568,13 +624,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Messages
+            namespace Cases
             {
-                [CompileTime]
-                public static string Greeting(string name)
+                public static partial class Messages
                 {
-                    return "hello " + name;
+                    [CompileTime]
+                    public static string Greeting(string name)
+                    {
+                        return "hello " + name;
+                    }
                 }
             }
 
@@ -596,19 +656,23 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Primes
+            namespace Cases
             {
-                [CompileTime]
-                public static int Answer()
+                public static partial class Primes
                 {
-                    return 42;
-                }
+                    [CompileTime]
+                    public static int Answer()
+                    {
+                        return 42;
+                    }
 
-                [CompileTime]
-                public static int Doubled()
-                {
-                    return Answer() * 2;
+                    [CompileTime]
+                    public static int Doubled()
+                    {
+                        return Answer() * 2;
+                    }
                 }
             }
 
@@ -630,13 +694,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Lookup
+            namespace Cases
             {
-                [CompileTime]
-                public static string? Name(int id)
+                public static partial class Lookup
                 {
-                    return id == 1 ? "augur" : null;
+                    [CompileTime]
+                    public static string? Name(int id)
+                    {
+                        return id == 1 ? "augur" : null;
+                    }
                 }
             }
 
@@ -660,19 +728,23 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Add(int a, int b)
+                public static partial class Calculator
                 {
-                    return a + b;
-                }
+                    [CompileTime]
+                    public static int Add(int a, int b)
+                    {
+                        return a + b;
+                    }
 
-                [CompileTime]
-                public static string Add(string a, string b)
-                {
-                    return a + b;
+                    [CompileTime]
+                    public static string Add(string a, string b)
+                    {
+                        return a + b;
+                    }
                 }
             }
 
@@ -694,19 +766,23 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Add(int a, int b)
+                public static partial class Calculator
                 {
-                    return a + b;
-                }
+                    [CompileTime]
+                    public static int Add(int a, int b)
+                    {
+                        return a + b;
+                    }
 
-                [CompileTime]
-                public static string Add(string a, string b)
-                {
-                    return a + b;
+                    [CompileTime]
+                    public static string Add(string a, string b)
+                    {
+                        return a + b;
+                    }
                 }
             }
 
@@ -748,7 +824,7 @@ public partial class AugurTests
 
             namespace A.B
             {
-                public static class C
+                public static partial class C
                 {
                     [CompileTime(0, 2)]
                     public static int Value(int n) => n;
@@ -757,7 +833,7 @@ public partial class AugurTests
 
             namespace A_B
             {
-                public static class C
+                public static partial class C
                 {
                     [CompileTime(0, 2)]
                     public static int Value(int n) => n + 1;
@@ -784,7 +860,12 @@ public partial class AugurTests
 
         var interceptors = generatedCompilation
             .SyntaxTrees.Select(tree => tree.ToString())
-            .Where(text => text.Contains("InterceptsLocationAttribute", StringComparison.Ordinal))
+            .Where(text =>
+                text.Contains(
+                    "CompilerServices.InterceptsLocationAttribute",
+                    StringComparison.Ordinal
+                )
+            )
             .ToList();
 
         Assert.Equal(2, interceptors.Count);
@@ -799,18 +880,22 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Fib
+            namespace Cases
             {
-                [CompileTime]
-                public static int Value(int n)
+                public static partial class Fib
                 {
-                    if (n < 2)
+                    [CompileTime]
+                    public static int Value(int n)
                     {
-                        return n;
-                    }
+                        if (n < 2)
+                        {
+                            return n;
+                        }
 
-                    return Value(n - 1) + Value(n - 2);
+                        return Value(n - 1) + Value(n - 2);
+                    }
                 }
             }
 
@@ -841,20 +926,24 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
 
-            public static class Parts
+            namespace Cases
             {
-                [CompileTime]
-                public static int Base()
+                public static partial class Parts
                 {
-                    return 7;
-                }
+                    [CompileTime]
+                    public static int Base()
+                    {
+                        return 7;
+                    }
 
-                [CompileTime]
-                public static int Twice()
-                {
-                    return Base() + Base();
+                    [CompileTime]
+                    public static int Twice()
+                    {
+                        return Base() + Base();
+                    }
                 }
             }
 
@@ -876,27 +965,34 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class OuterA
+            namespace Cases
             {
-                public static class Calc
+                public static partial class OuterA
                 {
-                    [CompileTime]
-                    public static int Add(int value)
+                    public static partial class Calc
                     {
-                        return value + 1;
+                        [CompileTime]
+                        public static int Add(int value)
+                        {
+                            return value + 1;
+                        }
                     }
                 }
             }
 
-            public static class OuterB
+            namespace Cases
             {
-                public static class Calc
+                public static partial class OuterB
                 {
-                    [CompileTime]
-                    public static int Add(int value)
+                    public static partial class Calc
                     {
-                        return value + 2;
+                        [CompileTime]
+                        public static int Add(int value)
+                        {
+                            return value + 2;
+                        }
                     }
                 }
             }
@@ -957,16 +1053,20 @@ public partial class AugurTests
         var packDirectory = PackAugur();
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                public static bool OriginalMethodRan;
-
-                [CompileTime]
-                public static int Add(int a, int b)
+                public static partial class Calculator
                 {
-                    OriginalMethodRan = true;
-                    return a + b;
+                    public static bool OriginalMethodRan;
+
+                    [CompileTime]
+                    public static int Add(int a, int b)
+                    {
+                        OriginalMethodRan = true;
+                        return a + b;
+                    }
                 }
             }
 
@@ -1032,11 +1132,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calc
+            namespace Cases
             {
-                [CompileTime]
-                public static int Square(int n) => n * n;
+                public static partial class Calc
+                {
+                    [CompileTime]
+                    public static int Square(int n) => n * n;
+                }
             }
 
             public class Program
@@ -1069,11 +1173,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Add(int a, int b) => a + b;
+                public static partial class Calculator
+                {
+                    [CompileTime]
+                    public static int Add(int a, int b) => a + b;
+                }
             }
 
             public class Program

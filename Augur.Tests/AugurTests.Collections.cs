@@ -20,37 +20,41 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System.Collections.Generic;
 
-            public static class Primes
+            namespace Cases
             {
-                [CompileTime]
-                public static IReadOnlyList<int> UpTo(int limit)
+                public static partial class Primes
                 {
-                    var result = new List<int>();
-                    for (var candidate = 2; candidate <= limit; candidate++)
+                    [CompileTime]
+                    public static IReadOnlyList<int> UpTo(int limit)
                     {
-                        bool prime = true;
-                        for (var divisor = 2; divisor * divisor <= candidate; divisor++)
+                        var result = new List<int>();
+                        for (var candidate = 2; candidate <= limit; candidate++)
                         {
-                            if (candidate % divisor == 0)
+                            bool prime = true;
+                            for (var divisor = 2; divisor * divisor <= candidate; divisor++)
                             {
-                                prime = false;
-                                break;
+                                if (candidate % divisor == 0)
+                                {
+                                    prime = false;
+                                    break;
+                                }
+                            }
+
+                            if (prime)
+                            {
+                                result.Add(candidate);
                             }
                         }
 
-                        if (prime)
-                        {
-                            result.Add(candidate);
-                        }
+                        return result;
                     }
 
-                    return result;
+                    [CompileTime]
+                    public static IReadOnlyList<string> Tags() => new List<string>();
                 }
-
-                [CompileTime]
-                public static IReadOnlyList<string> Tags() => new List<string>();
             }
 
             public class Program
@@ -71,13 +75,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
             using System.Collections.Generic;
 
-            public static class Catalog
+            namespace Cases
             {
-                [CompileTime]
-                public static IReadOnlyList<string> Tags() => new List<string> { "a", "b" };
+                public static partial class Catalog
+                {
+                    [CompileTime]
+                    public static IReadOnlyList<string> Tags() => new List<string> { "a", "b" };
+                }
             }
 
             public class Program
@@ -105,13 +113,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
             using System.Collections.Generic;
 
-            public static class Catalog
+            namespace Cases
             {
-                [CompileTime]
-                public static IReadOnlyList<string> Tags() => new List<string> { "a", "b" };
+                public static partial class Catalog
+                {
+                    [CompileTime]
+                    public static IReadOnlyList<string> Tags() => new List<string> { "a", "b" };
+                }
             }
 
             public class Program
@@ -137,17 +149,21 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System.Collections.Generic;
 
-            public static class Recipes
+            namespace Cases
             {
-                [CompileTime]
-                public static IReadOnlyDictionary<string, int> Portions()
-                    => new Dictionary<string, int> { ["salt"] = 1, ["pepper"] = 2 };
+                public static partial class Recipes
+                {
+                    [CompileTime]
+                    public static IReadOnlyDictionary<string, int> Portions()
+                        => new Dictionary<string, int> { ["salt"] = 1, ["pepper"] = 2 };
 
-                [CompileTime]
-                public static IReadOnlyDictionary<string, int> EmptyPortions()
-                    => new Dictionary<string, int>();
+                    [CompileTime]
+                    public static IReadOnlyDictionary<string, int> EmptyPortions()
+                        => new Dictionary<string, int>();
+                }
             }
 
             public class Program
@@ -168,14 +184,18 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
             using System.Collections.Generic;
 
-            public static class Recipes
+            namespace Cases
             {
-                [CompileTime]
-                public static IReadOnlyDictionary<string, int> Portions()
-                    => new Dictionary<string, int> { ["salt"] = 1, ["pepper"] = 2 };
+                public static partial class Recipes
+                {
+                    [CompileTime]
+                    public static IReadOnlyDictionary<string, int> Portions()
+                        => new Dictionary<string, int> { ["salt"] = 1, ["pepper"] = 2 };
+                }
             }
 
             public class Program
@@ -212,13 +232,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System.Collections.Generic;
 
-            public static class Catalog
+            namespace Cases
             {
-                [CompileTime]
-                public static IReadOnlyDictionary<string, int> Portions()
-                    => new Dictionary<string, int> { ["a"] = 1 };
+                public static partial class Catalog
+                {
+                    [CompileTime]
+                    public static IReadOnlyDictionary<string, int> Portions()
+                        => new Dictionary<string, int> { ["a"] = 1 };
+                }
             }
 
             public class Program
@@ -236,9 +260,16 @@ public partial class AugurTests
             diagnostic => string.Equals(diagnostic.Id, "AUGUR023", StringComparison.Ordinal)
         );
 
-        // A refused target must not appear in the generated sources; the
-        // attribute file the generator always injects is the only one left.
-        Assert.Equal(new[] { VerifyGeneratorRun.AttributeHintName }, HintNames(result));
+        // A refused target must not appear in the generated sources; the two
+        // attribute files the generator always injects are the only ones left.
+        Assert.Equal(
+            new[]
+            {
+                VerifyGeneratorRun.AttributeHintName,
+                VerifyGeneratorRun.InterceptsLocationHintName,
+            },
+            HintNames(result)
+        );
     }
 
     [Fact(DisplayName = "A read-only domain freezes its entries as collection expressions")]
@@ -246,12 +277,16 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System.Collections.Generic;
 
-            public static class Grid
+            namespace Cases
             {
-                [CompileTime(0, 1)]
-                public static IReadOnlyList<int> Row(int n) => new List<int> { n, n * 2 };
+                public static partial class Grid
+                {
+                    [CompileTime(0, 1)]
+                    public static IReadOnlyList<int> Row(int n) => new List<int> { n, n * 2 };
+                }
             }
 
             public class Program
@@ -271,13 +306,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
             using System.Collections.Generic;
 
-            public static class Grid
+            namespace Cases
             {
-                [CompileTime(0, 1)]
-                public static IReadOnlyList<int> Row(int n) => new List<int> { n, n * 2 };
+                public static partial class Grid
+                {
+                    [CompileTime(0, 1)]
+                    public static IReadOnlyList<int> Row(int n) => new List<int> { n, n * 2 };
+                }
             }
 
             public class Program
@@ -311,32 +350,36 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System.Collections.Generic;
             using System.Collections.Immutable;
 
-            public static class Frozen
+            namespace Cases
             {
-                // A frozen declaration has a frozen body: the method's return
-                // type admits no other conversion, so the body builds the
-                // frozen type itself and Augur freezes it as the declaration
-                // promises.
-                [CompileTime]
-                public static ImmutableArray<int> Array() => ImmutableArray.Create(1, 2);
+                public static partial class Frozen
+                {
+                    // A frozen declaration has a frozen body: the method's return
+                    // type admits no other conversion, so the body builds the
+                    // frozen type itself and Augur freezes it as the declaration
+                    // promises.
+                    [CompileTime]
+                    public static ImmutableArray<int> Array() => ImmutableArray.Create(1, 2);
 
-                [CompileTime]
-                public static ImmutableList<string> List() => ImmutableList.Create("a", "b");
+                    [CompileTime]
+                    public static ImmutableList<string> List() => ImmutableList.Create("a", "b");
 
-                [CompileTime]
-                public static ImmutableHashSet<int> Set() => ImmutableHashSet.Create(3);
+                    [CompileTime]
+                    public static ImmutableHashSet<int> Set() => ImmutableHashSet.Create(3);
 
-                [CompileTime]
-                public static ImmutableDictionary<string, int> Dictionary()
-                    => ImmutableDictionary<string, int>.Empty.Add("a", 1);
+                    [CompileTime]
+                    public static ImmutableDictionary<string, int> Dictionary()
+                        => ImmutableDictionary<string, int>.Empty.Add("a", 1);
 
-                // A read-only declaration, however: the body builds a List and
-                // the compiler selects a read-only type for the declaration.
-                [CompileTime]
-                public static IReadOnlyCollection<int> Collection() => new List<int> { 4, 5 };
+                    // A read-only declaration, however: the body builds a List and
+                    // the compiler selects a read-only type for the declaration.
+                    [CompileTime]
+                    public static IReadOnlyCollection<int> Collection() => new List<int> { 4, 5 };
+                }
             }
 
             public class Program
@@ -360,14 +403,18 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
             using System.Collections.Generic;
             using System.Collections.Immutable;
 
-            public static class Frozen
+            namespace Cases
             {
-                [CompileTime]
-                public static ImmutableList<int> List() => ImmutableList.Create(1, 2);
+                public static partial class Frozen
+                {
+                    [CompileTime]
+                    public static ImmutableList<int> List() => ImmutableList.Create(1, 2);
+                }
             }
 
             public class Program
@@ -410,6 +457,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             namespace System.Collections.Generic
             {
@@ -422,11 +470,14 @@ public partial class AugurTests
                 }
             }
 
-            public static class Holder
+            namespace Cases
             {
-                [CompileTime]
-                public static global::System.Collections.Generic.List<int> Make()
-                    => new global::System.Collections.Generic.List<int> { Item = 5 };
+                public static partial class Holder
+                {
+                    [CompileTime]
+                    public static global::System.Collections.Generic.List<int> Make()
+                        => new global::System.Collections.Generic.List<int> { Item = 5 };
+                }
             }
 
             public class Program
@@ -461,21 +512,25 @@ public partial class AugurTests
     // because a collection expression carries no comparer.
     private const string ComparerSource = """
         using Augur;
+        using Cases;
         using System;
         using System.Collections.Generic;
         using System.Collections.Immutable;
 
-        public static class Lookup
+        namespace Cases
         {
-            [CompileTime]
-            public static IReadOnlyDictionary<string, int> CaseInsensitive()
-                => new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["on"] = 1 };
+            public static partial class Lookup
+            {
+                [CompileTime]
+                public static IReadOnlyDictionary<string, int> CaseInsensitive()
+                    => new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["on"] = 1 };
 
-            [CompileTime]
-            public static ImmutableHashSet<string> Names()
-                => ImmutableHashSet<string>.Empty
-                    .WithComparer(StringComparer.OrdinalIgnoreCase)
-                    .Add("on");
+                [CompileTime]
+                public static ImmutableHashSet<string> Names()
+                    => ImmutableHashSet<string>.Empty
+                        .WithComparer(StringComparer.OrdinalIgnoreCase)
+                        .Add("on");
+            }
         }
 
         public class Program
@@ -506,6 +561,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
             using System.Collections.Generic;
 
@@ -524,11 +580,14 @@ public partial class AugurTests
                 public int GetHashCode(string obj) => obj.GetHashCode();
             }
 
-            public static class Lookup
+            namespace Cases
             {
-                [CompileTime]
-                public static IReadOnlyDictionary<string, int> Weird()
-                    => new Dictionary<string, int>(new OpaqueComparer(2)) { ["a"] = 1 };
+                public static partial class Lookup
+                {
+                    [CompileTime]
+                    public static IReadOnlyDictionary<string, int> Weird()
+                        => new Dictionary<string, int>(new OpaqueComparer(2)) { ["a"] = 1 };
+                }
             }
 
             public class Program
@@ -550,6 +609,13 @@ public partial class AugurTests
                 string.Equals(diagnostic.Id, "AUGUR008", StringComparison.Ordinal)
                 && diagnostic.GetMessage().Contains("OpaqueComparer", StringComparison.Ordinal)
         );
-        Assert.Equal(new[] { VerifyGeneratorRun.AttributeHintName }, HintNames(result));
+        Assert.Equal(
+            new[]
+            {
+                VerifyGeneratorRun.AttributeHintName,
+                VerifyGeneratorRun.InterceptsLocationHintName,
+            },
+            HintNames(result)
+        );
     }
 }

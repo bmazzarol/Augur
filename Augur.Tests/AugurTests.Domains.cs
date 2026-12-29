@@ -20,11 +20,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 10)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 10)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -48,11 +52,15 @@ public partial class AugurTests
         var source = """
             using System;
             using Augur;
+            using Cases;
 
-            public class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 3)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public partial class Calculator
+                {
+                    [CompileTime(0, 3)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -73,13 +81,17 @@ public partial class AugurTests
         var source = """
             using System;
             using Augur;
+            using Cases;
 
-            public static class Rule
+            namespace Cases
             {
-                [CompileTime('a', 'c')]
-                public static char[] Match(char letter)
+                public static partial class Rule
                 {
-                    return new char[] { letter };
+                    [CompileTime('a', 'c')]
+                    public static char[] Match(char letter)
+                    {
+                        return new char[] { letter };
+                    }
                 }
             }
 
@@ -100,11 +112,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 3)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 3)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -127,11 +143,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 10)]
-                public static int SquareWithOffset(int n, int offset) => n * n + offset;
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 10)]
+                    public static int SquareWithOffset(int n, int offset) => n * n + offset;
+                }
             }
 
             public class Program
@@ -155,11 +175,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 5000)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 5000)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -183,18 +207,22 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Fib
+            namespace Cases
             {
-                [CompileTime(0, 10)]
-                public static int Value(int n)
+                public static partial class Fib
                 {
-                    if (n < 2)
+                    [CompileTime(0, 10)]
+                    public static int Value(int n)
                     {
-                        return n;
-                    }
+                        if (n < 2)
+                        {
+                            return n;
+                        }
 
-                    return Value(n - 1) + Value(n - 2);
+                        return Value(n - 1) + Value(n - 2);
+                    }
                 }
             }
 
@@ -219,11 +247,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(10, 0)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(10, 0)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -247,11 +279,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(-2, 2)]
-                public static int SignedSquare(int n) => n * n;
+                public static partial class Calculator
+                {
+                    [CompileTime(-2, 2)]
+                    public static int SignedSquare(int n) => n * n;
+                }
             }
 
             public class Program
@@ -275,11 +311,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 255)]
-                public static int Square(byte n) => n * n;
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 255)]
+                    public static int Square(byte n) => n * n;
+                }
             }
 
             public class Program
@@ -302,11 +342,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime('a', 'c')]
-                public static char Upper(char n) => char.ToUpper(n);
+                public static partial class Calculator
+                {
+                    [CompileTime('a', 'c')]
+                    public static char Upper(char n) => char.ToUpper(n);
+                }
             }
 
             public class Program
@@ -330,19 +374,23 @@ public partial class AugurTests
         var source = """
             using System;
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 2)]
-                public static int[] Squares(int n)
+                public static partial class Calculator
                 {
-                    var result = new int[n + 1];
-                    for (var i = 0; i <= n; i++)
+                    [CompileTime(0, 2)]
+                    public static int[] Squares(int n)
                     {
-                        result[i] = i * i;
-                    }
+                        var result = new int[n + 1];
+                        for (var i = 0; i <= n; i++)
+                        {
+                            result[i] = i * i;
+                        }
 
-                    return result;
+                        return result;
+                    }
                 }
             }
 
@@ -367,11 +415,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 3)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 3)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -396,13 +448,13 @@ public partial class AugurTests
             .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
 
         Assert.Contains(
-            "private static readonly int[] _domain_0 = new int[] { 1, 2, 5, 10 };",
+            "private static readonly int[] SquarePlusOne_int_domain_0 = new int[] { 1, 2, 5, 10 };",
             generated,
             StringComparison.Ordinal
         );
         Assert.Contains("if (n < 0 || n > 3)", generated, StringComparison.Ordinal);
         Assert.Contains(
-            "return global::Calculator.SquarePlusOne(n);",
+            "return global::Cases.Calculator.SquarePlusOne(n);",
             generated,
             StringComparison.Ordinal
         );
@@ -413,6 +465,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             public enum Size
             {
@@ -420,10 +473,13 @@ public partial class AugurTests
                 Large = 3,
             }
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime((int)Size.Small, (int)Size.Large)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime((int)Size.Small, (int)Size.Large)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -437,7 +493,7 @@ public partial class AugurTests
 
         var generated = GeneratedDomain(source);
         Assert.Contains(
-            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            "private static readonly int[] SquarePlusOne_int_domain_0 = new int[] { 2, 5, 10 };",
             generated,
             StringComparison.Ordinal
         );
@@ -448,13 +504,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                const ushort End = 3;
+                public static partial class Calculator
+                {
+                    const ushort End = 3;
 
-                [CompileTime(0, End)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                    [CompileTime(0, End)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -468,7 +528,7 @@ public partial class AugurTests
 
         var generated = GeneratedDomain(source);
         Assert.Contains(
-            "private static readonly int[] _domain_0 = new int[] { 1, 2, 5, 10 };",
+            "private static readonly int[] SquarePlusOne_int_domain_0 = new int[] { 1, 2, 5, 10 };",
             generated,
             StringComparison.Ordinal
         );
@@ -479,14 +539,18 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                const sbyte Start = -2;
-                const sbyte End = 2;
+                public static partial class Calculator
+                {
+                    const sbyte Start = -2;
+                    const sbyte End = 2;
 
-                [CompileTime(Start, End)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                    [CompileTime(Start, End)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -500,12 +564,16 @@ public partial class AugurTests
 
         var generated = GeneratedDomain(source);
         Assert.Contains(
-            "private static readonly int[] _domain_0 = new int[] { 5, 2, 1, 2, 5 };",
+            "private static readonly int[] SquarePlusOne_int_domain_0 = new int[] { 5, 2, 1, 2, 5 };",
             generated,
             StringComparison.Ordinal
         );
         Assert.Contains("if (n < -2 || n > 2)", generated, StringComparison.Ordinal);
-        Assert.Contains("_domain_0[(int)(n + 2)]", generated, StringComparison.Ordinal);
+        Assert.Contains(
+            "SquarePlusOne_int_domain_0[(int)(n + 2)]",
+            generated,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact(DisplayName = "Property assignment bounds bind to their properties")]
@@ -513,11 +581,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(Max = 3, Min = 1)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(Max = 3, Min = 1)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -531,7 +603,7 @@ public partial class AugurTests
 
         var generated = GeneratedDomain(source);
         Assert.Contains(
-            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            "private static readonly int[] SquarePlusOne_int_domain_0 = new int[] { 2, 5, 10 };",
             generated,
             StringComparison.Ordinal
         );
@@ -543,11 +615,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(min: 1, 3)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(min: 1, 3)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -561,7 +637,7 @@ public partial class AugurTests
 
         var generated = GeneratedDomain(source);
         Assert.Contains(
-            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            "private static readonly int[] SquarePlusOne_int_domain_0 = new int[] { 2, 5, 10 };",
             generated,
             StringComparison.Ordinal
         );
@@ -573,17 +649,21 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             namespace Other
             {
                 public class CompileTimeAttribute : System.Attribute { }
             }
 
-            public static class Calculator
+            namespace Cases
             {
-                [Other.CompileTime]
-                [CompileTime(1, 3)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [Other.CompileTime]
+                    [CompileTime(1, 3)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -597,7 +677,7 @@ public partial class AugurTests
 
         var generated = GeneratedDomain(source);
         Assert.Contains(
-            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            "private static readonly int[] SquarePlusOne_int_domain_0 = new int[] { 2, 5, 10 };",
             generated,
             StringComparison.Ordinal
         );
@@ -608,11 +688,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(Min = 1)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(Min = 1)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -636,11 +720,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Digits
+            namespace Cases
             {
-                [CompileTime(byte.MinValue, byte.MaxValue)]
-                public static int Squared(byte b) => b * b;
+                public static partial class Digits
+                {
+                    [CompileTime(byte.MinValue, byte.MaxValue)]
+                    public static int Squared(byte b) => b * b;
+                }
             }
 
             public class Program
@@ -663,11 +751,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Table
+            namespace Cases
             {
-                [CompileTime(0, 4095)]
-                public static int PlusOne(int n) => n + 1;
+                public static partial class Table
+                {
+                    [CompileTime(0, 4095)]
+                    public static int PlusOne(int n) => n + 1;
+                }
             }
 
             public class Program
@@ -690,11 +782,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Text
+            namespace Cases
             {
-                [CompileTime(0, 3)]
-                public static int LengthOf(string value) => value.Length;
+                public static partial class Text
+                {
+                    [CompileTime(0, 3)]
+                    public static int LengthOf(string value) => value.Length;
+                }
             }
 
             public class Program
@@ -718,11 +814,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 3)]
-                public static int DoubledInPlace(ref int n) => n * 2;
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 3)]
+                    public static int DoubledInPlace(ref int n) => n * 2;
+                }
             }
 
             public class Program
@@ -747,11 +847,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 3)]
-                public static int PlusOne(int n = 1) => n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 3)]
+                    public static int PlusOne(int n = 1) => n + 1;
+                }
             }
 
             public class Program
@@ -779,16 +883,20 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Table
+            namespace Cases
             {
-                public static bool MethodRan;
-
-                [CompileTime(0, 255)]
-                public static byte[] Bytes(byte value)
+                public static partial class Table
                 {
-                    MethodRan = true;
-                    return new byte[] { value };
+                    public static bool MethodRan;
+
+                    [CompileTime(0, 255)]
+                    public static byte[] Bytes(byte value)
+                    {
+                        MethodRan = true;
+                        return new byte[] { value };
+                    }
                 }
             }
 
@@ -814,13 +922,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Rule
+            namespace Cases
             {
-                [CompileTime('a', 'c')]
-                public static char[] Match(char letter)
+                public static partial class Rule
                 {
-                    return new char[] { letter };
+                    [CompileTime('a', 'c')]
+                    public static char[] Match(char letter)
+                    {
+                        return new char[] { letter };
+                    }
                 }
             }
 
@@ -844,16 +956,20 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Edge
+            namespace Cases
             {
-                public static bool MethodRan;
-
-                [CompileTime(int.MinValue, int.MinValue + 2)]
-                public static int Describe(int value)
+                public static partial class Edge
                 {
-                    MethodRan = true;
-                    return value == int.MinValue ? -1 : 1;
+                    public static bool MethodRan;
+
+                    [CompileTime(int.MinValue, int.MinValue + 2)]
+                    public static int Describe(int value)
+                    {
+                        MethodRan = true;
+                        return value == int.MinValue ? -1 : 1;
+                    }
                 }
             }
 
@@ -884,14 +1000,18 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
 
-            public class Clamped
+            namespace Cases
             {
-                [CompileTime(0, 3, Max = 2)]
-                public static int Twice(int value)
+                public partial class Clamped
                 {
-                    return value * 2;
+                    [CompileTime(0, 3, Max = 2)]
+                    public static int Twice(int value)
+                    {
+                        return value * 2;
+                    }
                 }
             }
 
@@ -915,13 +1035,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public class Clamped
+            namespace Cases
             {
-                [CompileTime(min: 1, max: 4)]
-                public static int Twice(int value)
+                public partial class Clamped
                 {
-                    return value * 2;
+                    [CompileTime(min: 1, max: 4)]
+                    public static int Twice(int value)
+                    {
+                        return value * 2;
+                    }
                 }
             }
 
@@ -943,17 +1067,21 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System.Collections.Generic;
 
-            public static class Lookup
+            namespace Cases
             {
-                [CompileTime]
-                public static Dictionary<string, int> CaseInsensitive()
+                public static partial class Lookup
                 {
-                    return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                    [CompileTime]
+                    public static Dictionary<string, int> CaseInsensitive()
                     {
-                        { "on", 1 }
-                    };
+                        return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            { "on", 1 }
+                        };
+                    }
                 }
             }
 
@@ -980,11 +1108,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(-1, 1)]
-                public static int[] Window(byte n) => new int[] { n };
+                public static partial class Calculator
+                {
+                    [CompileTime(-1, 1)]
+                    public static int[] Window(byte n) => new int[] { n };
+                }
             }
 
             public class Program
@@ -1008,11 +1140,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 255)]
-                public static int Square(byte n) => n * n;
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 255)]
+                    public static int Square(byte n) => n * n;
+                }
             }
 
             public class Program
@@ -1044,13 +1180,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                const int Upper = 3;
+                public static partial class Calculator
+                {
+                    const int Upper = 3;
 
-                [CompileTime(0, Upper)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                    [CompileTime(0, Upper)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -1075,7 +1215,7 @@ public partial class AugurTests
             .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
 
         Assert.Contains(
-            "private static readonly int[] _domain_0 = new int[] { 1, 2, 5, 10 };",
+            "private static readonly int[] SquarePlusOne_int_domain_0 = new int[] { 1, 2, 5, 10 };",
             generated,
             StringComparison.Ordinal
         );
@@ -1087,11 +1227,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(max: 3, min: 1)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [CompileTime(max: 3, min: 1)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program
@@ -1116,7 +1260,7 @@ public partial class AugurTests
             .First(text => text.Contains("_domain_0", StringComparison.Ordinal));
 
         Assert.Contains(
-            "private static readonly int[] _domain_0 = new int[] { 2, 5, 10 };",
+            "private static readonly int[] SquarePlusOne_int_domain_0 = new int[] { 2, 5, 10 };",
             generated,
             StringComparison.Ordinal
         );
@@ -1128,11 +1272,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [global::Augur.CompileTime(0, 3)]
-                public static int SquarePlusOne(int n) => n * n + 1;
+                public static partial class Calculator
+                {
+                    [global::Augur.CompileTime(0, 3)]
+                    public static int SquarePlusOne(int n) => n * n + 1;
+                }
             }
 
             public class Program

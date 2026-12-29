@@ -34,8 +34,24 @@ internal readonly record struct Target(
     long ParameterTypeMin,
     long ParameterTypeMax,
     bool IsAccessible,
-    string InaccessibleSymbol
+    string InaccessibleSymbol,
+    string ContainerNamespace,
+    string ContainerFullyQualifiedName,
+    string ContainerModifiers,
+    EquatableArray<ContainerLevel> Chain,
+    bool InstanceConstructible
 );
+
+/// <summary>
+/// One level of a receiver's containing-type chain, outermost first. The
+/// generator emits a partial part for every level, so each level's kind and
+/// its `partial` declaration are data the emitter needs, not something it can
+/// re-derive at render time.
+/// </summary>
+/// <param name="Name">The type's name as declared.</param>
+/// <param name="Kind">The kind keyword: class, struct, record class or record struct.</param>
+/// <param name="IsPartial">Whether the user's declaration carries the partial modifier.</param>
+internal readonly record struct ContainerLevel(string Name, string Kind, bool IsPartial);
 
 /// <summary>
 /// One parameter of a [CompileTime] method, including its ref kind and default so
@@ -273,5 +289,102 @@ internal static partial class Renderer
         var builder = new StringBuilder(name.Length);
         SafeName(builder, name);
         return builder.ToString();
+    }
+
+    // The generated fields and tables live inside the receiver's own partial
+    // type, so two targets on one receiver would collide on a shared
+    // _compileTime_0. The discriminator is the method name plus each parameter's
+    // simple type: two targets in one receiver always differ by name or by
+    // parameters, so the prefix is unique within the type.
+    public static string FieldPrefix(Target target)
+    {
+        var builder = new StringBuilder(SafeName(target.MethodName));
+        foreach (var parameter in target.Parameters)
+        {
+            builder.Append('_').Append(SafeName(SimpleTypeName(parameter.TypeDisplay)));
+        }
+
+        return builder.ToString();
+    }
+
+    // A static target's interceptor is static. An instance target's interceptor
+    // must carry a matching 'this' parameter (CS9148), so it drops the modifier
+    // and becomes an instance method of the receiver's partial part.
+    public static string InterceptorModifiers(Target target) =>
+        target.IsStatic ? "static " : string.Empty;
+
+    private static string SimpleTypeName(string display)
+    {
+        var dot = display.LastIndexOf('.');
+        return dot >= 0 && dot < display.Length - 1 ? display.Substring(dot + 1) : display;
+    }
+
+    // The indentation every generated member sits at: one level for the
+    // namespace block plus one level per containing-type declaration. A global
+    // namespace receiver is refused, so the namespace level is present in
+    // practice; the guard keeps the arithmetic honest for the shape anyway.
+    public static string MemberIndent(Target target)
+    {
+        var depth = (target.ContainerNamespace.Length > 0 ? 1 : 0) + target.Chain.Count;
+        return new string(' ', depth * 4);
+    }
+
+    // Opens the container the interceptor is emitted into: the namespace block,
+    // a bare partial part for every outer level, and the target's own type with
+    // its modifiers and kind. Outer parts omit accessibility and static — the
+    // user's declaration carries them, and a part that omits them merges — but
+    // the kind must match, or the compiler reports CS0261.
+    public static void ContainerHeader(StringBuilder builder, Target target)
+    {
+        var indent = 0;
+        if (target.ContainerNamespace.Length > 0)
+        {
+            builder.Append("namespace ").AppendLine(target.ContainerNamespace);
+            builder.AppendLine("{");
+            indent = 1;
+        }
+
+        for (var level = 0; level < target.Chain.Count; level++)
+        {
+            var declaration = target.Chain[level];
+            builder.Append(new string(' ', indent * 4));
+            if (level == target.Chain.Count - 1)
+            {
+                builder.Append(target.ContainerModifiers);
+                if (target.ContainerModifiers.Length > 0)
+                {
+                    builder.Append(' ');
+                }
+            }
+
+            builder
+                .Append("partial ")
+                .Append(declaration.Kind)
+                .Append(' ')
+                .AppendLine(declaration.Name);
+            builder.Append(new string(' ', indent * 4));
+            if (level == target.Chain.Count - 1)
+            {
+                // The first member emits the newline after the opening brace,
+                // so adding one here would leave a blank line inside the type.
+                builder.Append("{");
+            }
+            else
+            {
+                builder.AppendLine("{");
+            }
+
+            indent++;
+        }
+    }
+
+    // Closes every brace ContainerHeader opened, innermost first.
+    public static void ContainerFooter(StringBuilder builder, Target target)
+    {
+        var depth = target.Chain.Count + (target.ContainerNamespace.Length > 0 ? 1 : 0);
+        for (var level = depth - 1; level >= 0; level--)
+        {
+            builder.Append(new string(' ', level * 4)).AppendLine("}");
+        }
     }
 }

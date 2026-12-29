@@ -5,7 +5,6 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
-AUGUR001 | Augur | Error | AugurDescriptors
 AUGUR002 | Augur | Error | AugurDescriptors
 AUGUR003 | Augur | Error | AugurDescriptors
 AUGUR004 | Augur | Error | AugurDescriptors
@@ -21,3 +20,6 @@ AUGUR018 | Augur | Error | AugurDescriptors
 AUGUR021 | Augur | Error | AugurDescriptors
 AUGUR022 | Augur | Warning | AugurDescriptors
 AUGUR023 | Augur | Error | AugurDescriptors
+AUGUR024 | Augur | Error | AugurDescriptors
+AUGUR025 | Augur | Error | AugurDescriptors
+AUGUR026 | Augur | Error | AugurDescriptors

@@ -26,21 +26,27 @@ range from a generated table and falls back to the real method outside it.
 ```csharp
 using Augur;
 
-Console.WriteLine(Calculator.Add(2, 3)); // prints 5; Add never runs
+namespace Cases;
 
-public static class Calculator
+public static partial class Calculator
 {
     [CompileTime]
     public static int Add(int a, int b) => a + b;
 }
+
+Console.WriteLine(Calculator.Add(2, 3)); // prints 5; Add never runs
 ```
 
-The package enables the required interceptor namespace automatically. With a
-`ProjectReference` instead of the package, add:
+The interceptor Augur emits is a partial part of the receiver's own type, so the
+receiver must be declared `partial`, and its namespace has to be opted in to
+interceptors:
 
 ```xml
-<InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+<InterceptorsNamespaces>$(InterceptorsNamespaces);Cases</InterceptorsNamespaces>
 ```
+
+Instance methods freeze too: Augur constructs the receiver in the compiler, so
+the type needs an accessible parameterless constructor (`AUGUR026`).
 
 ## Domains
 
@@ -53,7 +59,9 @@ using Augur;
 
 Console.WriteLine(Text.Pad(readLineLength())); // readLineLength() is runtime data
 
-public static class Text
+namespace Cases;
+
+public static partial class Text
 {
     [CompileTime(0, 255)]
     public static string Pad(int n) => new string('0', n);

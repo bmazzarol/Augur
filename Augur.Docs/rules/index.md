@@ -7,7 +7,6 @@ method or the call site that caused it.
 
 | ID | Rule | Severity | Page |
 | --- | --- | --- | --- |
-| AUGUR001 | The method is not static | error | [AUGUR001](AUGUR001.md) |
 | AUGUR002 | The method is generic | error | [AUGUR002](AUGUR002.md) |
 | AUGUR003 | The return type cannot be serialized | error | [AUGUR003](AUGUR003.md) |
 | AUGUR004 | The frozen value is too large to emit | error | [AUGUR004](AUGUR004.md) |
@@ -23,12 +22,16 @@ method or the call site that caused it.
 | AUGUR021 | The target is a local function | error | [AUGUR021](AUGUR021.md) |
 | AUGUR022 | The target has no call site to intercept | warning | [AUGUR022](AUGUR022.md) |
 | AUGUR023 | Frozen dictionaries need System.Collections.Immutable | error | [AUGUR023](AUGUR023.md) |
+| AUGUR024 | The receiver is in the global namespace | error | [AUGUR024](AUGUR024.md) |
+| AUGUR025 | The containing type must be partial | error | [AUGUR025](AUGUR025.md) |
+| AUGUR026 | The instance target has no accessible parameterless constructor | error | [AUGUR026](AUGUR026.md) |
 
 ## The rules worth memorising
 
-A `[CompileTime]` method has to be **static** and **non-generic**, and it has to
-return something that can be written back as a literal: primitives, `string`,
-`char`, `null`, enums, and collections of those.
+A `[CompileTime]` method lives on a **partial** type in a **namespace you have
+opted in**, static or instance, and it has to return something that can be
+written back as a literal: primitives, `string`, `char`, `null`, enums, and
+collections of those.
 
 What the body reads is the author's responsibility: the method runs in the
 compiler and whatever it returns is frozen into the source, so a body that reads
