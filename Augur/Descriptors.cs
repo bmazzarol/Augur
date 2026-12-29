@@ -11,19 +11,6 @@ internal static class Descriptors
     private const string Category = "Augur";
 
     /// <summary>
-    /// Only static methods can be executed at compile time.
-    /// </summary>
-    public static readonly DiagnosticDescriptor MethodNotStatic = new DiagnosticDescriptor(
-        "AUGUR001",
-        "Method must be static",
-        "[CompileTime] method '{0}' must be static because there is no instance to construct at compile time",
-        Category,
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "Augur runs the annotated method in the compiler process. Instance methods need an object, and Augur will not invent one."
-    );
-
-    /// <summary>
     /// Generic [CompileTime] methods are not supported in the first release because
     /// the frozen result has to be one concrete value per argument set.
     /// </summary>
@@ -164,18 +151,19 @@ internal static class Descriptors
     );
 
     /// <summary>
-    /// Augur calls the method from namespaces it generates, so a target those
-    /// namespaces cannot name has to be reported before the host compilation fails
-    /// inside generated code.
+    /// The interceptor is emitted inside the receiver's own type, so the target
+    /// is always reachable from it. The compile-time wrapper is not: it names the
+    /// method from 'Augur.Internal.Execution', so whatever the wrapper has to
+    /// name has to be public or internal.
     /// </summary>
     public static readonly DiagnosticDescriptor TargetNotAccessible = new DiagnosticDescriptor(
         "AUGUR015",
         "The target is not accessible from the generated code",
-        "[CompileTime] method '{0}' cannot be frozen because {1}. Augur calls the method from namespaces it generates, so the method and every type that contains it must be public or internal.",
+        "[CompileTime] method '{0}' cannot be frozen because {1}. Augur executes the method from namespace 'Augur.Internal.Execution', so the method, every type that contains it, and - for a domain - its return type must be public or internal.",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Augur runs the method from namespace 'Augur.Internal.Execution' and replaces the call from namespace 'Augur.Interceptors'. Private, protected and file scoped declarations are invisible to those namespaces, so they cannot be executed at compile time."
+        description: "Augur runs the method from namespace 'Augur.Internal.Execution'. Private, protected and file scoped declarations are invisible to that namespace, so they cannot be executed at compile time. The interceptor itself is a part of the receiver's type and sees everything; it is the execution that needs the target nameable from outside."
     );
 
     /// <summary>
@@ -225,6 +213,53 @@ internal static class Descriptors
             DiagnosticSeverity.Error,
             isEnabledByDefault: true,
             description: "Augur freezes a value by replacing a call with an interceptor. A local function is not a member of a type, so there is no interceptor to generate and the attribute has no effect."
+        );
+
+    /// <summary>
+    /// C# forbids an interceptor in the global namespace (CS9206), and a partial
+    /// part has to sit in the receiver's own namespace, so a receiver in the
+    /// global namespace can never carry one.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ReceiverInGlobalNamespace =
+        new DiagnosticDescriptor(
+            "AUGUR024",
+            "The receiver is in the global namespace",
+            "[CompileTime] method '{0}' cannot be frozen because its containing type is in the global namespace. An interceptor cannot be declared in the global namespace, so move the type into a namespace and add that namespace to InterceptorsNamespaces.",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "The interceptor is emitted as a partial part of the receiver's containing type, in that type's namespace. C# refuses an interceptor in the global namespace, so the receiver has to live in a namespace the consumer has opted into."
+        );
+
+    /// <summary>
+    /// The interceptor is a partial part of the receiver's containing type, so
+    /// every level of the containing chain has to be declared partial, or the
+    /// compiler reports CS0260 on the generated part.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ContainingTypeNotPartial = new DiagnosticDescriptor(
+        "AUGUR025",
+        "The containing type must be partial",
+        "[CompileTime] method '{0}' cannot be frozen because '{1}' is not declared partial. Augur emits the interceptor as a part of the containing type, and a part without a matching partial declaration is an error.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur emits the interceptor as a partial part of the receiver's containing type. Every level of the containing chain must carry the partial modifier, or the generated part has nothing to merge with."
+    );
+
+    /// <summary>
+    /// An instance target is executed on a fresh receiver the compiler
+    /// constructs, so the receiver needs a parameterless constructor the
+    /// wrapper can call from outside the type.
+    /// </summary>
+    public static readonly DiagnosticDescriptor InstanceTargetNotConstructible =
+        new DiagnosticDescriptor(
+            "AUGUR026",
+            "The instance target has no accessible parameterless constructor",
+            "[CompileTime] instance method '{0}' cannot be frozen because '{1}' has no accessible parameterless constructor. Augur constructs the receiver in the compiler to run the method, so the constructor must be callable from outside the type.",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Augur executes an instance method on a fresh receiver it constructs in the compiler process. The construction happens from namespace 'Augur.Internal.Execution', so a public or internal parameterless constructor is required - a struct always has one."
         );
 
     /// <summary>

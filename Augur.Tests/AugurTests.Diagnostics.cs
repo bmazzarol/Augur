@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Augur;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -20,13 +21,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Echo
+            namespace Cases
             {
-                [CompileTime]
-                public static string Repeat<T>(T value)
+                public static partial class Echo
                 {
-                    return value.ToString();
+                    [CompileTime]
+                    public static string Repeat<T>(T value)
+                    {
+                        return value.ToString();
+                    }
                 }
             }
 
@@ -46,18 +51,22 @@ public partial class AugurTests
         );
     }
 
-    [Fact(DisplayName = "Non static method is rejected")]
-    public void Case12()
+    [Fact(DisplayName = "An instance method freezes and round-trips")]
+    public async Task Case12()
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public int Add(int a, int b)
+                public partial class Calculator
                 {
-                    return a + b;
+                    [CompileTime]
+                    public int Add(int a, int b)
+                    {
+                        return a + b;
+                    }
                 }
             }
 
@@ -71,11 +80,12 @@ public partial class AugurTests
             }
             """;
 
-        var diagnostics = RunGenerator(source).Diagnostics;
-        Assert.Contains(
-            diagnostics,
-            diagnostic => string.Equals(diagnostic.Id, "AUGUR001", StringComparison.Ordinal)
-        );
+        // The generated part, and the same source running for real: the instance
+        // receiver is constructed by the execution wrapper and the call site is
+        // intercepted back to the frozen sum.
+        var run = RunGenerator(source);
+        await Verify(run).WithoutInjectedAttribute();
+        Assert.Equal("3", RunConsumer(source).TrimEnd());
     }
 
     [Fact(DisplayName = "Oversized frozen value is rejected")]
@@ -83,19 +93,23 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Big
+            namespace Cases
             {
-                [CompileTime]
-                public static int[] Values()
+                public static partial class Big
                 {
-                    var values = new int[4000];
-                    for (int i = 0; i < values.Length; i++)
+                    [CompileTime]
+                    public static int[] Values()
                     {
-                        values[i] = i;
-                    }
+                        var values = new int[4000];
+                        for (int i = 0; i < values.Length; i++)
+                        {
+                            values[i] = i;
+                        }
 
-                    return values;
+                        return values;
+                    }
                 }
             }
 
@@ -120,13 +134,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Primes
+            namespace Cases
             {
-                [CompileTime]
-                public static int UpTo(int limit)
+                public static partial class Primes
                 {
-                    return limit;
+                    [CompileTime]
+                    public static int UpTo(int limit)
+                    {
+                        return limit;
+                    }
                 }
             }
 
@@ -152,13 +170,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Boom
+            namespace Cases
             {
-                [CompileTime]
-                public static int Go()
+                public static partial class Boom
                 {
-                    throw new System.Exception("boom");
+                    [CompileTime]
+                    public static int Go()
+                    {
+                        throw new System.Exception("boom");
+                    }
                 }
             }
 
@@ -183,11 +205,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 2)]
-                public static int[,] Matrix(int n) => new int[n, n];
+                public static partial class Calculator
+                {
+                    [CompileTime(0, 2)]
+                    public static int[,] Matrix(int n) => new int[n, n];
+                }
             }
 
             public class Program
@@ -215,6 +241,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
 
             public struct Point
@@ -223,12 +250,15 @@ public partial class AugurTests
                 public Guid Id;
             }
 
-            public static class Geometry
+            namespace Cases
             {
-                [CompileTime]
-                public static Point MakePoint()
+                public static partial class Geometry
                 {
-                    return new Point { X = 1, Id = Guid.Empty };
+                    [CompileTime]
+                    public static Point MakePoint()
+                    {
+                        return new Point { X = 1, Id = Guid.Empty };
+                    }
                 }
             }
 
@@ -259,15 +289,19 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                private static int Add(int a, int b) => a + b;
-
-                public static int Run()
+                public static partial class Calculator
                 {
-                    return Add(2, 3);
+                    [CompileTime]
+                    private static int Add(int a, int b) => a + b;
+
+                    public static int Run()
+                    {
+                        return Add(2, 3);
+                    }
                 }
             }
             """;
@@ -288,18 +322,22 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                private static class Inner
+                public static partial class Calculator
                 {
-                    [CompileTime]
-                    public static int Add(int a, int b) => a + b;
-                }
+                    private static partial class Inner
+                    {
+                        [CompileTime]
+                        public static int Add(int a, int b) => a + b;
+                    }
 
-                public static int Run()
-                {
-                    return Inner.Add(2, 3);
+                    public static int Run()
+                    {
+                        return Inner.Add(2, 3);
+                    }
                 }
             }
             """;
@@ -358,11 +396,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                protected static int Add(int a, int b) => a + b;
+                public static partial class Calculator
+                {
+                    [CompileTime]
+                    protected static int Add(int a, int b) => a + b;
+                }
             }
             """;
 
@@ -378,11 +420,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                private static int Add(int a, int b) => a + b;
+                public static partial class Calculator
+                {
+                    [CompileTime]
+                    private static int Add(int a, int b) => a + b;
+                }
             }
             """;
 
@@ -401,15 +447,19 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                private static int Add(int a, int b) => a + b;
-
-                public static int Run()
+                public static partial class Calculator
                 {
-                    return Add(2, 3);
+                    [CompileTime]
+                    private static int Add(int a, int b) => a + b;
+
+                    public static int Run()
+                    {
+                        return Add(2, 3);
+                    }
                 }
             }
 
@@ -436,11 +486,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            internal static class Calculator
+            namespace Cases
             {
-                [CompileTime(0, 9)]
-                internal static int SquarePlusOne(int value) => value * value + 1;
+                internal static partial class Calculator
+                {
+                    [CompileTime(0, 9)]
+                    internal static int SquarePlusOne(int value) => value * value + 1;
+                }
             }
 
             public class Program
@@ -463,13 +517,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Twice() => Helper() + Helper();
+                public static partial class Calculator
+                {
+                    [CompileTime]
+                    public static int Twice() => Helper() + Helper();
 
-                private static int Helper() => 21;
+                    private static int Helper() => 21;
+                }
             }
 
             public class Program
@@ -490,14 +548,18 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Program
+            namespace Cases
             {
-                public static void Main()
+                public static partial class Program
                 {
-                    [CompileTime]
-                    static int Twice(int x) => x * 2;
-                    System.Console.WriteLine(Twice(21));
+                    public static void Main()
+                    {
+                        [CompileTime]
+                        static int Twice(int x) => x * 2;
+                        System.Console.WriteLine(Twice(21));
+                    }
                 }
             }
             """;
@@ -518,13 +580,17 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Program
+            namespace Cases
             {
-                public static void Main()
+                public static partial class Program
                 {
-                    [CompileTime]
-                    static int Twice(int x) => x * 2;
+                    public static void Main()
+                    {
+                        [CompileTime]
+                        static int Twice(int x) => x * 2;
+                    }
                 }
             }
             """;
@@ -542,11 +608,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Answer() => 42;
+                public static partial class Calculator
+                {
+                    [CompileTime]
+                    public static int Answer() => 42;
+                }
             }
             """;
 
@@ -566,11 +636,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Box<T>
+            namespace Cases
             {
-                [CompileTime]
-                public static int Inside(int x) => x + 41;
+                public static partial class Box<T>
+                {
+                    [CompileTime]
+                    public static int Inside(int x) => x + 41;
+                }
             }
 
             public static class Program
@@ -639,11 +713,15 @@ public partial class AugurTests
             using System;
             using System.IO;
             using Augur;
+            using Cases;
 
-            public static class Assets
+            namespace Cases
             {
-                [CompileTime]
-                public static byte[] Load() => File.ReadAllBytes("{{path}}");
+                public static partial class Assets
+                {
+                    [CompileTime]
+                    public static byte[] Load() => File.ReadAllBytes("{{path}}");
+                }
             }
 
             public class Program
@@ -671,19 +749,23 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Selector
+            namespace Cases
             {
-                private enum Mode
+                public static partial class Selector
                 {
-                    Off,
-                    On,
-                }
+                    private enum Mode
+                    {
+                        Off,
+                        On,
+                    }
 
-                [CompileTime]
-                public static Mode WhichMode(int n)
-                {
-                    return n == 3 ? Mode.On : Mode.Off;
+                    [CompileTime]
+                    public static Mode WhichMode(int n)
+                    {
+                        return n == 3 ? Mode.On : Mode.Off;
+                    }
                 }
             }
 
@@ -719,15 +801,19 @@ public partial class AugurTests
             using System.IO;
             using System.Threading.Tasks;
             using Augur;
+            using Cases;
 
-            public static class Calc
+            namespace Cases
             {
-                [CompileTime]
-                public static async Task<int> Touch()
+                public static partial class Calc
                 {
-                    File.WriteAllText("{{path}}", "the build machine wrote this");
-                    await Task.Yield();
-                    return 1;
+                    [CompileTime]
+                    public static async Task<int> Touch()
+                    {
+                        File.WriteAllText("{{path}}", "the build machine wrote this");
+                        await Task.Yield();
+                        return 1;
+                    }
                 }
             }
 
@@ -763,14 +849,18 @@ public partial class AugurTests
             using System;
             using System.Threading.Tasks;
             using Augur;
+            using Cases;
 
-            public static class Calc
+            namespace Cases
             {
-                [CompileTime]
-                public static async Task<int> Double(int n)
+                public static partial class Calc
                 {
-                    await Task.Yield();
-                    return n * 2;
+                    [CompileTime]
+                    public static async Task<int> Double(int n)
+                    {
+                        await Task.Yield();
+                        return n * 2;
+                    }
                 }
             }
 
@@ -811,13 +901,17 @@ public partial class AugurTests
             using System;
             using System.Threading.Tasks;
             using Augur;
+            using Cases;
 
-            public static class Calc
+            namespace Cases
             {
-                [CompileTime]
-                public static async void Fire()
+                public static partial class Calc
                 {
-                    await Task.Yield();
+                    [CompileTime]
+                    public static async void Fire()
+                    {
+                        await Task.Yield();
+                    }
                 }
             }
 
@@ -852,14 +946,18 @@ public partial class AugurTests
             using System;
             using System.Threading.Tasks;
             using Augur;
+            using Cases;
 
-            public static class Calc
+            namespace Cases
             {
-                [CompileTime(0, 10)]
-                public static async Task<int> Double(int n)
+                public static partial class Calc
                 {
-                    await Task.Yield();
-                    return n * 2;
+                    [CompileTime(0, 10)]
+                    public static async Task<int> Double(int n)
+                    {
+                        await Task.Yield();
+                        return n * 2;
+                    }
                 }
             }
 
@@ -892,12 +990,16 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System.Collections.Immutable;
 
-            public static class Frozen
+            namespace Cases
             {
-                [CompileTime]
-                public static ImmutableArray<int> Default() => default;
+                public static partial class Frozen
+                {
+                    [CompileTime]
+                    public static ImmutableArray<int> Default() => default;
+                }
             }
 
             public class Program
@@ -928,6 +1030,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             public class Tag
             {
@@ -938,10 +1041,13 @@ public partial class AugurTests
                 }
             }
 
-            public static class Frozen
+            namespace Cases
             {
-                [CompileTime]
-                public static Tag Get() => new Tag("x");
+                public static partial class Frozen
+                {
+                    [CompileTime]
+                    public static Tag Get() => new Tag("x");
+                }
             }
 
             public class Program
@@ -968,5 +1074,195 @@ public partial class AugurTests
             message,
             StringComparison.Ordinal
         );
+    }
+
+    [Fact(DisplayName = "A receiver in the global namespace is refused")]
+    public void Case114()
+    {
+        var source = """
+            using Augur;
+
+            public static class Calculator
+            {
+                [CompileTime]
+                public static int Add(int a, int b) => a + b;
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Add(1, 2));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR024", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            HintNames(result),
+            hintName => hintName.Contains("Calculator.Add", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "A receiver that is not partial is refused")]
+    public void Case115()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static class Calculator
+                {
+                    [CompileTime]
+                    public static int Add(int a, int b) => a + b;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Add(1, 2));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR025", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "An instance method with no parameterless constructor is refused")]
+    public void Case116()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public partial class Calculator
+                {
+                    public Calculator(int seed)
+                    {
+                    }
+
+                    [CompileTime]
+                    public int Add(int a, int b) => a + b;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(new Calculator(0).Add(1, 2));
+                }
+            }
+            """;
+
+        var result = RunGenerator(source);
+        Assert.Contains(
+            result.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR026", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact(DisplayName = "A struct receiver freezes and round-trips")]
+    public async Task Case117()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public partial struct Calculator
+                {
+                    [CompileTime]
+                    public static int Add(int a, int b) => a + b;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Calculator.Add(1, 2));
+                }
+            }
+            """;
+
+        var run = RunGenerator(source);
+        await Verify(run).WithoutInjectedAttribute();
+        Assert.Equal("3", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "A record receiver freezes and round-trips")]
+    public async Task Case118()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public partial record Recorder
+                {
+                    [CompileTime]
+                    public static int Add(int a, int b) => a + b;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Recorder.Add(1, 2));
+                }
+            }
+            """;
+
+        var run = RunGenerator(source);
+        await Verify(run).WithoutInjectedAttribute();
+        Assert.Equal("3", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "An interface receiver freezes as a partial part")]
+    public async Task Case119()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public partial interface ICalculator
+                {
+                    [CompileTime]
+                    static int Add(int a, int b) => a + b;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(ICalculator.Add(1, 2));
+                }
+            }
+            """;
+
+        var run = RunGenerator(source);
+        await Verify(run).WithoutInjectedAttribute();
+        Assert.Equal("3", RunConsumer(source).TrimEnd());
     }
 }

@@ -20,20 +20,24 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
 
-            public static class Squares
+            namespace Cases
             {
-                [CompileTime]
-                public static int[] UpTo(int count)
+                public static partial class Squares
                 {
-                    var values = new int[count];
-                    for (int i = 0; i < count; i++)
+                    [CompileTime]
+                    public static int[] UpTo(int count)
                     {
-                        values[i] = i * i;
-                    }
+                        var values = new int[count];
+                        for (int i = 0; i < count; i++)
+                        {
+                            values[i] = i * i;
+                        }
 
-                    return values;
+                        return values;
+                    }
                 }
             }
 
@@ -57,14 +61,18 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
 
-            public static class Squares
+            namespace Cases
             {
-                [CompileTime]
-                public static int[] UpTo(int count)
+                public static partial class Squares
                 {
-                    return new int[] { 1, 2, 3 };
+                    [CompileTime]
+                    public static int[] UpTo(int count)
+                    {
+                        return new int[] { 1, 2, 3 };
+                    }
                 }
             }
 
@@ -94,20 +102,24 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Numbers
+            namespace Cases
             {
-                [CompileTime]
-                public static double Same(double value) => value;
+                public static partial class Numbers
+                {
+                    [CompileTime]
+                    public static double Same(double value) => value;
 
-                [CompileTime]
-                public static float Same(float value) => value;
+                    [CompileTime]
+                    public static float Same(float value) => value;
 
-                [CompileTime]
-                public static decimal Same(decimal value) => value;
+                    [CompileTime]
+                    public static decimal Same(decimal value) => value;
 
-                [CompileTime]
-                public static char Same(char value) => value;
+                    [CompileTime]
+                    public static char Same(char value) => value;
+                }
             }
 
             public class Program
@@ -147,11 +159,15 @@ public partial class AugurTests
             using System;
             using System.IO;
             using Augur;
+            using Cases;
 
-            public static class Assets
+            namespace Cases
             {
-                [CompileTime]
-                public static byte[] Load() => File.ReadAllBytes("{{path}}");
+                public static partial class Assets
+                {
+                    [CompileTime]
+                    public static byte[] Load() => File.ReadAllBytes("{{path}}");
+                }
             }
 
             public class Program
@@ -178,6 +194,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             public enum Mode
             {
@@ -185,12 +202,15 @@ public partial class AugurTests
                 On,
             }
 
-            public static class Selector
+            namespace Cases
             {
-                [CompileTime]
-                public static Mode WhichMode(int n)
+                public static partial class Selector
                 {
-                    return n == 3 ? Mode.On : Mode.Off;
+                    [CompileTime]
+                    public static Mode WhichMode(int n)
+                    {
+                        return n == 3 ? Mode.On : Mode.Off;
+                    }
                 }
             }
 
@@ -211,6 +231,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
             using System;
 
             public enum Mode
@@ -227,25 +248,28 @@ public partial class AugurTests
                 Write = 2,
             }
 
-            public static class Selector
+            namespace Cases
             {
-                public static bool MethodRan;
-
-                [CompileTime]
-                public static Mode WhichMode(int n)
+                public static partial class Selector
                 {
-                    MethodRan = true;
-                    return n == 3 ? Mode.On : Mode.Off;
+                    public static bool MethodRan;
+
+                    [CompileTime]
+                    public static Mode WhichMode(int n)
+                    {
+                        MethodRan = true;
+                        return n == 3 ? Mode.On : Mode.Off;
+                    }
+
+                    [CompileTime]
+                    public static Access Both() => Access.Read | Access.Write;
+
+                    [CompileTime]
+                    public static Mode Undefined() => (Mode)42;
+
+                    [CompileTime]
+                    public static Mode? Maybe(int n) => n == 1 ? Mode.On : null;
                 }
-
-                [CompileTime]
-                public static Access Both() => Access.Read | Access.Write;
-
-                [CompileTime]
-                public static Mode Undefined() => (Mode)42;
-
-                [CompileTime]
-                public static Mode? Maybe(int n) => n == 1 ? Mode.On : null;
             }
 
             public class Program
@@ -278,12 +302,16 @@ public partial class AugurTests
         var source = """
             using System;
             using Augur;
+            using Cases;
 
-            public static class Schedule
+            namespace Cases
             {
-                [CompileTime]
-                public static DateTime Deadline() =>
-                    new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc);
+                public static partial class Schedule
+                {
+                    [CompileTime]
+                    public static DateTime Deadline() =>
+                        new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc);
+                }
             }
 
             public class Program
@@ -304,47 +332,51 @@ public partial class AugurTests
         var source = """
             using System;
             using Augur;
+            using Cases;
 
-            public static class Clock
+            namespace Cases
             {
-                // The original methods set this when they run at runtime; a
-                // frozen call site never runs them, so the counter stays zero.
-                public static int Runs;
-
-                [CompileTime]
-                public static DateTime Deadline()
+                public static partial class Clock
                 {
-                    Runs++;
-                    return new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc)
-                        .AddTicks(1234567);
-                }
+                    // The original methods set this when they run at runtime; a
+                    // frozen call site never runs them, so the counter stays zero.
+                    public static int Runs;
 
-                [CompileTime]
-                public static TimeSpan Gap()
-                {
-                    Runs++;
-                    return TimeSpan.FromHours(2.5);
-                }
+                    [CompileTime]
+                    public static DateTime Deadline()
+                    {
+                        Runs++;
+                        return new DateTime(2020, 1, 1, 12, 30, 45, DateTimeKind.Utc)
+                            .AddTicks(1234567);
+                    }
 
-                [CompileTime]
-                public static DateOnly Day()
-                {
-                    Runs++;
-                    return new DateOnly(2020, 1, 1);
-                }
+                    [CompileTime]
+                    public static TimeSpan Gap()
+                    {
+                        Runs++;
+                        return TimeSpan.FromHours(2.5);
+                    }
 
-                [CompileTime]
-                public static TimeOnly TimeOfDay()
-                {
-                    Runs++;
-                    return TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5));
-                }
+                    [CompileTime]
+                    public static DateOnly Day()
+                    {
+                        Runs++;
+                        return new DateOnly(2020, 1, 1);
+                    }
 
-                [CompileTime]
-                public static DateTimeOffset Moment()
-                {
-                    Runs++;
-                    return new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2));
+                    [CompileTime]
+                    public static TimeOnly TimeOfDay()
+                    {
+                        Runs++;
+                        return TimeOnly.FromTimeSpan(TimeSpan.FromHours(2.5));
+                    }
+
+                    [CompileTime]
+                    public static DateTimeOffset Moment()
+                    {
+                        Runs++;
+                        return new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(2));
+                    }
                 }
             }
 
@@ -401,6 +433,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             public readonly record struct Point(int X, int Y);
 
@@ -416,19 +449,22 @@ public partial class AugurTests
                 public int Age;
             }
 
-            public static class Shapes
+            namespace Cases
             {
-                [CompileTime]
-                public static (int, string) Origin() => (0, "zero");
+                public static partial class Shapes
+                {
+                    [CompileTime]
+                    public static (int, string) Origin() => (0, "zero");
 
-                [CompileTime]
-                public static Point Corner() => new Point(1, 2);
+                    [CompileTime]
+                    public static Point Corner() => new Point(1, 2);
 
-                [CompileTime]
-                public static Vec Offset() => new Vec { X = 3, Y = 4 };
+                    [CompileTime]
+                    public static Vec Offset() => new Vec { X = 3, Y = 4 };
 
-                [CompileTime]
-                public static Person Alice() => new Person { Name = "alice", Age = 30 };
+                    [CompileTime]
+                    public static Person Alice() => new Person { Name = "alice", Age = 30 };
+                }
             }
 
             public class Program
@@ -451,6 +487,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             public readonly record struct Point(int X, int Y);
 
@@ -466,19 +503,22 @@ public partial class AugurTests
                 public int Age;
             }
 
-            public static class Shapes
+            namespace Cases
             {
-                [CompileTime]
-                public static (int, string) Origin() => (0, "zero");
+                public static partial class Shapes
+                {
+                    [CompileTime]
+                    public static (int, string) Origin() => (0, "zero");
 
-                [CompileTime]
-                public static Point Corner() => new Point(1, 2);
+                    [CompileTime]
+                    public static Point Corner() => new Point(1, 2);
 
-                [CompileTime]
-                public static Vec Offset() => new Vec { X = 3, Y = 4 };
+                    [CompileTime]
+                    public static Vec Offset() => new Vec { X = 3, Y = 4 };
 
-                [CompileTime]
-                public static Person Alice() => new Person { Name = "alice", Age = 30 };
+                    [CompileTime]
+                    public static Person Alice() => new Person { Name = "alice", Age = 30 };
+                }
             }
 
             public class Program
@@ -521,11 +561,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Score(int a, int b) => a * 10 + b;
+                public static partial class Calculator
+                {
+                    [CompileTime]
+                    public static int Score(int a, int b) => a * 10 + b;
+                }
             }
 
             public class Program
@@ -550,11 +594,15 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
-            public static class Calculator
+            namespace Cases
             {
-                [CompileTime]
-                public static int Score(int a, int b) => a * 10 + b;
+                public static partial class Calculator
+                {
+                    [CompileTime]
+                    public static int Score(int a, int b) => a * 10 + b;
+                }
             }
 
             public class Program
@@ -579,6 +627,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             public record class Contact(string Name, string Email);
 
@@ -606,16 +655,19 @@ public partial class AugurTests
                 }
             }
 
-            public static class Shop
+            namespace Cases
             {
-                [CompileTime]
-                public static Contact Alice() => new Contact("alice", "alice@example.com");
+                public static partial class Shop
+                {
+                    [CompileTime]
+                    public static Contact Alice() => new Contact("alice", "alice@example.com");
 
-                [CompileTime]
-                public static Order First() => new Order("sku", 2) { Note = "rush" };
+                    [CompileTime]
+                    public static Order First() => new Order("sku", 2) { Note = "rush" };
 
-                [CompileTime]
-                public static Money Price() => new Money(1.5m) { Currency = "USD" };
+                    [CompileTime]
+                    public static Money Price() => new Money(1.5m) { Currency = "USD" };
+                }
             }
 
             public class Program
@@ -637,6 +689,7 @@ public partial class AugurTests
     {
         var source = """
             using Augur;
+            using Cases;
 
             public record class Contact(string Name, string Email);
 
@@ -664,16 +717,19 @@ public partial class AugurTests
                 }
             }
 
-            public static class Shop
+            namespace Cases
             {
-                [CompileTime]
-                public static Contact Alice() => new Contact("alice", "alice@example.com");
+                public static partial class Shop
+                {
+                    [CompileTime]
+                    public static Contact Alice() => new Contact("alice", "alice@example.com");
 
-                [CompileTime]
-                public static Order First() => new Order("sku", 2) { Note = "rush" };
+                    [CompileTime]
+                    public static Order First() => new Order("sku", 2) { Note = "rush" };
 
-                [CompileTime]
-                public static Money Price() => new Money(1.5m) { Currency = "USD" };
+                    [CompileTime]
+                    public static Money Price() => new Money(1.5m) { Currency = "USD" };
+                }
             }
 
             public class Program

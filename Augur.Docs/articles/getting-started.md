@@ -1,18 +1,19 @@
 # Getting Started
 
-Add the package, then mark a static method with `[CompileTime]`.
+Add the package, then mark a method with `[CompileTime]` inside a `partial`
+type.
 
 ```shell
 dotnet add package Augur
 ```
 
-The package ships a `build/Augur.props` file that opts your project in to
-Augur interceptors. If you attach the generator with a `ProjectReference`
-instead of the package, enable the namespace yourself:
+Augur emits its interceptor as a *part* of the receiver's own type, so the
+receiver type must be declared `partial`, and its namespace must be opted in to
+interceptors:
 
 ```xml
 <PropertyGroup>
-  <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+  <InterceptorsNamespaces>$(InterceptorsNamespaces);Cases</InterceptorsNamespaces>
 </PropertyGroup>
 ```
 
@@ -23,7 +24,9 @@ Interceptors need C# 12, which ships with the .NET 8 SDK and later.
 ```csharp
 using Augur;
 
-public static class Calculator
+namespace Cases;
+
+public static partial class Calculator
 {
     [CompileTime]
     public static int Add(int a, int b) => a + b;
@@ -47,6 +50,26 @@ Console.WriteLine(Calculator.Add(2, 3));   // 5
 Console.WriteLine(Calculator.Add(10, 20)); // 30
 ```
 
+## Instance methods freeze too
+
+The receiver does not have to be static. Augur constructs a fresh receiver in
+the compiler and runs the method on it, so the type needs an accessible
+parameterless constructor - or be a struct, which always has one:
+
+```csharp
+namespace Cases;
+
+public partial class Counter
+{
+    [CompileTime]
+    public int Double(int n) => n * 2;
+}
+
+Console.WriteLine(new Counter().Double(21)); // 42
+```
+
+A class whose only constructors take parameters is refused with `AUGUR026`.
+
 ## Methods with no arguments
 
 Nullary methods are the most common fit: tables, strings and settings that are
@@ -55,9 +78,9 @@ fixed at build time.
 ```csharp
 using Augur;
 
-Console.WriteLine(Banner.BuildBanner()); // three lines of ten asterisks
+namespace Cases;
 
-public static class Banner
+public static partial class Banner
 {
     [CompileTime]
     public static string BuildBanner()
@@ -71,6 +94,8 @@ public static class Banner
         return string.Join("\n", lines);
     }
 }
+
+Console.WriteLine(Banner.BuildBanner()); // three lines of ten asterisks
 ```
 
 ```text
@@ -121,14 +146,16 @@ lookup:
 ```csharp
 using Augur;
 
-int lineLength = ReadLineLength();           // runtime data
-Console.WriteLine(Calculator.Pad(lineLength)); // a table lookup, not a call
+namespace Cases;
 
-public static class Calculator
+public static partial class Calculator
 {
     [CompileTime(0, 255)]
     public static string Pad(int n) => new string('0', n);
 }
+
+int lineLength = ReadLineLength();           // runtime data
+Console.WriteLine(Calculator.Pad(lineLength)); // a table lookup, not a call
 ```
 
 The table is `max - min + 1` long, so the method has to take exactly one

@@ -5,7 +5,8 @@ replace their calls.
 
 ## 1. Find the methods
 
-The generator collects every static method carrying the `[CompileTime]` attribute.
+The generator collects every method carrying the `[CompileTime]` attribute,
+static or instance, on classes, structs, record classes and interfaces.
 Invalid declarations are reported as diagnostics instead of crashing the
 compiler, so one bad method does not stop the rest from generating.
 
@@ -13,7 +14,9 @@ compiler, so one bad method does not stop the rest from generating.
 
 For each call site, Augur checks that the arguments are compile-time
 constants. It then compiles the project in memory, invokes the method through
-a generated wrapper, and freezes the returned value.
+a generated wrapper, and freezes the returned value. An instance method is run
+on a fresh receiver the wrapper constructs, which is why the receiver needs an
+accessible parameterless constructor.
 
 Only literals, `const` values, enum members and expressions built from them
 count as constants. A call like `Add(x, 3)` where `x` comes from input is not
@@ -40,29 +43,38 @@ so the call inside an interceptor body is not itself a call site.
 
 ## 3. Replace the call sites
 
-Each frozen value becomes a static field, and each call site gets its own
-interceptor method in the `Augur.Interceptors` namespace:
+Each frozen value becomes a static field on the receiver's type, and each call
+site gets its own interceptor method emitted as a `partial` part of the
+receiver's containing type, in the receiver's own namespace:
 
 ```csharp
-namespace Augur.Interceptors
+namespace Cases
 {
-    file static class Calculator_Add
+    public static partial class Calculator
     {
-        private static readonly int _compileTime_0 = 5;
+        private static readonly int Add_int_int_compileTime_0 = 5;
 
         [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "...")]
         public static int Add_CompileTime0(int a, int b)
         {
-            return _compileTime_0;
+            return Add_int_int_compileTime_0;
         }
     }
 }
 ```
 
 The location attribute points at the exact `Add(2, 3)` in your source. When the
-compiler sees that call, it routes it to `Add_CompileTime0`, which returns the frozen
-value. The original `Add` remains in your source; it exists so the generator
-can execute it.
+compiler sees that call, it routes it to `Add_CompileTime0`, which returns the
+frozen value. The original `Add` remains in your source; it exists so the
+generator can execute it.
+
+Because the interceptor is a part of your own type, it can see everything your
+type can: the receiver's namespace and accessibility rules are yours, not the
+generator's. What still has to hold is that every level of the containing chain
+is declared `partial` (otherwise `AUGUR025` fires), that the receiver lives in
+a namespace (C# refuses an interceptor in the global namespace, so `AUGUR024`
+fires for a receiver that does not), and that the namespace is opted in to
+interceptors - see [Interceptors](interceptors.md).
 
 ## What the domain costs
 

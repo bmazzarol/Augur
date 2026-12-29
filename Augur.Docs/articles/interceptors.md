@@ -6,19 +6,36 @@ compiler is configured.
 ## Opt in to the namespace
 
 Interceptors only apply to methods in namespaces the compiler has opted in.
-The Augur package enables `Augur.Interceptors` through `build/Augur.props`,
-which is imported automatically by the package.
-
-If you reference the generator directly, add the property:
+The interceptor Augur generates is a partial part of the receiver's own type,
+so it lives in the receiver's namespace, and that namespace is the one that has
+to be opted in:
 
 ```xml
 <PropertyGroup>
-  <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+  <InterceptorsNamespaces>$(InterceptorsNamespaces);Cases</InterceptorsNamespaces>
 </PropertyGroup>
 ```
 
 Without it, compilation succeeds but calls fall through to the original
 methods at runtime. Nothing crashes, but nothing is frozen either.
+
+## The receiver has to be partial
+
+The generated interceptor is a part of the receiver's containing type, so
+every level of the containing chain has to carry the `partial` modifier, or the
+generated part has nothing to merge with and the compiler reports `CS0260`
+(`AUGUR025` in Augur's words). A receiver in the global namespace can never
+carry an interceptor - C# refuses one there (`AUGUR024`).
+
+```csharp
+namespace Cases;
+
+public static partial class Calculator // partial, in an opted-in namespace
+{
+    [CompileTime]
+    public static int Add(int a, int b) => a + b;
+}
+```
 
 ## One interceptor per call site
 
@@ -44,8 +61,8 @@ parameters. You write the call as normal; the interceptor has the same shape.
 
 The compiler does not expose which namespaces are enabled to the generator,
 so Augur cannot warn you when the opt-in property is missing. If a call that
-should be frozen still runs at runtime, check that
-`InterceptorsNamespaces` includes `Augur.Interceptors`.
+should be frozen still runs at runtime, check that `InterceptorsNamespaces`
+includes the receiver's namespace.
 
 ## See also
 

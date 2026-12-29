@@ -46,6 +46,9 @@ public sealed partial class AugurSourceGenerator
             SymbolDisplayFormat.FullyQualifiedFormat
         );
         var accessibility = TargetAccessibility(symbol, method);
+        var containerNamespace = containingType.ContainingNamespace.IsGlobalNamespace
+            ? string.Empty
+            : containingType.ContainingNamespace.ToDisplayString();
 
         var parameterSyntax = method.ParameterList.Parameters;
         var parameters = new List<ParameterInfo>(symbol.Parameters.Length);
@@ -102,8 +105,94 @@ public sealed partial class AugurSourceGenerator
             parameterTypeMin,
             parameterTypeMax,
             accessibility.IsAccessible,
-            accessibility.InaccessibleSymbol
+            accessibility.InaccessibleSymbol,
+            containerNamespace,
+            fullyQualifiedType,
+            ContainerModifiersOf(method),
+            ContainerChain(method),
+            InstanceConstructible(symbol, containingType)
         );
+    }
+
+    // The containing-type chain, outermost first. The generator emits a partial
+    // part for every level, so the chain is read from the declaration syntax:
+    // each level's name, kind and `partial` modifier are what the emitter and
+    // the refusals need.
+    private static EquatableArray<ContainerLevel> ContainerChain(MethodDeclarationSyntax method)
+    {
+        var levels = new List<ContainerLevel>();
+        for (
+            var node = method.Parent;
+            node is TypeDeclarationSyntax declaration;
+            node = node.Parent
+        )
+        {
+            levels.Insert(
+                0,
+                new ContainerLevel(
+                    declaration.Identifier.ValueText,
+                    KindOf(declaration),
+                    declaration.Modifiers.Any(static modifier =>
+                        modifier.IsKind(SyntaxKind.PartialKeyword)
+                    )
+                )
+            );
+        }
+
+        return levels.ToImmutableArray();
+    }
+
+    private static string KindOf(TypeDeclarationSyntax declaration) =>
+        declaration switch
+        {
+            RecordDeclarationSyntax record => record.ClassOrStructKeyword.IsKind(
+                SyntaxKind.StructKeyword
+            )
+                ? "record struct"
+                : "record class",
+            StructDeclarationSyntax => "struct",
+            InterfaceDeclarationSyntax => "interface",
+            _ => "class",
+        };
+
+    // The receiver's modifiers as written, minus `partial`: the generated part
+    // re-declares them so the parts agree, and adds `partial` itself.
+    private static string ContainerModifiersOf(MethodDeclarationSyntax method)
+    {
+        var declaration = method.Parent as TypeDeclarationSyntax;
+        if (declaration is null)
+        {
+            return string.Empty;
+        }
+
+        return string.Join(
+            " ",
+            declaration
+                .Modifiers.Where(static modifier => !modifier.IsKind(SyntaxKind.PartialKeyword))
+                .Select(static modifier => modifier.Text)
+        );
+    }
+
+    // The wrapper constructs an instance receiver in the compiler, so the
+    // receiver needs a parameterless constructor the wrapper can call from
+    // outside the type. A struct always has one; a class with no declared
+    // constructor has an implicit one; otherwise a public or internal
+    // parameterless constructor must be declared.
+    private static bool InstanceConstructible(IMethodSymbol symbol, INamedTypeSymbol containingType)
+    {
+        if (symbol.IsStatic || containingType.IsValueType)
+        {
+            return true;
+        }
+
+        var constructors = containingType.InstanceConstructors;
+        return constructors.IsEmpty
+            || constructors.Any(constructor =>
+                constructor.Parameters.IsEmpty
+                && constructor.DeclaredAccessibility
+                    is Accessibility.Public
+                        or Accessibility.Internal
+            );
     }
 
     // The literal form a frozen collection takes follows the declared return
@@ -484,13 +573,6 @@ public sealed partial class AugurSourceGenerator
         var node = target.AttributeNode;
         var errors = new List<GenerationError>();
 
-        if (!target.IsStatic)
-        {
-            errors.Add(
-                GenerationError.AtFormat(Descriptors.MethodNotStatic, node, target.MethodName)
-            );
-        }
-
         if (target.IsGeneric)
         {
             errors.Add(
@@ -521,6 +603,42 @@ public sealed partial class AugurSourceGenerator
                     node,
                     target.MethodName,
                     target.InaccessibleSymbol
+                )
+            );
+        }
+
+        if (target.ContainerNamespace.Length == 0)
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    Descriptors.ReceiverInGlobalNamespace,
+                    node,
+                    target.MethodName
+                )
+            );
+        }
+
+        if (target.Chain.Any(level => !level.IsPartial))
+        {
+            var nonPartial = target.Chain.First(level => !level.IsPartial);
+            errors.Add(
+                GenerationError.AtFormat(
+                    Descriptors.ContainingTypeNotPartial,
+                    node,
+                    target.MethodName,
+                    nonPartial.Name
+                )
+            );
+        }
+
+        if (!target.IsStatic && !target.InstanceConstructible)
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    Descriptors.InstanceTargetNotConstructible,
+                    node,
+                    target.MethodName,
+                    target.TypeName
                 )
             );
         }
@@ -558,18 +676,24 @@ public sealed partial class AugurSourceGenerator
             : FirebreakPipeline.Err<Target>(errors);
     }
 
-    // Augur runs the method from namespace Augur.Internal.Execution and names it
-    // again in the interceptor it generates in namespace Augur.Interceptors, both
-    // in files the author never wrote. A target those namespaces cannot name can
-    // never be frozen, so the generator says so at the attribute instead of
-    // letting Roslyn fail inside the generated code with CS0122.
+    // The interceptor is a part of the receiver's own type, so it names nothing
+    // from outside. The compile-time wrapper does: it runs the method from
+    // namespace Augur.Internal.Execution, naming the method, its containing
+    // types, and - for a domain - the return type its table is built over.
+    // Parameter types are never named by the wrapper, so they are not checked.
+    // A target the wrapper cannot name can never be frozen, so the generator
+    // says so at the attribute instead of letting Roslyn fail inside the
+    // generated code with CS0122.
     private static (bool IsAccessible, string InaccessibleSymbol) TargetAccessibility(
         IMethodSymbol symbol,
         MethodDeclarationSyntax method
     )
     {
+        // The execution wrapper names the method and its return type, and the host
+        // project must compile the method to run it, so both must be reachable.
+        // Parameter types drop out: the wrapper passes frozen literals and never
+        // names a parameter type.
         var signature = new List<ISymbol> { symbol, symbol.ReturnType };
-        signature.AddRange(symbol.Parameters.Select(parameter => parameter.Type));
 
         foreach (var candidate in signature)
         {

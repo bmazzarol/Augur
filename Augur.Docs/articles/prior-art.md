@@ -42,10 +42,11 @@ own frozen value. That is the same contract Augur uses.
 | --- | --- | --- |
 | Attribute | `[Comptime]` | `[CompileTime]` |
 | Generic methods | Supported | Rejected with `AUGUR002` |
-| Where interceptors live | The namespace of the annotated class | `Augur.Interceptors`, always |
-| Namespace opt-in | You add it yourself | `build/Augur.props` adds it for you |
+| Where interceptors live | The namespace of the annotated class | A partial part of the receiver's own type, in its namespace |
+| Namespace opt-in | You add it yourself | You add the receiver's namespace to `InterceptorsNamespaces` |
+| Instance methods | Static methods only | Static and instance methods freeze |
 | Bringing in extra source | `IncludeFiles`, `IncludeUsings`, `IncludeGenerators` | Compiles the project you are already building |
-| Diagnostic codes | `COMPTIME001` … `COMPTIME012` | `AUGUR001` … `AUGUR010` |
+| Diagnostic codes | `COMPTIME001` … `COMPTIME012` | `AUGUR002` … `AUGUR026` |
 | Array return types | Rejected | Frozen as per-call literals |
 | Maturity | `0.1.0-beta.2` on NuGet | `0.1.0-beta.1`, not published yet |
 
@@ -55,9 +56,10 @@ are not part of the project being built. If you need those, use Comptime.
 
 Augur's differences are mostly about how failures and configuration feel:
 
-- Every interceptor is in one namespace, `Augur.Interceptors`, so you add a
-  single line rather than one per class.
-- The NuGet package carries that line for you.
+- The interceptor is a partial part of the receiver's own type, so it sees
+  exactly what the receiver sees and lands next to the code it freezes.
+- Instance methods freeze too: Augur constructs the receiver in the compiler
+  and runs the method on a fresh instance.
 - Diagnostics go through
   [Firebreak](https://bmazzarol.github.io/Firebreak/), so a bad declaration is
   reported against the code that caused it instead of surfacing as `AD0001`.

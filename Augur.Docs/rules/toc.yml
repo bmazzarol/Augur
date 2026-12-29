@@ -1,8 +1,6 @@
 items:
   - name: Overview
     href: index.md
-  - name: (AUGUR001) Method must be static
-    href: AUGUR001.md
   - name: (AUGUR002) Method must not be generic
     href: AUGUR002.md
   - name: (AUGUR003) Unsupported return type
@@ -29,3 +27,9 @@ items:
     href: AUGUR018.md
   - name: (AUGUR023) Frozen dictionaries need System.Collections.Immutable
     href: AUGUR023.md
+  - name: (AUGUR024) The receiver is in the global namespace
+    href: AUGUR024.md
+  - name: (AUGUR025) The containing type must be partial
+    href: AUGUR025.md
+  - name: (AUGUR026) No accessible parameterless constructor
+    href: AUGUR026.md

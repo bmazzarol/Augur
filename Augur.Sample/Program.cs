@@ -6,7 +6,7 @@ using Augur;
 
 namespace Augur.Sample;
 
-public static class Answers
+public static partial class Answers
 {
     [CompileTime]
     public static int Add(int a, int b) => a + b;

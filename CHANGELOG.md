@@ -6,6 +6,20 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
+* Interceptors are partial parts of the receiver's own type. The generated
+  interceptor used to be a private static class in a central `Augur.Interceptors`
+  namespace, opted in by the package's `build/Augur.props`; it is now a `partial`
+  part of the receiver's containing type, in the receiver's namespace, so the
+  consumer adds that namespace to `InterceptorsNamespaces` and the frozen field
+  and interceptor live on the type they freeze. Instance methods freeze too:
+  the compiler constructs a fresh receiver and runs the method on it, so an
+  instance target needs an accessible parameterless constructor (`AUGUR026`);
+  structs always have one. Three new diagnostics guard the shape: `AUGUR024`
+  refuses a receiver in the global namespace - C# forbids an interceptor there -
+  `AUGUR025` refuses a containing type that is not declared partial, and
+  `AUGUR026` refuses an instance target the wrapper cannot construct. `AUGUR001`
+  is retired: a method no longer has to be static, and the receiver may be a
+  class, struct, record class or interface.
 * Frozen collections keep the user's comparer. A `[CompileTime]` method that
   builds a `Dictionary<K, V>`, `ImmutableDictionary<K, V>` or
   `ImmutableHashSet<T>` with a comparer freezes the comparer into the literal:

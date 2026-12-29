@@ -159,6 +159,15 @@ public sealed partial class AugurSourceGenerator
         return wrapper.ToString();
     }
 
+    // The expression the wrapper's call evaluates. A static target is called on
+    // the type; an instance target is called on a fresh receiver the compiler
+    // constructs, which is why an instance receiver needs a parameterless
+    // constructor the wrapper can reach.
+    private static string CallTarget(Target target) =>
+        target.IsStatic
+            ? target.FullyQualifiedName
+            : "new " + target.ContainerFullyQualifiedName + "()" + "." + target.MethodName;
+
     // A domain is evaluated in the compiler as one loop, so the cost is one call
     // per value in the range and one table in the generated file.
     private static void AppendDomainCall(StringBuilder calls, Target target, int index)
@@ -180,7 +189,7 @@ public sealed partial class AugurSourceGenerator
             .AppendLine("; index++)")
             .AppendLine("        {")
             .Append("            table.Add(")
-            .Append(target.FullyQualifiedName)
+            .Append(CallTarget(target))
             .Append("((")
             .Append(target.Parameters[0].TypeDisplay)
             .Append(")(")
@@ -203,7 +212,7 @@ public sealed partial class AugurSourceGenerator
             .Append("    public static object Call")
             .Append(index.ToString(CultureInfo.InvariantCulture))
             .Append("() => ")
-            .Append(target.FullyQualifiedName)
+            .Append(CallTarget(target))
             .Append('(')
             .Append(arguments)
             .AppendLine(");");

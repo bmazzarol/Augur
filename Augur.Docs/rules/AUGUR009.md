@@ -25,9 +25,9 @@ Set the language version in the project:
 </PropertyGroup>
 ```
 
-Or target a TFM that carries C# 12 or later by default. The Augur package ships a
-`build/Augur.props` file that opts the compilation in to
-`Augur.Interceptors`; it assumes a compiler that understands interceptors.
+Or target a TFM that carries C# 12 or later by default. The interceptors Augur
+generates are parts of your own receiver type; they assume a compiler that
+understands interceptors.
 
 The minimum target framework for Augur is .NET 6, but interceptors need the C# 12
 language version, so a .NET 6 project has to ask for it explicitly.

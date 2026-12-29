@@ -16,13 +16,16 @@ dotnet add package Augur
 
 ## How it works
 
-1. The generator finds every static method marked with `[CompileTime]`.
-2. Each call with constant arguments is executed in the compiler process.
+1. The generator finds every method marked with `[CompileTime]`, static or
+   instance, on classes, structs, record classes and interfaces.
+2. Each call with constant arguments is executed in the compiler process. An
+   instance method is run on a fresh receiver the compiler constructs.
 3. The results are serialized back into C# source as literals and stored in
    generated fields.
-4. Interceptor methods in the `Augur.Interceptors` namespace carry
-   `InterceptsLocationAttribute` entries pointing at each call site, so the
-   compiler routes the call to the frozen value.
+4. The interceptor is emitted as a partial part of the receiver's own type, in
+   the receiver's namespace, carrying `InterceptsLocationAttribute` entries
+   pointing at each call site, so the compiler routes the call to the frozen
+   value.
 
 The original method stays in your source. A method without a domain is never
 called at runtime; a method with a domain is called only for arguments outside
@@ -30,13 +33,12 @@ the domain.
 
 ## Installation
 
-The NuGet package ships a `build/Augur.props` file that enables the
-`Augur.Interceptors` namespace automatically. When the generator is attached
-with a `ProjectReference` instead, add the property yourself:
+The interceptor is a part of the receiver's type, so the receiver must be
+declared `partial` and its namespace must be opted in to interceptors:
 
 ```xml
 <PropertyGroup>
-  <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+  <InterceptorsNamespaces>$(InterceptorsNamespaces);Cases</InterceptorsNamespaces>
 </PropertyGroup>
 ```
 
@@ -46,7 +48,9 @@ C# 12 or later is required.
 
 Supported:
 
-- `[CompileTime]` on static methods.
+- `[CompileTime]` on static and instance methods of partial classes, structs,
+  record classes and interfaces; an instance receiver needs an accessible
+  parameterless constructor (`AUGUR026`).
 - Constant arguments: literals, `const` values, enum members and expressions
   of those.
 - Return types: primitives, `string`, `char`, `DateTime`, `TimeSpan`,
@@ -72,7 +76,6 @@ Supported:
 
 Not supported yet:
 
-- Instance methods (`AUGUR001`).
 - Generic methods (`AUGUR002`).
 - Async methods (`AUGUR018`).
 - Custom return types whose state a literal cannot reproduce: private fields,

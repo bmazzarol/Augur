@@ -6,10 +6,11 @@
     <RootNamespace>Augur.Sample</RootNamespace>
     <!--
       Interceptors only apply inside namespaces the compiler has opted into.
-      The NuGet package ships build/Augur.props that sets this automatically;
-      a ProjectReference needs it written out.
+      Augur emits each interceptor as a part of the receiver's own type, in the
+      receiver's namespace, so a consumer opts into those namespaces. Here the
+      receiver lives in Augur.Sample.
     -->
-    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Sample</InterceptorsNamespaces>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference

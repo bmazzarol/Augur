@@ -4,12 +4,19 @@ Augur is Tier 1. These are the edges, and what to do about them.
 
 ## What it does not do
 
-- **Instance methods.** `AUGUR001`. Augur has no object to invoke the method
-  on.
-- **Private and file scoped methods.** `AUGUR015`. Augur calls the method from
-  namespaces it generates, so the target and every type containing it have to be
-  public or internal. A `file` scoped type is visible only in its own file, and
-  the interceptor is another file.
+- **Receivers in the global namespace.** `AUGUR024`. C# refuses an interceptor
+  in the global namespace, and the interceptor is a part of the receiver's own
+  type, so move the type into a namespace and opt into it.
+- **Receivers that are not partial.** `AUGUR025`. The interceptor is emitted as
+  a partial part of the receiver's containing type, so every level of the
+  containing chain must be declared `partial`.
+- **Instance methods with no parameterless constructor.** `AUGUR026`. Augur
+  constructs the receiver in the compiler to run the method, so the
+  constructor has to be public or internal; a struct always has one.
+- **Private and file scoped methods.** `AUGUR015`. Augur runs the method from
+  namespace `Augur.Internal.Execution`, so the method and every type that
+  contains it have to be public or internal. A `file` scoped type is visible
+  only in its own file, and the execution wrapper is another namespace.
 - **Local functions.** `AUGUR021`. A function declared inside a statement is not a
   method declaration, so Roslyn cannot intercept it. Augur now reports the
   attribute instead of saying nothing.
@@ -116,14 +123,15 @@ A domain whose result is mutable - an array, a list, a dictionary - cannot share
 one instance between call sites, so Augur emits a `switch` over the domain
 instead of a table. Same correctness, slightly bigger generated file.
 
-## The interceptor namespace has to be opted in
+## The receiver's namespace has to be opted in
 
-Interception is a compiler feature, not a library one. If `Augur.Interceptors`
-is not in `InterceptorsNamespaces`, the compiler rejects the generated code:
+Interception is a compiler feature, not a library one. The interceptor Augur
+emits lives in the receiver's own namespace, so that namespace has to be in
+`InterceptorsNamespaces`, or the compiler rejects the generated code:
 
 ```text
 error CS9137: The 'interceptors' feature is not enabled in this namespace. Add
-'<InterceptorsNamespaces>$(InterceptorsNamespaces);Augur.Interceptors</InterceptorsNamespaces>'
+'<InterceptorsNamespaces>$(InterceptorsNamespaces);Cases</InterceptorsNamespaces>'
 to your project.
 ```
 
