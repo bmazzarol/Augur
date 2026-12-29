@@ -52,9 +52,12 @@ Console.WriteLine(Calculator.Add(10, 20)); // 30
 
 ## Instance methods freeze too
 
-The receiver does not have to be static. Augur constructs a fresh receiver in
-the compiler and runs the method on it, so the type needs an accessible
-parameterless constructor - or be a struct, which always has one:
+The receiver does not have to be static. The interceptor at the call site does
+not need an instance - it rewrites the call the same way it does for a static
+method. What needs a receiver is the *execution*: Augur runs the method in the
+compiler, and to run an instance method it must construct one. That is why the
+type needs an accessible parameterless constructor - or be a struct, which
+always has one:
 
 ```csharp
 namespace Cases;
