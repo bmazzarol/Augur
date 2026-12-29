@@ -127,18 +127,14 @@ public sealed partial class AugurSourceGenerator
             WrapperNamespace + ".Wrapper_" + targetIndex.ToString(CultureInfo.InvariantCulture)
         );
 
-        if (wrapperType is null)
-        {
-            return FirebreakPipeline.Err<Type>(
-                GenerationError.AtFormat(
-                    Descriptors.ExecutionEmitFailed,
-                    attributeNode,
-                    target.MethodName
-                )
-            );
-        }
-
-        return FirebreakPipeline.Ok(wrapperType);
+        return FirebreakPipeline.From(
+            wrapperType,
+            GenerationError.AtFormat(
+                Descriptors.ExecutionEmitFailed,
+                attributeNode,
+                target.MethodName
+            )
+        );
     }
 
     private static Result<ImmutableArray<ComputedValue>> FreezeValues(
@@ -148,25 +144,14 @@ public sealed partial class AugurSourceGenerator
         SyntaxNode attributeNode
     )
     {
-        var errors = new List<GenerationError>();
-        var values = new List<ComputedValue>();
-
-        for (var index = 0; index < groups.Count; index++)
-        {
-            var frozen = Freeze(wrapperType, target, groups[index], index, attributeNode);
-            if (frozen.Try(out var value))
-            {
-                values.Add(value);
-            }
-            else if (frozen is Err<ComputedValue> failure)
-            {
-                errors.AddRange(failure.Errors);
-            }
-        }
-
-        return errors.Count == 0
-            ? FirebreakPipeline.Ok(values.ToImmutableArray())
-            : FirebreakPipeline.Err<ImmutableArray<ComputedValue>>(errors);
+        // Every group freezes independently, and one bad group fails the whole
+        // freeze: a partial frozen set is not a value the renderer can write.
+        // Collect keeps every failure and drops the values with it.
+        return FirebreakPipeline.Collect(
+            groups.Select(
+                (group, index) => Freeze(wrapperType, target, group, index, attributeNode)
+            )
+        );
     }
 
     private static Result<ComputedValue> Freeze(
@@ -179,23 +164,22 @@ public sealed partial class AugurSourceGenerator
     {
         var call = wrapperType.GetMethod("Call" + index.ToString(CultureInfo.InvariantCulture));
 
-        if (call is null)
-        {
-            return FirebreakPipeline.Err<ComputedValue>(
+        // The chain reads as stages: invoke, freeze, size-check, assemble.
+        // Every stage carries the descriptor its own failures report, so an
+        // exception that escapes a stage lands on that stage's diagnostic id
+        // instead of the generic FB0001. From carries the one check that
+        // happens before the chain: a wrapper with no call for this argument
+        // set fails at the attribute instead of invoking a null method.
+        return FirebreakPipeline.From(
+                call,
                 GenerationError.AtFormat(
                     Descriptors.ExecutionEmitFailed,
                     attributeNode,
                     target.MethodName,
                     "the wrapper has no call for this argument set"
                 )
-            );
-        }
-
-        // The chain reads as stages: invoke, freeze, size-check, assemble.
-        // Every stage carries the descriptor its own failures report, so an
-        // exception that escapes a stage lands on that stage's diagnostic id
-        // instead of the generic FB0001.
-        return InvokeCall(call, target, group)
+            )
+            .FlatMap(c => InvokeCall(c, target, group))
             // FreezeValue refuses types and serializes the value; a throw
             // there is the serialization stage failing, AUGUR008.
             .FlatMap(
