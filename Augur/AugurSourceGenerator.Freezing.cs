@@ -45,15 +45,16 @@ public sealed partial class AugurSourceGenerator
         {
             AppDomain.CurrentDomain.AssemblyResolve += resolver;
 
-            var compiled = CompileWrapper(target, compilation, groups, targetIndex, attributeNode);
-            if (compiled.Try(out var wrapperType))
-            {
-                return FreezeValues(wrapperType, target, groups, attributeNode);
-            }
-
-            return FirebreakPipeline.Err<ImmutableArray<ComputedValue>>(
-                compiled is Err<Type> failure ? failure.Errors : []
-            );
+            // CompileWrapper compiles and loads the wrapper, and the FlatMap
+            // stage freezes the values from it. The stage carries AUGUR007:
+            // freezing the wrapper values is the compile-time execution, so a
+            // throw inside the stage reports that instead of the generic
+            // FB0001.
+            return CompileWrapper(target, compilation, groups, targetIndex, attributeNode)
+                .FlatMap(
+                    wrapperType => FreezeValues(wrapperType, target, groups, attributeNode),
+                    Descriptors.ExecutionFailed
+                );
         }
         finally
         {
@@ -190,30 +191,32 @@ public sealed partial class AugurSourceGenerator
             );
         }
 
-        var invoked = InvokeCall(call, target, group);
-        if (!invoked.Try(out var value))
-        {
-            return FirebreakPipeline.Err<ComputedValue>(
-                invoked is Err<object> failure ? failure.Errors : []
-            );
-        }
+        // The chain reads as stages: invoke, freeze, size-check, assemble.
+        // Every stage carries the descriptor its own failures report, so an
+        // exception that escapes a stage lands on that stage's diagnostic id
+        // instead of the generic FB0001.
+        return InvokeCall(call, target, group)
+            // FreezeValue refuses types and serializes the value; a throw
+            // there is the serialization stage failing, AUGUR008.
+            .FlatMap(
+                value => FreezeValue(target, value, attributeNode),
+                Descriptors.SerializationFailed
+            )
+            // WithinLimit only measures the frozen text against the budget.
+            // A throw there is the sizing stage failing, AUGUR004.
+            .FlatMap(
+                frozen => WithinLimit(frozen, target, attributeNode),
+                Descriptors.FrozenValueTooLarge
+            )
+            // Assembling the ComputedValue is the last step of the
+            // compile-time execution, so a throw there reports AUGUR007.
+            .Map(frozen => Assemble(target, frozen, group), Descriptors.ExecutionFailed);
+    }
 
-        var frozen = FreezeValue(target, value, attributeNode);
-        if (!frozen.Try(out var frozenValue))
-        {
-            return FirebreakPipeline.Err<ComputedValue>(
-                frozen is Err<FrozenResult> failure ? failure.Errors : []
-            );
-        }
-
-        var sized = WithinLimit(frozenValue, target, attributeNode);
-        if (!sized.Try(out var limited))
-        {
-            return FirebreakPipeline.Err<ComputedValue>(
-                sized is Err<FrozenResult> failure ? failure.Errors : []
-            );
-        }
-
+    // The final stage of the Freeze chain: the shape decision and the frozen
+    // text become the value the renderer writes.
+    private static ComputedValue Assemble(Target target, FrozenResult frozen, ArgumentGroup group)
+    {
         var intercepts = group
             .Invocations.SelectMany(invocation => invocation.InterceptsAttributes)
             .ToImmutableArray();
@@ -227,7 +230,7 @@ public sealed partial class AugurSourceGenerator
         // Everything else follows the value's own type.
         var mutable =
             target.Surface != FrozenSurface.Runtime
-            || (limited.FrozenType is not null && Serializer.IsMutable(limited.FrozenType));
+            || (frozen.FrozenType is not null && Serializer.IsMutable(frozen.FrozenType));
         var shape = (target.HasDomain, mutable) switch
         {
             (true, true) => ValueShape.MutableTable,
@@ -236,9 +239,7 @@ public sealed partial class AugurSourceGenerator
             _ => ValueShape.Plain,
         };
 
-        return FirebreakPipeline.Ok(
-            new ComputedValue(limited.Text, intercepts, shape, limited.Entries)
-        );
+        return new ComputedValue(frozen.Text, intercepts, shape, frozen.Entries);
     }
 
     // A frozen value has to fit in the generated file. A domain gets a larger
@@ -293,29 +294,18 @@ public sealed partial class AugurSourceGenerator
             return FreezeDomain(target, table, frozenType!, attributeNode);
         }
 
-        var serialized = Serializer.Serialize(value, target.Surface);
-        if (!serialized.Try(out var text))
-        {
-            // The serializer reports the reason only, unlocated; re-map it so
-            // the build output names the method and the reason at the call site
-            // instead of printing the descriptor's raw format.
-            var reason =
-                serialized is Err<string> failure && failure.Errors.Count > 0
-                    ? failure.Errors[0].Message
-                    : string.Empty;
-            return FirebreakPipeline.Err<FrozenResult>(
-                GenerationError.AtFormat(
-                    Descriptors.SerializationFailed,
-                    attributeNode,
-                    target.MethodName,
-                    reason
-                )
+        // The serializer locates the failure at the call site, naming the
+        // method and the reason, so the FlatMap stage only has to wrap the
+        // text into the frozen result.
+        return Serializer
+            .Serialize(value, target.Surface, attributeNode, target.MethodName)
+            .FlatMap(
+                text =>
+                    FirebreakPipeline.Ok(
+                        new FrozenResult(text, ImmutableArray<string>.Empty, frozenType)
+                    ),
+                Descriptors.SerializationFailed
             );
-        }
-
-        return FirebreakPipeline.Ok(
-            new FrozenResult(text, ImmutableArray<string>.Empty, frozenType)
-        );
     }
 
     // The reason AUGUR003 appends to the refusal: the offending member of a

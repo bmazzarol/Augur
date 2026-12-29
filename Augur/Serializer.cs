@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text;
 using Firebreak;
+using Microsoft.CodeAnalysis;
 
 namespace Augur;
 
@@ -252,10 +253,20 @@ internal static partial class Serializer
     /// The literal form the declared return type asks for; <see cref="FrozenSurface.Runtime" />
     /// renders by the value's own type.
     /// </param>
-    /// <returns>The C# expression, or a located failure.</returns>
+    /// <param name="origin">
+    /// The call site the failure should blame. Without one the failure carries
+    /// the reason only, unlocated, for callers that re-locate it themselves.
+    /// </param>
+    /// <param name="methodName">
+    /// The method the located failure names; used together with
+    /// <paramref name="origin" />.
+    /// </param>
+    /// <returns>The C# expression, or a failure located at the call site.</returns>
     public static Result<string> Serialize(
         object? value,
-        FrozenSurface surface = FrozenSurface.Runtime
+        FrozenSurface surface = FrozenSurface.Runtime,
+        SyntaxNode? origin = null,
+        string? methodName = null
     )
     {
         try
@@ -268,8 +279,18 @@ internal static partial class Serializer
         }
         catch (NotSupportedException ex)
         {
+            // With a call site the failure names the method and the reason
+            // there instead of printing the descriptor's raw format; without
+            // one the reason stands alone, unlocated.
             return FirebreakPipeline.Err<string>(
-                GenerationError.Unlocated(Descriptors.SerializationFailed, ex.Message)
+                origin is null
+                    ? GenerationError.Unlocated(Descriptors.SerializationFailed, ex.Message)
+                    : GenerationError.AtFormat(
+                        Descriptors.SerializationFailed,
+                        origin,
+                        methodName ?? string.Empty,
+                        ex.Message
+                    )
             );
         }
     }
