@@ -351,7 +351,7 @@ namespace System.Runtime.CompilerServices
         }
 
         var hintName = HintName(target, targets);
-        var source = FirebreakPipeline.Ok(Renderer.Render(target, execution.Unwrap()));
+        var source = Result.Ok(Renderer.Render(target, execution.Unwrap()));
         context.AddSourceOrReport(hintNames, hintName, source, target.AttributeNode);
     }
 }

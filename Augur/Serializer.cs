@@ -275,14 +275,14 @@ internal static partial class Serializer
             // helpers thread it through nested items.
             var builder = new StringBuilder();
             RenderValue(builder, value, surface);
-            return FirebreakPipeline.Ok(builder.ToString());
+            return Result.Ok(builder.ToString());
         }
         catch (NotSupportedException ex)
         {
             // With a call site the failure names the method and the reason
             // there instead of printing the descriptor's raw format; without
             // one the reason stands alone, unlocated.
-            return FirebreakPipeline.Err<string>(
+            return Result.Err<string>(
                 origin is null
                     ? GenerationError.Unlocated(Descriptors.SerializationFailed, ex.Message)
                     : GenerationError.AtFormat(

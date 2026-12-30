@@ -671,9 +671,7 @@ public sealed partial class AugurSourceGenerator
             }
         }
 
-        return errors.Count == 0
-            ? FirebreakPipeline.Ok(target)
-            : FirebreakPipeline.Err<Target>(errors);
+        return errors.Count == 0 ? Result.Ok(target) : Result.Err<Target>(errors);
     }
 
     // The interceptor is a part of the receiver's own type, so it names nothing

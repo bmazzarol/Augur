@@ -85,9 +85,7 @@ public sealed partial class AugurSourceGenerator
 
         if (!emitResult.Success)
         {
-            return FirebreakPipeline.Err<Type>(
-                EmitFailure(emitResult.Diagnostics, attributeNode, target)
-            );
+            return Result.Err<Type>(EmitFailure(emitResult.Diagnostics, attributeNode, target));
         }
 
         return LoadWrapper(peStream, targetIndex, attributeNode, target);
@@ -127,7 +125,7 @@ public sealed partial class AugurSourceGenerator
             WrapperNamespace + ".Wrapper_" + targetIndex.ToString(CultureInfo.InvariantCulture)
         );
 
-        return FirebreakPipeline.From(
+        return Result.From(
             wrapperType,
             GenerationError.AtFormat(
                 Descriptors.ExecutionEmitFailed,
@@ -147,7 +145,7 @@ public sealed partial class AugurSourceGenerator
         // Every group freezes independently, and one bad group fails the whole
         // freeze: a partial frozen set is not a value the renderer can write.
         // Collect keeps every failure and drops the values with it.
-        return FirebreakPipeline.Collect(
+        return Result.Collect(
             groups.Select(
                 (group, index) => Freeze(wrapperType, target, group, index, attributeNode)
             )
@@ -170,7 +168,8 @@ public sealed partial class AugurSourceGenerator
         // instead of the generic FB0001. From carries the one check that
         // happens before the chain: a wrapper with no call for this argument
         // set fails at the attribute instead of invoking a null method.
-        return FirebreakPipeline.From(
+        return Result
+            .From(
                 call,
                 GenerationError.AtFormat(
                     Descriptors.ExecutionEmitFailed,
@@ -237,10 +236,10 @@ public sealed partial class AugurSourceGenerator
         var limit = target.HasDomain ? MaxDomainSerializedLength : MaxSerializedLength;
         if (frozen.Text.Length <= limit)
         {
-            return FirebreakPipeline.Ok(frozen);
+            return Result.Ok(frozen);
         }
 
-        return FirebreakPipeline.Err<FrozenResult>(
+        return Result.Err<FrozenResult>(
             GenerationError.AtFormat(
                 Descriptors.FrozenValueTooLarge,
                 attributeNode,
@@ -262,7 +261,7 @@ public sealed partial class AugurSourceGenerator
         var frozenType = value?.GetType();
         if (frozenType is not null && !Serializer.CanSerialize(frozenType))
         {
-            return FirebreakPipeline.Err<FrozenResult>(
+            return Result.Err<FrozenResult>(
                 GenerationError.AtFormat(
                     Descriptors.UnsupportedReturnType,
                     attributeNode,
@@ -284,10 +283,7 @@ public sealed partial class AugurSourceGenerator
         return Serializer
             .Serialize(value, target.Surface, attributeNode, target.MethodName)
             .FlatMap(
-                text =>
-                    FirebreakPipeline.Ok(
-                        new FrozenResult(text, ImmutableArray<string>.Empty, frozenType)
-                    ),
+                text => Result.Ok(new FrozenResult(text, ImmutableArray<string>.Empty, frozenType)),
                 Descriptors.SerializationFailed
             );
     }
@@ -324,7 +320,7 @@ public sealed partial class AugurSourceGenerator
         if (entries.Count != target.DomainMax - target.DomainMin + 1)
         {
             var elementType = frozenType.GetGenericArguments()[0];
-            return FirebreakPipeline.Err<FrozenResult>(
+            return Result.Err<FrozenResult>(
                 GenerationError.AtFormat(
                     Descriptors.UnsupportedReturnType,
                     attributeNode,
@@ -337,7 +333,7 @@ public sealed partial class AugurSourceGenerator
 
         var text = "new " + target.ReturnTypeDisplay + "[] { " + Concatenate(entries, ", ") + " }";
 
-        return FirebreakPipeline.Ok(
+        return Result.Ok(
             new FrozenResult(text, entries.ToImmutableArray(), frozenType.GetGenericArguments()[0])
         );
     }
@@ -350,11 +346,11 @@ public sealed partial class AugurSourceGenerator
 
         try
         {
-            return FirebreakPipeline.Ok(call.Invoke(null, Array.Empty<object>()));
+            return Result.Ok(call.Invoke(null, Array.Empty<object>()));
         }
         catch (TargetInvocationException ex)
         {
-            return FirebreakPipeline.Err<object>(
+            return Result.Err<object>(
                 GenerationError.AtFormat(
                     Descriptors.ExecutionFailed,
                     callSite,
@@ -365,7 +361,7 @@ public sealed partial class AugurSourceGenerator
         }
         catch (Exception ex)
         {
-            return FirebreakPipeline.Err<object>(
+            return Result.Err<object>(
                 GenerationError.AtFormat(
                     Descriptors.ExecutionFailed,
                     callSite,
