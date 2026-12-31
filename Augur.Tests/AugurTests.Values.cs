@@ -747,4 +747,236 @@ public partial class AugurTests
             StringComparison.Ordinal
         );
     }
+
+    [Fact(DisplayName = "A Guid result freezes as a Parse literal")]
+    public Task Case120()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+            using System;
+
+            namespace Cases
+            {
+                public static partial class Ids
+                {
+                    [CompileTime]
+                    public static Guid Issue() => new Guid("2d0e1b78-4f6a-4b7c-9d3e-8f1a2b3c4d5e");
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Ids.Issue());
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
+    }
+
+    [Fact(DisplayName = "Parse contract values round-trip at runtime")]
+    public void Case121()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+            using System;
+            using System.Numerics;
+
+            namespace Cases
+            {
+                public static partial class Values
+                {
+                    // The original methods set this when they run at runtime;
+                    // a frozen call site never runs them, so the counter stays
+                    // zero.
+                    public static int Runs;
+
+                    [CompileTime]
+                    public static Guid Issue()
+                    {
+                        Runs++;
+                        return new Guid("2d0e1b78-4f6a-4b7c-9d3e-8f1a2b3c4d5e");
+                    }
+
+                    [CompileTime]
+                    public static Guid? MaybeIssue()
+                    {
+                        Runs++;
+                        return new Guid("00000000-0000-0000-0000-000000000001");
+                    }
+
+                    [CompileTime]
+                    public static IntPtr Handle()
+                    {
+                        Runs++;
+                        return new IntPtr(42);
+                    }
+
+                    [CompileTime]
+                    public static Int128 Big()
+                    {
+                        Runs++;
+                        return Int128.Parse("170141183460469231731687303715884105727");
+                    }
+
+                    [CompileTime]
+                    public static Half Ratio()
+                    {
+                        Runs++;
+                        return (Half)1.5;
+                    }
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Values.Issue() == new Guid("2d0e1b78-4f6a-4b7c-9d3e-8f1a2b3c4d5e"));
+                    Console.WriteLine(Values.MaybeIssue() == new Guid("00000000-0000-0000-0000-000000000001"));
+                    Console.WriteLine(Values.Handle() == new IntPtr(42));
+                    Console.WriteLine(Values.Big() == Int128.Parse("170141183460469231731687303715884105727"));
+                    Console.WriteLine(Values.Ratio() == (Half)1.5);
+                    Console.WriteLine(Values.Runs);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("True\nTrue\nTrue\nTrue\nTrue\n0", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A Rune result freezes through the UTF-8 parse helper")]
+    public Task Case122()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+            using System;
+            using System.Text;
+
+            namespace Cases
+            {
+                public static partial class Glyphs
+                {
+                    [CompileTime]
+                    public static Rune Smile() => new Rune(0x1F600);
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Glyphs.Smile());
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
+    }
+
+    [Fact(DisplayName = "Rune and Version round-trip at runtime")]
+    public void Case123()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+            using System;
+            using System.Text;
+
+            namespace Cases
+            {
+                public static partial class Glyphs
+                {
+                    public static int Runs;
+
+                    [CompileTime]
+                    public static Rune Smile()
+                    {
+                        Runs++;
+                        return new Rune(0x1F600);
+                    }
+
+                    [CompileTime]
+                    public static Rune Euro()
+                    {
+                        Runs++;
+                        return new Rune('\u20AC');
+                    }
+
+                    [CompileTime]
+                    public static Rune Null()
+                    {
+                        Runs++;
+                        return new Rune(0);
+                    }
+
+                    [CompileTime]
+                    public static Version Build()
+                    {
+                        Runs++;
+                        return new Version(10, 0, 404);
+                    }
+
+                    [CompileTime]
+                    public static Version Bare()
+                    {
+                        Runs++;
+                        return new Version();
+                    }
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Glyphs.Smile() == new Rune(0x1F600));
+                    Console.WriteLine(Glyphs.Euro() == new Rune('\u20AC'));
+                    Console.WriteLine(Glyphs.Null() == new Rune(0));
+                    Console.WriteLine(Glyphs.Build() == new Version(10, 0, 404));
+                    Console.WriteLine(Glyphs.Bare() == new Version());
+                    Console.WriteLine(Glyphs.Runs);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("True\nTrue\nTrue\nTrue\nTrue\n0", output, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A domain of Rune entries freezes through the helper")]
+    public Task Case124()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+            using System;
+            using System.Text;
+
+            namespace Cases
+            {
+                public static partial class Glyphs
+                {
+                    [CompileTime(0, 2)]
+                    public static Rune Glyph(int i) => new Rune(0x1F600 + i);
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Glyphs.Glyph(1));
+                }
+            }
+            """;
+
+        return Verify(RunGenerator(source)).WithoutInjectedAttribute();
+    }
 }

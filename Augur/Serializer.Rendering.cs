@@ -59,6 +59,15 @@ internal static partial class Serializer
             return;
         }
 
+        // A type of the parse contracts freezes through its parse form: the
+        // literal is the consumer parsing the value's own text back, which the
+        // probe just confirmed round-trips. The date and time types are checked
+        // first because their bespoke literals win over the contract form.
+        if (RenderParsable(builder, value, type))
+        {
+            return;
+        }
+
         if (IsTuple(type))
         {
             RenderTuple(builder, value, type, path);

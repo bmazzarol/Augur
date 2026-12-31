@@ -1,5 +1,8 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
 using Firebreak;
 
 // The tests below hand the serializer inline constant arrays as the very
@@ -271,6 +274,17 @@ public class SerializerTests
         Assert.True(Serializer.CanSerialize(typeof(ImmutableHashSet<double>)));
         Assert.True(Serializer.CanSerialize(typeof(ImmutableDictionary<char, float>)));
         Assert.True(Serializer.CanSerialize(typeof(List<ImmutableArray<int>>)));
+        Assert.True(Serializer.CanSerialize(typeof(Guid)));
+        Assert.True(Serializer.CanSerialize(typeof(Guid?)));
+        Assert.True(Serializer.CanSerialize(typeof(IntPtr)));
+        Assert.True(Serializer.CanSerialize(typeof(UIntPtr)));
+        Assert.True(Serializer.CanSerialize(typeof(Half)));
+        Assert.True(Serializer.CanSerialize(typeof(Int128)));
+        Assert.True(Serializer.CanSerialize(typeof(UInt128)));
+        Assert.True(Serializer.CanSerialize(typeof(BigInteger)));
+        Assert.True(Serializer.CanSerialize(typeof(Version)));
+        Assert.True(Serializer.CanSerialize(typeof(Rune)));
+        Assert.True(Serializer.CanSerialize(typeof(List<Guid>)));
     }
 
     [Fact(DisplayName = "CanSerialize refuses rank-2 arrays and unsupported types")]
@@ -459,7 +473,8 @@ public class SerializerTests
     private struct BadBox
     {
         public int Ok;
-        public Guid Handle;
+
+        public object Handle;
     }
 
     // The shapes constructor-only classes freeze as: a record class, a class
@@ -687,12 +702,14 @@ public class SerializerTests
     [Fact(DisplayName = "An unsupportable field fails with the field named")]
     public void Case27()
     {
-        var failure = Failure(new BadBox { Ok = 1, Handle = Guid.Empty });
+        // The value of the unsupportable member fails at render time and the
+        // path names the member it sits in.
+        var failure = Failure(new BadBox { Ok = 1, Handle = new HashSet<int>() });
         Assert.Contains("Handle", failure.Message, StringComparison.Ordinal);
 
         Assert.Null(Serializer.DescribeFailure(typeof(Point)));
         Assert.Equal(
-            "Member 'Handle' of type 'global::System.Guid' has no literal form",
+            "Member 'Handle' of type 'object' has no literal form",
             Serializer.DescribeFailure(typeof(BadBox))
         );
     }
@@ -891,6 +908,90 @@ public class SerializerTests
         Assert.Contains("OpaqueComparer", frozen.Message, StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "A parse contract value freezes as its parse literal")]
+    public void Case38()
+    {
+        // The string form: the consumer parses the value's own text back.
+        Assert.Equal(
+            "global::System.Guid.Parse(\"2d0e1b78-4f6a-4b7c-9d3e-8f1a2b3c4d5e\")",
+            Serialize(new Guid("2d0e1b78-4f6a-4b7c-9d3e-8f1a2b3c4d5e"))
+        );
+        Assert.Equal(
+            "global::System.Guid.Parse(\"00000000-0000-0000-0000-000000000000\")",
+            Serialize(Guid.Empty)
+        );
+        Assert.Equal("global::System.IntPtr.Parse(\"42\")", Serialize(new IntPtr(42)));
+        Assert.Equal(
+            "global::System.Int128.Parse(\"-170141183460469231731687303715884105728\")",
+            Serialize(Int128.MinValue)
+        );
+        Assert.Equal("global::System.Half.Parse(\"1.5\")", Serialize((Half)1.5));
+        // Version carries no IParsable, but its static Parse(string) is the
+        // literal form the byte contract would otherwise reach for.
+        Assert.Equal("global::System.Version.Parse(\"1.2.3\")", Serialize(Version.Parse("1.2.3")));
+
+        // The byte form: the generated helper parses the UTF-8 bytes of the
+        // value's text, because Rune's only parse path is the contract's bytes.
+        Assert.Equal("AugurParseUtf8<global::System.Text.Rune>(\"x\")", Serialize(new Rune('x')));
+        Assert.Equal(
+            "AugurParseUtf8<global::System.Text.Rune>(\"\U0001F600\")",
+            Serialize(new Rune(0x1F600))
+        );
+        Assert.Equal("AugurParseUtf8<global::System.Text.Rune>(\"\\0\")", Serialize(new Rune(0)));
+    }
+
+    [Fact(DisplayName = "A value that does not round-trip is refused")]
+    public void Case39()
+    {
+        // NFloat infinity names no value Parse can rebuild: the probe refuses
+        // it instead of writing a literal that mis-renders.
+        var infinity = Failure(NFloat.PositiveInfinity);
+        Assert.Contains(
+            "does not round-trip through Parse",
+            infinity.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("NFloat", infinity.Message, StringComparison.Ordinal);
+
+        // A Parse that succeeds but rebuilds a different value fails the same
+        // probe: the literal has to reproduce the frozen value, not merely
+        // parse.
+        var lossy = Failure(new Lossy(42));
+        Assert.Contains(
+            "does not round-trip through Parse",
+            lossy.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("Lossy", lossy.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(
+        DisplayName = "A parse contract type with no Parse(string) falls back to its state surface"
+    )]
+    public void Case40()
+    {
+        // The contract without a static Parse(string) names nothing the
+        // literal could call, so the type falls back to the state surface it
+        // already had: an empty struct freezes as the empty initializer.
+        Assert.Equal("new global::Augur.Tests.SerializerTests.NoParse()", Serialize(new NoParse()));
+    }
+
+    [Fact(
+        DisplayName = "A struct with a parse contract member freezes through the member's literal"
+    )]
+    public void Case41()
+    {
+        // The member that used to be the canonical refusal now freezes
+        // through its own literal form, and the struct carries it like any
+        // other serializable state.
+        Assert.Equal(
+            "new global::Augur.Tests.SerializerTests.Tagged { Id = 1, Handle = global::System.Guid.Parse(\"00000000-0000-0000-0000-000000000000\") }",
+            Serialize(new Tagged { Id = 1, Handle = Guid.Empty })
+        );
+
+        Assert.True(Serializer.CanSerialize(typeof(Tagged)));
+    }
+
     // A comparer with no state: it freezes as the empty initializer form.
     private sealed class PrefixComparer : IEqualityComparer<string>
     {
@@ -925,6 +1026,53 @@ public class SerializerTests
         public bool Equals(string? x, string? y) => string.Equals(x, y, StringComparison.Ordinal);
 
         public int GetHashCode(string obj) => obj.GetHashCode();
+    }
+
+    // A struct whose member is a parse contract type: the member freezes
+    // through its own literal form.
+    private struct Tagged
+    {
+        public int Id;
+
+        public Guid Handle;
+    }
+
+    // A parse contract type with no static Parse(string): the literal form
+    // names Parse, so the contract alone is not enough.
+    private readonly struct NoParse : IParsable<NoParse>
+    {
+        public static NoParse Parse(string s, IFormatProvider provider) => default;
+
+        public static bool TryParse(string? s, IFormatProvider provider, out NoParse result)
+        {
+            result = default;
+            return true;
+        }
+    }
+
+    // A parse contract type whose Parse rebuilds a different value: the probe
+    // compares the parsed value with the frozen one, so the literal is refused
+    // instead of silently changing the value.
+    private readonly struct Lossy : IParsable<Lossy>
+    {
+        internal Lossy(int value)
+        {
+            Value = value;
+        }
+
+        public int Value { get; }
+
+        public static Lossy Parse(string s) => new Lossy(0);
+
+        public static Lossy Parse(string s, IFormatProvider provider) => new Lossy(0);
+
+        public static bool TryParse(string? s, IFormatProvider provider, out Lossy result)
+        {
+            result = new Lossy(0);
+            return true;
+        }
+
+        public override string ToString() => Value.ToString();
     }
 }
 

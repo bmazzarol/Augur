@@ -13,6 +13,14 @@ serializer knows.
 error AUGUR008: Augur could not serialize the result of [CompileTime] method 'Lookup': Cannot serialize a value of type 'System.Object' into C# source
 ```
 
+A parse-contract value that does not round-trip is refused here too: the literal
+is only as good as the round-trip it reproduces, so a value whose text parses
+back to a different value - or to no value - is named instead of mis-rendered.
+
+```text
+error AUGUR008: Augur could not serialize the result of [CompileTime] method 'Signal': the value 'Infinity' of type 'global::System.Runtime.InteropServices.NFloat' does not round-trip through Parse
+```
+
 The message names the method and the type that could not be written.
 
 ## Fix

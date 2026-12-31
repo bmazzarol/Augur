@@ -236,7 +236,7 @@ public partial class AugurTests
             public struct Point
             {
                 public int X;
-                public Guid Id;
+                public object Id;
             }
 
             namespace Cases
@@ -1253,5 +1253,42 @@ public partial class AugurTests
         var run = RunGenerator(source);
         await Verify(run).WithoutInjectedAttribute();
         Assert.Equal("3", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "A value that does not round-trip is refused with AUGUR008")]
+    public void Case125()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+            using System.Runtime.InteropServices;
+
+            namespace Cases
+            {
+                public static partial class Signals
+                {
+                    [CompileTime]
+                    public static NFloat Signal() => NFloat.PositiveInfinity;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Signals.Signal());
+                }
+            }
+            """;
+
+        var diagnostics = RunGenerator(source).Diagnostics;
+        var diagnostic = Assert.Single(
+            diagnostics.Where(d => string.Equals(d.Id, "AUGUR008", StringComparison.Ordinal))
+        );
+
+        // The method name and the round-trip reason reach the build output.
+        var message = diagnostic.GetMessage();
+        Assert.Contains("Signal", message, StringComparison.Ordinal);
+        Assert.Contains("does not round-trip through Parse", message, StringComparison.Ordinal);
     }
 }

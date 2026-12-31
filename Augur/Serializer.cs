@@ -75,15 +75,18 @@ internal static partial class Serializer
     /// <summary>
     /// Whether a value of <paramref name="type" /> can be written as a C#
     /// literal. Primitives, strings, chars, enums, the date and time types,
-    /// tuples, structs and classes whose state is all serializable, and lists,
-    /// dictionaries and arrays of those types are supported; anything else is
-    /// not.
+    /// types that round-trip through a parse contract, tuples, structs and
+    /// classes whose state is all serializable, and lists, dictionaries and
+    /// arrays of those types are supported; anything else is not.
     /// </summary>
     /// <param name="type">The type to check.</param>
     /// <returns>True when <see cref="Serialize" /> can handle the type.</returns>
     public static bool CanSerialize(Type type)
     {
-        if (IsPrimitive(type) || IsDateAndTime(type))
+        // The parse contracts are a value surface of their own: a type that
+        // round-trips through its string or UTF-8 form has a literal form
+        // without any state a literal could reproduce.
+        if (IsPrimitive(type) || IsDateAndTime(type) || HasParseLiteralForm(type))
         {
             return true;
         }
