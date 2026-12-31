@@ -8,9 +8,11 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Augur;
 
 /// <summary>
-/// The invocation side of the pipeline: call sites are read into bound argument groups, positional and named, against the domain or parameter positions the target declares.
+/// The invocation side of the pipeline: call sites are read into bound
+/// argument groups, positional and named, against the domain or parameter
+/// positions the target declares.
 /// </summary>
-public sealed partial class AugurSourceGenerator
+public sealed partial class SourceGenerator
 {
     private static int[]? BindBounds(
         SeparatedSyntaxList<AttributeArgumentSyntax> arguments,

@@ -8,9 +8,11 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Augur;
 
 /// <summary>
-/// The target side of the pipeline: a decorated declaration is read into a validated Target, its container chain, its surface and the names the wrapper has to write.
+/// The target side of the pipeline: a decorated declaration is read into a
+/// validated Target, its container chain, its surface and the names the
+/// wrapper has to write.
 /// </summary>
-public sealed partial class AugurSourceGenerator
+public sealed partial class SourceGenerator
 {
     private static Target? ToTarget(GeneratorAttributeSyntaxContext context)
     {

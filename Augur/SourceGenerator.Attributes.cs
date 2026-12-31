@@ -8,9 +8,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Augur;
 
 /// <summary>
-/// Finding the CompileTime attribute, in syntax and in symbols, and whether the compilation can intercept at all.
+/// Finding the CompileTime attribute, in syntax and in symbols, and whether
+/// the compilation can intercept at all.
 /// </summary>
-public sealed partial class AugurSourceGenerator
+public sealed partial class SourceGenerator
 {
     /// <summary>
     /// Matches the attribute as written in source: `CompileTime`,

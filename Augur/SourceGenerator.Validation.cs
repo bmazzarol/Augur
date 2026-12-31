@@ -8,9 +8,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Augur;
 
 /// <summary>
-/// Whether a target can be frozen at all. Every refusal is a located failure, and a target with more than one refusal reports all of them at once.
+/// Whether a target can be frozen at all. Every refusal is a located failure,
+/// and a target with more than one refusal reports all of them at once.
 /// </summary>
-public sealed partial class AugurSourceGenerator
+public sealed partial class SourceGenerator
 {
     private static Result<Target> ValidateTarget(Target target)
     {

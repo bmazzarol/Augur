@@ -9,7 +9,7 @@ namespace Augur;
 /// Hint names, the wrapper source and the reference paths the generator
 /// emits here.
 /// </summary>
-public sealed partial class AugurSourceGenerator
+public sealed partial class SourceGenerator
 {
     // A hint name is a file name, so it has to be unique for every target.
     // Two overloads of the same method share a type name and a method name, so

@@ -12,7 +12,7 @@ namespace Augur;
 /// The annotated methods run inside the compiler and their results are
 /// frozen as literals here.
 /// </summary>
-public sealed partial class AugurSourceGenerator
+public sealed partial class SourceGenerator
 {
     private static Result<ImmutableArray<ComputedValue>> Execute(
         Target target,

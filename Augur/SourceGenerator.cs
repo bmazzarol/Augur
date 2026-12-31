@@ -29,7 +29,7 @@ namespace Augur;
 /// </para>
 /// </remarks>
 [Generator]
-public sealed partial class AugurSourceGenerator : IIncrementalGenerator
+public sealed partial class SourceGenerator : IIncrementalGenerator
 {
     private const string AttributeName = "CompileTimeAttribute";
 

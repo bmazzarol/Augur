@@ -425,7 +425,7 @@ public partial class AugurTests
             }
             """;
 
-        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        var driver = CSharpGeneratorDriver.Create(new SourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(
             CreateCompilation(source),
             out var generatedCompilation,
@@ -1150,7 +1150,7 @@ public partial class AugurTests
             }
             """;
 
-        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        var driver = CSharpGeneratorDriver.Create(new SourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(
             CreateCompilation(source),
             out var generatedCompilation,
@@ -1192,7 +1192,7 @@ public partial class AugurTests
             }
             """;
 
-        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        var driver = CSharpGeneratorDriver.Create(new SourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(
             CreateCompilation(source),
             out var generatedCompilation,
@@ -1237,7 +1237,7 @@ public partial class AugurTests
             }
             """;
 
-        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        var driver = CSharpGeneratorDriver.Create(new SourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(
             CreateCompilation(source),
             out var generatedCompilation,
@@ -1283,7 +1283,7 @@ public partial class AugurTests
             }
             """;
 
-        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        var driver = CSharpGeneratorDriver.Create(new SourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(
             CreateCompilation(source),
             out var generatedCompilation,
