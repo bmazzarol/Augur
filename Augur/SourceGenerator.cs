@@ -1,14 +1,7 @@
-using System;
-using System.Collections;
 using System.Collections.Immutable;
-using System.Globalization;
-using System.IO;
-using System.Linq;
-using System.Reflection;
 using System.Text;
 using Firebreak;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
@@ -36,7 +29,7 @@ namespace Augur;
 /// </para>
 /// </remarks>
 [Generator]
-public sealed partial class AugurSourceGenerator : IIncrementalGenerator
+public sealed partial class SourceGenerator : IIncrementalGenerator
 {
     private const string AttributeName = "CompileTimeAttribute";
 
@@ -170,56 +163,58 @@ namespace System.Runtime.CompilerServices
 
         context.RegisterSourceOutput(
             combined,
-            static (spc, data) =>
-            {
-                var compilation = data.Item1.Item1;
-                var targetList = data.Item1.Item2;
-                var invocationList = data.Item2;
-                var hintNames = new HintNameRegistry();
-
-                // A target that is refused still has to be refused before anything
-                // runs. An accepted target can call a rejected one, and the wrapper
-                // for the accepted target would execute the rejected body. Validating
-                // every target first means no target is executed while any target is
-                // invalid, so the code Augur says it will not run never runs.
-                var anyInvalid = false;
-                foreach (var candidate in targetList)
-                {
-                    if (candidate is not Target target)
-                    {
-                        continue;
-                    }
-
-                    var validation = ValidateTarget(target);
-                    if (validation.IsErr)
-                    {
-                        spc.ReportDiagnostics(validation);
-                        anyInvalid = true;
-                    }
-                }
-
-                if (anyInvalid)
-                {
-                    return;
-                }
-
-                for (var index = 0; index < targetList.Length; index++)
-                {
-                    if (targetList[index] is Target target)
-                    {
-                        ProcessTarget(
-                            spc,
-                            compilation,
-                            target,
-                            invocationList,
-                            hintNames,
-                            targetList,
-                            index
-                        );
-                    }
-                }
-            }
+            static (spc, data) => EmitTargets(spc, data.Item1.Item1, data.Item1.Item2, data.Item2)
         );
+    }
+
+    // The source output pass. It is named so the pass state is explicit: the
+    // hint name registry lives for the whole pass, not per target.
+    private static void EmitTargets(
+        SourceProductionContext spc,
+        Compilation compilation,
+        ImmutableArray<Target?> targetList,
+        ImmutableArray<Invocation?> invocationList
+    )
+    {
+        var hintNames = new HintNameRegistry();
+
+        // A target that is refused still has to be refused before anything
+        // runs. An accepted target can call a rejected one, and the wrapper
+        // for the accepted target would execute the rejected body. Validating
+        // every target first means no target is executed while any target is
+        // invalid, so the code Augur says it will not run never runs.
+        var anyInvalid = false;
+        foreach (var candidate in targetList)
+        {
+            if (candidate is not Target target)
+                continue;
+
+            var validation = ValidateTarget(target);
+            if (validation.IsErr)
+            {
+                spc.ReportDiagnostics(validation);
+                anyInvalid = true;
+            }
+        }
+
+        if (anyInvalid)
+            return;
+
+        for (var index = 0; index < targetList.Length; index++)
+        {
+            if (targetList[index] is Target target)
+            {
+                ProcessTarget(
+                    spc,
+                    compilation,
+                    target,
+                    invocationList,
+                    hintNames,
+                    targetList,
+                    index
+                );
+            }
+        }
     }
 
     private static void RegisterLocalFunctionStage(
@@ -351,7 +346,7 @@ namespace System.Runtime.CompilerServices
         }
 
         var hintName = HintName(target, targets);
-        var source = FirebreakPipeline.Ok(Renderer.Render(target, execution.Unwrap()));
+        var source = Result.Ok(Renderer.Render(target, execution.Unwrap()));
         context.AddSourceOrReport(hintNames, hintName, source, target.AttributeNode);
     }
 }

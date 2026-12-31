@@ -1,8 +1,5 @@
-using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Reflection;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
@@ -227,7 +224,7 @@ internal static partial class Serializer
         string path
     )
     {
-        builder.Append("new " + TypeName(type));
+        builder.Append("new ").Append(TypeName(type));
         if (members.Length == 0)
         {
             builder.Append("()");
@@ -255,7 +252,7 @@ internal static partial class Serializer
             }
 
             first = false;
-            builder.Append(member.Name + " = ");
+            builder.Append(member.Name).Append(" = ");
             RenderValue(
                 builder,
                 ReadState(member, value),
@@ -300,7 +297,7 @@ internal static partial class Serializer
         string path
     )
     {
-        builder.Append("new " + TypeName(type) + "(");
+        builder.Append("new ").Append(TypeName(type)).Append('(');
         var parameters = ctor.GetParameters();
         for (var i = 0; i < parameters.Length; i++)
         {
@@ -582,7 +579,7 @@ internal static partial class Serializer
             first = false;
             if (item is null)
             {
-                builder.Append("(" + elementType + ")null");
+                builder.Append('(').Append(elementType).Append(")null");
             }
             else
             {
@@ -765,25 +762,33 @@ internal static partial class Serializer
         {
             [typeof(bool)] = (builder, value) => builder.Append((bool)value ? "true" : "false"),
             [typeof(byte)] = (builder, value) =>
-                builder.Append("(byte)" + ((byte)value).ToString(CultureInfo.InvariantCulture)),
+                builder
+                    .Append("(byte)")
+                    .Append(((byte)value).ToString(CultureInfo.InvariantCulture)),
             [typeof(sbyte)] = (builder, value) =>
-                builder.Append("(sbyte)" + ((sbyte)value).ToString(CultureInfo.InvariantCulture)),
+                builder
+                    .Append("(sbyte)")
+                    .Append(((sbyte)value).ToString(CultureInfo.InvariantCulture)),
             [typeof(short)] = (builder, value) =>
-                builder.Append("(short)" + ((short)value).ToString(CultureInfo.InvariantCulture)),
+                builder
+                    .Append("(short)")
+                    .Append(((short)value).ToString(CultureInfo.InvariantCulture)),
             [typeof(ushort)] = (builder, value) =>
-                builder.Append("(ushort)" + ((ushort)value).ToString(CultureInfo.InvariantCulture)),
+                builder
+                    .Append("(ushort)")
+                    .Append(((ushort)value).ToString(CultureInfo.InvariantCulture)),
             [typeof(int)] = (builder, value) =>
                 builder.Append(((int)value).ToString(CultureInfo.InvariantCulture)),
             [typeof(uint)] = (builder, value) =>
-                builder.Append(((uint)value).ToString(CultureInfo.InvariantCulture) + "u"),
+                builder.Append(((uint)value).ToString(CultureInfo.InvariantCulture)).Append('u'),
             [typeof(long)] = (builder, value) =>
-                builder.Append(((long)value).ToString(CultureInfo.InvariantCulture) + "L"),
+                builder.Append(((long)value).ToString(CultureInfo.InvariantCulture)).Append('L'),
             [typeof(ulong)] = (builder, value) =>
-                builder.Append(((ulong)value).ToString(CultureInfo.InvariantCulture) + "UL"),
+                builder.Append(((ulong)value).ToString(CultureInfo.InvariantCulture)).Append("UL"),
             [typeof(float)] = RenderFloat,
             [typeof(double)] = RenderDouble,
             [typeof(decimal)] = (builder, value) =>
-                builder.Append(((decimal)value).ToString(CultureInfo.InvariantCulture) + "m"),
+                builder.Append(((decimal)value).ToString(CultureInfo.InvariantCulture)).Append('m'),
             [typeof(char)] = (builder, value) =>
                 builder.Append(SyntaxFactory.Literal((char)value).ToString()),
         };
@@ -821,7 +826,7 @@ internal static partial class Serializer
         }
 
         // G9 round-trips every single exactly.
-        builder.Append(number.ToString("G9", CultureInfo.InvariantCulture) + "f");
+        builder.Append(number.ToString("G9", CultureInfo.InvariantCulture)).Append('f');
     }
 
     private static void RenderDouble(StringBuilder builder, object value)
@@ -846,7 +851,7 @@ internal static partial class Serializer
         }
 
         // R is the shortest round-trippable representation.
-        builder.Append(number.ToString("R", CultureInfo.InvariantCulture) + "d");
+        builder.Append(number.ToString("R", CultureInfo.InvariantCulture)).Append('d');
     }
 
     private static void RenderEnum(StringBuilder builder, object value, Type type)
@@ -854,7 +859,7 @@ internal static partial class Serializer
         var name = Enum.GetName(type, value);
         if (name is not null)
         {
-            builder.Append(TypeName(type) + "." + EscapeIdentifier(name));
+            builder.Append(TypeName(type)).Append('.').Append(EscapeIdentifier(name));
             return;
         }
 
@@ -865,7 +870,7 @@ internal static partial class Serializer
             Enum.GetUnderlyingType(type),
             CultureInfo.InvariantCulture
         );
-        builder.Append("(" + TypeName(type) + ")");
+        builder.Append('(').Append(TypeName(type)).Append(')');
         RenderPrimitive(builder, underlying, underlying.GetType());
     }
 
@@ -916,52 +921,47 @@ internal static partial class Serializer
         {
             case "System.DateTime":
                 var moment = (DateTime)value;
-                builder.Append(
-                    "new global::System.DateTime("
-                        + moment.Ticks.ToString(CultureInfo.InvariantCulture)
-                        + "L, global::System.DateTimeKind."
-                        + moment.Kind.ToString()
-                        + ")"
-                );
+                builder
+                    .Append("new global::System.DateTime(")
+                    .Append(moment.Ticks.ToString(CultureInfo.InvariantCulture))
+                    .Append("L, global::System.DateTimeKind.")
+                    .Append(moment.Kind.ToString())
+                    .Append(')');
                 break;
 
             case "System.TimeSpan":
-                builder.Append(
-                    "new global::System.TimeSpan("
-                        + ((TimeSpan)value).Ticks.ToString(CultureInfo.InvariantCulture)
-                        + "L)"
-                );
+                builder
+                    .Append("new global::System.TimeSpan(")
+                    .Append(((TimeSpan)value).Ticks.ToString(CultureInfo.InvariantCulture))
+                    .Append("L)");
                 break;
 
             case "System.DateTimeOffset":
                 var offsetMoment = (DateTimeOffset)value;
-                builder.Append(
-                    "new global::System.DateTimeOffset("
-                        + offsetMoment.Ticks.ToString(CultureInfo.InvariantCulture)
-                        + "L, new global::System.TimeSpan("
-                        + offsetMoment.Offset.Ticks.ToString(CultureInfo.InvariantCulture)
-                        + "L))"
-                );
+                builder
+                    .Append("new global::System.DateTimeOffset(")
+                    .Append(offsetMoment.Ticks.ToString(CultureInfo.InvariantCulture))
+                    .Append("L, new global::System.TimeSpan(")
+                    .Append(offsetMoment.Offset.Ticks.ToString(CultureInfo.InvariantCulture))
+                    .Append("L))");
                 break;
 
             case "System.DateOnly":
-                builder.Append(
-                    "new global::System.DateOnly("
-                        + ReadLong(value, "Year").ToString(CultureInfo.InvariantCulture)
-                        + ", "
-                        + ReadLong(value, "Month").ToString(CultureInfo.InvariantCulture)
-                        + ", "
-                        + ReadLong(value, "Day").ToString(CultureInfo.InvariantCulture)
-                        + ")"
-                );
+                builder
+                    .Append("new global::System.DateOnly(")
+                    .Append(ReadLong(value, "Year").ToString(CultureInfo.InvariantCulture))
+                    .Append(", ")
+                    .Append(ReadLong(value, "Month").ToString(CultureInfo.InvariantCulture))
+                    .Append(", ")
+                    .Append(ReadLong(value, "Day").ToString(CultureInfo.InvariantCulture))
+                    .Append(')');
                 break;
 
             case "System.TimeOnly":
-                builder.Append(
-                    "new global::System.TimeOnly("
-                        + ReadLong(value, "Ticks").ToString(CultureInfo.InvariantCulture)
-                        + "L)"
-                );
+                builder
+                    .Append("new global::System.TimeOnly(")
+                    .Append(ReadLong(value, "Ticks").ToString(CultureInfo.InvariantCulture))
+                    .Append("L)");
                 break;
         }
     }

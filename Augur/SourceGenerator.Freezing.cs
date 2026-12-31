@@ -1,16 +1,10 @@
-using System;
 using System.Collections;
 using System.Collections.Immutable;
 using System.Globalization;
-using System.IO;
-using System.Linq;
 using System.Reflection;
-using System.Text;
 using Firebreak;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Augur;
 
@@ -18,7 +12,7 @@ namespace Augur;
 /// The annotated methods run inside the compiler and their results are
 /// frozen as literals here.
 /// </summary>
-public sealed partial class AugurSourceGenerator
+public sealed partial class SourceGenerator
 {
     private static Result<ImmutableArray<ComputedValue>> Execute(
         Target target,
@@ -85,9 +79,7 @@ public sealed partial class AugurSourceGenerator
 
         if (!emitResult.Success)
         {
-            return FirebreakPipeline.Err<Type>(
-                EmitFailure(emitResult.Diagnostics, attributeNode, target)
-            );
+            return Result.Err<Type>(EmitFailure(emitResult.Diagnostics, attributeNode, target));
         }
 
         return LoadWrapper(peStream, targetIndex, attributeNode, target);
@@ -127,18 +119,14 @@ public sealed partial class AugurSourceGenerator
             WrapperNamespace + ".Wrapper_" + targetIndex.ToString(CultureInfo.InvariantCulture)
         );
 
-        if (wrapperType is null)
-        {
-            return FirebreakPipeline.Err<Type>(
-                GenerationError.AtFormat(
-                    Descriptors.ExecutionEmitFailed,
-                    attributeNode,
-                    target.MethodName
-                )
-            );
-        }
-
-        return FirebreakPipeline.Ok(wrapperType);
+        return Result.From(
+            wrapperType,
+            GenerationError.AtFormat(
+                Descriptors.ExecutionEmitFailed,
+                attributeNode,
+                target.MethodName
+            )
+        );
     }
 
     private static Result<ImmutableArray<ComputedValue>> FreezeValues(
@@ -148,25 +136,14 @@ public sealed partial class AugurSourceGenerator
         SyntaxNode attributeNode
     )
     {
-        var errors = new List<GenerationError>();
-        var values = new List<ComputedValue>();
-
-        for (var index = 0; index < groups.Count; index++)
-        {
-            var frozen = Freeze(wrapperType, target, groups[index], index, attributeNode);
-            if (frozen.Try(out var value))
-            {
-                values.Add(value);
-            }
-            else if (frozen is Err<ComputedValue> failure)
-            {
-                errors.AddRange(failure.Errors);
-            }
-        }
-
-        return errors.Count == 0
-            ? FirebreakPipeline.Ok(values.ToImmutableArray())
-            : FirebreakPipeline.Err<ImmutableArray<ComputedValue>>(errors);
+        // Every group freezes independently, and one bad group fails the whole
+        // freeze: a partial frozen set is not a value the renderer can write.
+        // Collect keeps every failure and drops the values with it.
+        return Result.Collect(
+            groups.Select(
+                (group, index) => Freeze(wrapperType, target, group, index, attributeNode)
+            )
+        );
     }
 
     private static Result<ComputedValue> Freeze(
@@ -179,23 +156,23 @@ public sealed partial class AugurSourceGenerator
     {
         var call = wrapperType.GetMethod("Call" + index.ToString(CultureInfo.InvariantCulture));
 
-        if (call is null)
-        {
-            return FirebreakPipeline.Err<ComputedValue>(
+        // The chain reads as stages: invoke, freeze, size-check, assemble.
+        // Every stage carries the descriptor its own failures report, so an
+        // exception that escapes a stage lands on that stage's diagnostic id
+        // instead of the generic FB0001. From carries the one check that
+        // happens before the chain: a wrapper with no call for this argument
+        // set fails at the attribute instead of invoking a null method.
+        return Result
+            .From(
+                call,
                 GenerationError.AtFormat(
                     Descriptors.ExecutionEmitFailed,
                     attributeNode,
                     target.MethodName,
                     "the wrapper has no call for this argument set"
                 )
-            );
-        }
-
-        // The chain reads as stages: invoke, freeze, size-check, assemble.
-        // Every stage carries the descriptor its own failures report, so an
-        // exception that escapes a stage lands on that stage's diagnostic id
-        // instead of the generic FB0001.
-        return InvokeCall(call, target, group)
+            )
+            .FlatMap(c => InvokeCall(c, target, group))
             // FreezeValue refuses types and serializes the value; a throw
             // there is the serialization stage failing, AUGUR008.
             .FlatMap(
@@ -253,10 +230,10 @@ public sealed partial class AugurSourceGenerator
         var limit = target.HasDomain ? MaxDomainSerializedLength : MaxSerializedLength;
         if (frozen.Text.Length <= limit)
         {
-            return FirebreakPipeline.Ok(frozen);
+            return Result.Ok(frozen);
         }
 
-        return FirebreakPipeline.Err<FrozenResult>(
+        return Result.Err<FrozenResult>(
             GenerationError.AtFormat(
                 Descriptors.FrozenValueTooLarge,
                 attributeNode,
@@ -278,7 +255,7 @@ public sealed partial class AugurSourceGenerator
         var frozenType = value?.GetType();
         if (frozenType is not null && !Serializer.CanSerialize(frozenType))
         {
-            return FirebreakPipeline.Err<FrozenResult>(
+            return Result.Err<FrozenResult>(
                 GenerationError.AtFormat(
                     Descriptors.UnsupportedReturnType,
                     attributeNode,
@@ -300,10 +277,7 @@ public sealed partial class AugurSourceGenerator
         return Serializer
             .Serialize(value, target.Surface, attributeNode, target.MethodName)
             .FlatMap(
-                text =>
-                    FirebreakPipeline.Ok(
-                        new FrozenResult(text, ImmutableArray<string>.Empty, frozenType)
-                    ),
+                text => Result.Ok(new FrozenResult(text, ImmutableArray<string>.Empty, frozenType)),
                 Descriptors.SerializationFailed
             );
     }
@@ -340,7 +314,7 @@ public sealed partial class AugurSourceGenerator
         if (entries.Count != target.DomainMax - target.DomainMin + 1)
         {
             var elementType = frozenType.GetGenericArguments()[0];
-            return FirebreakPipeline.Err<FrozenResult>(
+            return Result.Err<FrozenResult>(
                 GenerationError.AtFormat(
                     Descriptors.UnsupportedReturnType,
                     attributeNode,
@@ -353,7 +327,7 @@ public sealed partial class AugurSourceGenerator
 
         var text = "new " + target.ReturnTypeDisplay + "[] { " + Concatenate(entries, ", ") + " }";
 
-        return FirebreakPipeline.Ok(
+        return Result.Ok(
             new FrozenResult(text, entries.ToImmutableArray(), frozenType.GetGenericArguments()[0])
         );
     }
@@ -366,11 +340,11 @@ public sealed partial class AugurSourceGenerator
 
         try
         {
-            return FirebreakPipeline.Ok(call.Invoke(null, Array.Empty<object>()));
+            return Result.Ok(call.Invoke(null, Array.Empty<object>()));
         }
         catch (TargetInvocationException ex)
         {
-            return FirebreakPipeline.Err<object>(
+            return Result.Err<object>(
                 GenerationError.AtFormat(
                     Descriptors.ExecutionFailed,
                     callSite,
@@ -381,7 +355,7 @@ public sealed partial class AugurSourceGenerator
         }
         catch (Exception ex)
         {
-            return FirebreakPipeline.Err<object>(
+            return Result.Err<object>(
                 GenerationError.AtFormat(
                     Descriptors.ExecutionFailed,
                     callSite,

@@ -1,15 +1,7 @@
-using System;
-using System.Globalization;
-using System.IO;
 using System.IO.Compression;
-using System.Linq;
 using System.Runtime.CompilerServices;
-using Augur;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using VerifyTests;
-using VerifyXunit;
-using Xunit;
 
 namespace Augur.Tests;
 
@@ -92,7 +84,7 @@ public partial class AugurTests
     private static GeneratorDriverRunResult RunGenerator(string source)
     {
         return CSharpGeneratorDriver
-            .Create(new AugurSourceGenerator())
+            .Create(new SourceGenerator())
             .RunGenerators(CreateCompilation(source))
             .GetRunResult();
     }
@@ -119,7 +111,7 @@ public partial class AugurTests
             references
         );
         return CSharpGeneratorDriver
-            .Create(new AugurSourceGenerator())
+            .Create(new SourceGenerator())
             .RunGenerators(compilation)
             .GetRunResult();
     }
@@ -803,7 +795,7 @@ public partial class AugurTests
     private static string GeneratedDomain(string source)
     {
         CSharpGeneratorDriver
-            .Create(new AugurSourceGenerator())
+            .Create(new SourceGenerator())
             .RunGeneratorsAndUpdateCompilation(
                 CreateCompilation(source),
                 out var generatedCompilation,
@@ -850,7 +842,7 @@ public partial class AugurTests
             }
             """;
 
-        var driver = CSharpGeneratorDriver.Create(new AugurSourceGenerator());
+        var driver = CSharpGeneratorDriver.Create(new SourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(
             CreateCompilation(source),
             out var generatedCompilation,
