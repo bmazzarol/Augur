@@ -1,5 +1,3 @@
-using System;
-using System.Linq;
 using System.Text;
 using Firebreak;
 using Microsoft.CodeAnalysis;
@@ -275,23 +273,21 @@ internal static partial class Serializer
             // helpers thread it through nested items.
             var builder = new StringBuilder();
             RenderValue(builder, value, surface);
-            return Result.Ok(builder.ToString());
+            return builder.ToString();
         }
         catch (NotSupportedException ex)
         {
             // With a call site the failure names the method and the reason
             // there instead of printing the descriptor's raw format; without
             // one the reason stands alone, unlocated.
-            return Result.Err<string>(
-                origin is null
-                    ? GenerationError.Unlocated(Descriptors.SerializationFailed, ex.Message)
-                    : GenerationError.AtFormat(
-                        Descriptors.SerializationFailed,
-                        origin,
-                        methodName ?? string.Empty,
-                        ex.Message
-                    )
-            );
+            return origin is null
+                ? GenerationError.Unlocated(Descriptors.SerializationFailed, ex.Message)
+                : GenerationError.AtFormat(
+                    Descriptors.SerializationFailed,
+                    origin,
+                    methodName ?? string.Empty,
+                    ex.Message
+                );
         }
     }
 }

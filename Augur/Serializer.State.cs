@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Reflection;
 
 namespace Augur;
@@ -42,7 +40,7 @@ internal static partial class Serializer
     }
 
     // The declared instance state of a type, whatever its visibility.
-    private static readonly BindingFlags DeclaredStateBindingFlags =
+    private const BindingFlags DeclaredStateBindingFlags =
         BindingFlags.Instance
         | BindingFlags.Public
         | BindingFlags.NonPublic

@@ -1,16 +1,5 @@
-using System;
 using System.Globalization;
-using System.IO;
-using System.IO.Compression;
-using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
-using Augur;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using VerifyTests;
-using VerifyXunit;
-using Xunit;
 
 namespace Augur.Tests;
 
