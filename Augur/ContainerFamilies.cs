@@ -1,4 +1,3 @@
-
 namespace Augur;
 
 /// <summary>
