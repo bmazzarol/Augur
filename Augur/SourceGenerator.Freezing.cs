@@ -172,7 +172,10 @@ public sealed partial class SourceGenerator
                     "the wrapper has no call for this argument set"
                 )
             )
-            .FlatMap(c => InvokeCall(c, target, group))
+            // InvokeCall catches its own invocation failures, so the
+            // descriptor only guards the lookup before the try: a throw
+            // there is still the execution stage failing, AUGUR007.
+            .FlatMap(c => InvokeCall(c, target, group), Descriptors.ExecutionFailed)
             // FreezeValue refuses types and serializes the value; a throw
             // there is the serialization stage failing, AUGUR008.
             .FlatMap(
