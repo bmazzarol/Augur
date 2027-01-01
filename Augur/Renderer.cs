@@ -439,8 +439,10 @@ internal static partial class Renderer
     public static string MemberIndent(Target target) =>
         MemberIndent(target.ContainerNamespace, target.Chain);
 
-    public static string MemberIndent(string containerNamespace, EquatableArray<ContainerLevel> chain) =>
-        new string(' ', ((containerNamespace.Length > 0 ? 1 : 0) + chain.Count) * 4);
+    public static string MemberIndent(
+        string containerNamespace,
+        EquatableArray<ContainerLevel> chain
+    ) => new string(' ', ((containerNamespace.Length > 0 ? 1 : 0) + chain.Count) * 4);
 
     public static string MemberIndentOf(RewritePlan plan) =>
         MemberIndent(plan.ContainerNamespace, plan.Chain);
@@ -527,14 +529,8 @@ internal static partial class Renderer
     // The template-bound shapes: a call probe binds direct references, so the
     // rewrite template passes the plan and these open and close its container.
     public static void ContainerHeaderOf(StringBuilder builder, RewritePlan plan) =>
-        ContainerHeaderParts(
-            builder,
-            plan.ContainerNamespace,
-            plan.Chain,
-            plan.ContainerModifiers
-        );
+        ContainerHeaderParts(builder, plan.ContainerNamespace, plan.Chain, plan.ContainerModifiers);
 
     public static void ContainerFooterOf(StringBuilder builder, RewritePlan plan) =>
         ContainerFooterParts(builder, plan.ContainerNamespace, plan.Chain);
-
 }

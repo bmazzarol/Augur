@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Immutable;
-using System.Reflection;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using Firebreak;
 using Microsoft.CodeAnalysis;
@@ -10,6 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Augur;
+
 #region Records
 
 /// <summary>
@@ -84,7 +85,6 @@ public sealed partial class SourceGenerator
 {
     private static readonly string IterableFullName = "System.Collections.IEnumerable";
 
-
     #region Transforms
 
     private static RewriteStub? ToRewriteStub(GeneratorAttributeSyntaxContext context)
@@ -101,17 +101,18 @@ public sealed partial class SourceGenerator
             return null;
         }
 
-        var attribute = context.Attributes.FirstOrDefault(
-            candidate => IsCompileTimeRewriteAttributeType(candidate.AttributeClass)
+        var attribute = context.Attributes.FirstOrDefault(candidate =>
+            IsCompileTimeRewriteAttributeType(candidate.AttributeClass)
         );
         if (attribute is null)
         {
             return null;
         }
 
-        var trigger = attribute.ConstructorArguments.Length == 1
-            ? attribute.ConstructorArguments[0].Value as string ?? string.Empty
-            : string.Empty;
+        var trigger =
+            attribute.ConstructorArguments.Length == 1
+                ? attribute.ConstructorArguments[0].Value as string ?? string.Empty
+                : string.Empty;
 
         return new RewriteStub(
             MethodKey(method),
@@ -175,7 +176,8 @@ public sealed partial class SourceGenerator
     )
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
-        var method = context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol
+        var method =
+            context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol
             as IMethodSymbol;
         if (method is null || !HasRewriteStubFirstParameter(method))
         {
@@ -195,7 +197,8 @@ public sealed partial class SourceGenerator
     private static bool HasRewriteStubFirstParameter(IMethodSymbol method)
     {
         return method.Parameters.Length > 0
-            && method.Parameters[0]
+            && method
+                .Parameters[0]
                 .GetAttributes()
                 .Any(attribute => IsCompileTimeRewriteAttributeType(attribute.AttributeClass));
     }
@@ -215,7 +218,6 @@ public sealed partial class SourceGenerator
         var operations = new List<RewriteOperation>();
         var plans = new List<RewritePlan>();
         var errors = new List<GenerationError>();
-
 
         foreach (var candidate in stubs)
         {
@@ -274,9 +276,7 @@ public sealed partial class SourceGenerator
             // stub unfolds into statements, a value-returning stub into
             // expressions. A mismatch has no call-site shape to unfold into.
             var paired =
-                shape == RewriteShape.Statements
-                    ? stub.StubReturnsVoid
-                    : !stub.StubReturnsVoid;
+                shape == RewriteShape.Statements ? stub.StubReturnsVoid : !stub.StubReturnsVoid;
             if (!paired)
             {
                 errors.Add(
@@ -349,10 +349,9 @@ public sealed partial class SourceGenerator
     )
     {
         return calls
-            .Where(
-                call =>
-                    call is RewriteCall value
-                    && string.Equals(value.StubKey, stub.StubKey, StringComparison.Ordinal)
+            .Where(call =>
+                call is RewriteCall value
+                && string.Equals(value.StubKey, stub.StubKey, StringComparison.Ordinal)
             )
             .Select(static call => call!.Value)
             .ToList();
@@ -388,9 +387,15 @@ public sealed partial class SourceGenerator
             errors.Add(Broken("the attribute is not on the stub's first parameter"));
         }
 
-        if (stub.ParameterCount < 2)
+        if (stub.ParameterCount != 2)
         {
-            errors.Add(Broken("the stub declares no template parameter"));
+            errors.Add(
+                Broken(
+                    stub.ParameterCount < 2
+                        ? "the stub declares no template parameter"
+                        : "the stub declares a middle parameter the rewrite cannot forward"
+                )
+            );
         }
 
         if (stub.TriggerName.Length == 0)
@@ -413,15 +418,10 @@ public sealed partial class SourceGenerator
             : Result.Err<ImmutableArray<GenerationError>>(errors);
     }
 
-    private static IMethodSymbol? FindTrigger(
-        RewriteStub stub,
-        CancellationToken cancellationToken
-    )
+    private static IMethodSymbol? FindTrigger(RewriteStub stub, CancellationToken cancellationToken)
     {
         foreach (
-            var member in stub.ContainerType
-                .GetMembers(stub.TriggerName)
-                .OfType<IMethodSymbol>()
+            var member in stub.ContainerType.GetMembers(stub.TriggerName).OfType<IMethodSymbol>()
         )
         {
             if (
@@ -481,8 +481,8 @@ public sealed partial class SourceGenerator
 
         var tree = call.Tree;
         var model = compilation.GetSemanticModel(tree);
-        var node = tree.GetRoot(cancellationToken).FindNode(call.Span)
-            as InvocationExpressionSyntax;
+        var node =
+            tree.GetRoot(cancellationToken).FindNode(call.Span) as InvocationExpressionSyntax;
         if (node is null)
         {
             return Result.Err<RewriteOperation>(
@@ -586,16 +586,6 @@ public sealed partial class SourceGenerator
                         Descriptors.RewriteContainingShape,
                         node,
                         "a statement rewrite must be the whole statement of a block-bodied method"
-                    )
-                );
-            }
-            else if (containing.Body is null)
-            {
-                errors.Add(
-                    GenerationError.AtFormat(
-                        Descriptors.RewriteContainingShape,
-                        node,
-                        "the containing method has no body"
                     )
                 );
             }
@@ -722,17 +712,13 @@ public sealed partial class SourceGenerator
 
         var entriesBySource = evaluated.Unwrap();
 
-        var working = containing;
-        foreach (var operation in operations)
-        {
-            working = ApplyReplacement(
-                compilation,
-                working,
-                operation,
-                entriesBySource[operation.DomainIndex],
-                errors
-            );
-        }
+        var working = ApplyReplacements(
+            compilation,
+            containing,
+            operations,
+            entriesBySource,
+            errors
+        );
 
         // The carrier re-declares the containing method under a distinct name:
         // a same-name interceptor does not merge (CS0111), and the rename is
@@ -743,8 +729,8 @@ public sealed partial class SourceGenerator
         var rendered = member.ToFullString();
 
         var model = compilation.GetSemanticModel(containing.SyntaxTree);
-        var containingSymbol = model.GetDeclaredSymbol(containing, cancellationToken)
-            as IMethodSymbol;
+        var containingSymbol =
+            model.GetDeclaredSymbol(containing, cancellationToken) as IMethodSymbol;
         var interceptAttributes = ContainingCallSiteAttributes(
             compilation,
             containingSymbol,
@@ -788,14 +774,14 @@ public sealed partial class SourceGenerator
         // because the interceptor attribute matches call sites by file.
         var fileText = Renderer.Render(plan, ImmutableArray<string>.Empty);
         var foldTree = CSharpSyntaxTree
-            .ParseText(
-                fileText,
-                (CSharpParseOptions)containing.SyntaxTree.Options
-            )
+            .ParseText(fileText, (CSharpParseOptions)containing.SyntaxTree.Options)
             .WithFilePath(hintName);
         var folded = FoldInvocations(compilation, foldTree, cancellationToken);
 
-        return plan with { Folded = folded };
+        return plan with
+        {
+            Folded = folded,
+        };
     }
 
     private static string ContainerNamespaceOf(MethodDeclarationSyntax method)
@@ -874,7 +860,8 @@ public sealed partial class SourceGenerator
                 Descriptors.RewriteEmitFailed
             )
             .FlatMap(
-                wrapperType => EvaluateCalls(wrapperType, domainSources, stubMethodName, locationNode, errors),
+                wrapperType =>
+                    EvaluateCalls(wrapperType, domainSources, stubMethodName, locationNode, errors),
                 Descriptors.RewriteDomainNotIterable
             );
     }
@@ -899,9 +886,7 @@ public sealed partial class SourceGenerator
 
         for (var index = 0; index < domainSources.Length; index++)
         {
-            var call = wrapperType.GetMethod(
-                "Call" + index.ToString(CultureInfo.InvariantCulture)
-            );
+            var call = wrapperType.GetMethod("Call" + index.ToString(CultureInfo.InvariantCulture));
             if (call is null)
             {
                 errors.Add(
@@ -921,9 +906,7 @@ public sealed partial class SourceGenerator
             }
             catch (TargetInvocationException ex)
             {
-                errors.Add(
-                    IterationFailure(ex.InnerException?.Message ?? ex.Message)
-                );
+                errors.Add(IterationFailure(ex.InnerException?.Message ?? ex.Message));
                 continue;
             }
             catch (Exception ex)
@@ -987,9 +970,105 @@ public sealed partial class SourceGenerator
 
     #region Substitution and re-emit
 
-    private static MethodDeclarationSyntax ApplyReplacement(
+    /// <summary>
+    /// One operation's unfolded result: the statements that replace its
+    /// statement, or the collection expression that replaces its call.
+    /// </summary>
+    private readonly record struct RewriteReplacement(
+        RewriteOperation Operation,
+        ImmutableArray<StatementSyntax> Statements,
+        ExpressionSyntax? Collection
+    );
+
+    // One pass over the body, so no splice shifts a position or rebuilds a
+    // subtree another operation still targets: every rewrite in the method
+    // lands together in the single re-emitted carrier.
+    private static MethodDeclarationSyntax ApplyReplacements(
         Compilation compilation,
         MethodDeclarationSyntax working,
+        List<RewriteOperation> operations,
+        ImmutableArray<ImmutableArray<string>> entriesBySource,
+        List<GenerationError> errors
+    )
+    {
+        var replacements = new List<RewriteReplacement>();
+        foreach (var operation in operations)
+        {
+            var replacement = BuildReplacement(
+                compilation,
+                operation,
+                entriesBySource[operation.DomainIndex],
+                errors
+            );
+            if (replacement is not null)
+            {
+                replacements.Add(replacement.Value);
+            }
+        }
+
+        if (working.Body is BlockSyntax body)
+        {
+            var statementReplacements =
+                new Dictionary<StatementSyntax, ImmutableArray<StatementSyntax>>();
+            var collections =
+                new List<(InvocationExpressionSyntax Invocation, ExpressionSyntax Collection)>();
+            foreach (var replacement in replacements)
+            {
+                if (replacement.Operation.Shape == RewriteShape.Statements)
+                {
+                    statementReplacements[replacement.Operation.ContainingStatement!] =
+                        replacement.Statements;
+                }
+                else
+                {
+                    collections.Add((replacement.Operation.Invocation, replacement.Collection!));
+                }
+            }
+
+            var newStatements = new List<StatementSyntax>();
+            foreach (var statement in body.Statements)
+            {
+                if (statementReplacements.TryGetValue(statement, out var statements))
+                {
+                    newStatements.AddRange(statements);
+                    continue;
+                }
+
+                var revised = statement;
+                foreach (var (invocation, collection) in collections)
+                {
+                    if (ContainsNode(revised, invocation))
+                    {
+                        revised = revised.ReplaceNode(invocation, collection);
+                    }
+                }
+
+                newStatements.Add(revised);
+            }
+
+            return working.WithBody(
+                SyntaxFactory.Block(newStatements).WithLeadingTrivia(body.GetLeadingTrivia())
+            );
+        }
+
+        // An expression-bodied method carries expression replacements only,
+        // and with no splice in play identity replacement is safe in any order
+        foreach (var replacement in replacements)
+        {
+            working = working.ReplaceNode(
+                replacement.Operation.Invocation,
+                replacement.Collection!
+            );
+        }
+
+        return working;
+    }
+
+    private static bool ContainsNode(SyntaxNode root, SyntaxNode node) =>
+        root.DescendantNodesAndSelf().Any(candidate => ReferenceEquals(candidate, node));
+
+    private static RewriteReplacement? BuildReplacement(
+        Compilation compilation,
         RewriteOperation operation,
         ImmutableArray<string> entries,
         List<GenerationError> errors
@@ -1010,7 +1089,7 @@ public sealed partial class SourceGenerator
                     "the template lambda does not take exactly one parameter"
                 )
             );
-            return working;
+            return null;
         }
 
         // One substituted copy of the template per frozen value.
@@ -1020,7 +1099,7 @@ public sealed partial class SourceGenerator
             var literal = ParseElement(entry, operation.Invocation, errors);
             if (literal is null)
             {
-                return working;
+                return null;
             }
 
             literals.Add(literal);
@@ -1062,32 +1141,19 @@ public sealed partial class SourceGenerator
                 }
             }
 
-            // The replacement statements inherit the replaced statement's
-            // trivia, or the indentation and blank lines collapse at the splice.
-            statements[0] = statements[0].WithLeadingTrivia(
-                operation.ContainingStatement!.GetLeadingTrivia()
-            );
-            statements[statements.Count - 1] = statements[statements.Count - 1].WithTrailingTrivia(
-                operation.ContainingStatement.GetTrailingTrivia()
-            );
-
-            var body = working.Body!;
-            var newStatements = new List<StatementSyntax>();
-            foreach (var statement in body.Statements)
+            if (statements.Count == 0)
             {
-                if (statement.Span == operation.ContainingStatement!.Span)
-                {
-                    newStatements.AddRange(statements);
-                }
-                else
-                {
-                    newStatements.Add(statement);
-                }
+                return new RewriteReplacement(operation, statements.ToImmutableArray(), null);
             }
 
-            return working.WithBody(
-                SyntaxFactory.Block(newStatements).WithLeadingTrivia(body.GetLeadingTrivia())
-            );
+            // The replacement statements inherit the replaced statement's
+            // trivia, or the indentation and blank lines collapse at the splice.
+            statements[0] = statements[0]
+                .WithLeadingTrivia(operation.ContainingStatement!.GetLeadingTrivia());
+            statements[statements.Count - 1] = statements[statements.Count - 1]
+                .WithTrailingTrivia(operation.ContainingStatement.GetTrailingTrivia());
+
+            return new RewriteReplacement(operation, statements.ToImmutableArray(), null);
         }
 
         var elementList = new SeparatedSyntaxList<CollectionElementSyntax>();
@@ -1111,7 +1177,7 @@ public sealed partial class SourceGenerator
             .WithLeadingTrivia(operation.Invocation.GetLeadingTrivia())
             .WithTrailingTrivia(operation.Invocation.GetTrailingTrivia());
 
-        return working.ReplaceNode(operation.Invocation, collection);
+        return new RewriteReplacement(operation, ImmutableArray<StatementSyntax>.Empty, collection);
     }
 
     private static string? TemplateParameterName(LambdaExpressionSyntax lambda) =>
@@ -1119,8 +1185,11 @@ public sealed partial class SourceGenerator
         {
             SimpleLambdaExpressionSyntax simple => simple.Parameter.Identifier.Text,
             ParenthesizedLambdaExpressionSyntax parenthesized
-                when parenthesized.ParameterList.Parameters.Count == 1 =>
-                parenthesized.ParameterList.Parameters[0].Identifier.Text,
+                when parenthesized.ParameterList.Parameters.Count == 1 => parenthesized
+                .ParameterList
+                .Parameters[0]
+                .Identifier
+                .Text,
             _ => null,
         };
 
@@ -1132,8 +1201,9 @@ public sealed partial class SourceGenerator
         {
             SimpleLambdaExpressionSyntax simple => model.GetSymbolInfo(simple.Parameter).Symbol,
             ParenthesizedLambdaExpressionSyntax parenthesized
-                when parenthesized.ParameterList.Parameters.Count == 1 =>
-                model.GetSymbolInfo(parenthesized.ParameterList.Parameters[0]).Symbol,
+                when parenthesized.ParameterList.Parameters.Count == 1 => model
+                .GetSymbolInfo(parenthesized.ParameterList.Parameters[0])
+                .Symbol,
             _ => null,
         };
 
@@ -1197,16 +1267,13 @@ public sealed partial class SourceGenerator
 
         public override SyntaxNode VisitIdentifierName(IdentifierNameSyntax node)
         {
-            var matches =
-                parameterSymbol is not null
-                    ? SymbolEqualityComparer.Default.Equals(
-                        model.GetSymbolInfo(node).Symbol,
-                        parameterSymbol
-                    )
-                    : string.Equals(node.Identifier.Text, parameterName, StringComparison.Ordinal);
-            return matches
-                ? literal.WithTriviaFrom(node)
-                : base.VisitIdentifierName(node) ?? node;
+            var matches = parameterSymbol is not null
+                ? SymbolEqualityComparer.Default.Equals(
+                    model.GetSymbolInfo(node).Symbol,
+                    parameterSymbol
+                )
+                : string.Equals(node.Identifier.Text, parameterName, StringComparison.Ordinal);
+            return matches ? literal.WithTriviaFrom(node) : base.VisitIdentifierName(node) ?? node;
         }
     }
 
@@ -1232,8 +1299,7 @@ public sealed partial class SourceGenerator
                 .OfType<InvocationExpressionSyntax>()
         )
         {
-            var method = model.GetSymbolInfo(invocation, cancellationToken).Symbol
-                as IMethodSymbol;
+            var method = model.GetSymbolInfo(invocation, cancellationToken).Symbol as IMethodSymbol;
             if (method is null || !HasCompileTimeAttribute(method))
             {
                 continue;
@@ -1244,7 +1310,11 @@ public sealed partial class SourceGenerator
                 model,
                 cancellationToken
             );
-            var (intercepts, notInterceptable) = ReadIntercepts(invocation, model, cancellationToken);
+            var (intercepts, notInterceptable) = ReadIntercepts(
+                invocation,
+                model,
+                cancellationToken
+            );
             folded.Add(
                 new Invocation(
                     MethodKey(method),
@@ -1280,8 +1350,7 @@ public sealed partial class SourceGenerator
         {
             var model = compilation.GetSemanticModel(tree);
             foreach (
-                var invocation in tree
-                    .GetRoot(cancellationToken)
+                var invocation in tree.GetRoot(cancellationToken)
                     .DescendantNodes()
                     .OfType<InvocationExpressionSyntax>()
             )
@@ -1289,14 +1358,11 @@ public sealed partial class SourceGenerator
                 // The call site binds the reduced symbol (Run<int>); the carrier
                 // re-declares the open method. The original definition is the
                 // identity both sides share.
-                var symbol = model.GetSymbolInfo(invocation, cancellationToken).Symbol
-                    as IMethodSymbol;
+                var symbol =
+                    model.GetSymbolInfo(invocation, cancellationToken).Symbol as IMethodSymbol;
                 if (
                     symbol is null
-                    || !SymbolEqualityComparer.Default.Equals(
-                        symbol.OriginalDefinition,
-                        containing
-                    )
+                    || !SymbolEqualityComparer.Default.Equals(symbol.OriginalDefinition, containing)
                 )
                 {
                     continue;
@@ -1321,12 +1387,19 @@ public sealed partial class SourceGenerator
         return attributes.ToImmutableArray();
     }
 
+    // Global usings belong to the whole compilation, so the generated files
+    // see them without a copy; copying them would duplicate the declaration.
     private static ImmutableArray<string> CollectUsings(SyntaxTree tree)
     {
         var root = (CompilationUnitSyntax)tree.GetRoot();
         var usings = new List<string>();
         foreach (var usingDirective in root.Usings)
         {
+            if (IsGlobalUsing(usingDirective))
+            {
+                continue;
+            }
+
             usings.Add(usingDirective.ToString());
         }
 
@@ -1336,6 +1409,11 @@ public sealed partial class SourceGenerator
             {
                 foreach (var usingDirective in block.Usings)
                 {
+                    if (IsGlobalUsing(usingDirective))
+                    {
+                        continue;
+                    }
+
                     usings.Add(usingDirective.ToString());
                 }
             }
@@ -1343,6 +1421,9 @@ public sealed partial class SourceGenerator
 
         return usings.ToImmutableArray();
     }
+
+    private static bool IsGlobalUsing(UsingDirectiveSyntax usingDirective) =>
+        !usingDirective.GlobalKeyword.IsKind(SyntaxKind.None);
 
     private static void RenderRewrites(
         SourceProductionContext context,

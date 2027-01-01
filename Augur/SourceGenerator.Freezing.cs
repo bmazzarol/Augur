@@ -103,7 +103,9 @@ public sealed partial class SourceGenerator
 
         if (!emitResult.Success)
         {
-            return Result.Err<Type>(EmitFailure(emitResult.Diagnostics, attributeNode, emitFailed, methodName));
+            return Result.Err<Type>(
+                EmitFailure(emitResult.Diagnostics, attributeNode, emitFailed, methodName)
+            );
         }
 
         return LoadWrapper(peStream, wrapperTypeName, attributeNode, methodName, emitFailed);
@@ -145,11 +147,7 @@ public sealed partial class SourceGenerator
 
         return Result.From(
             wrapperType,
-            GenerationError.AtFormat(
-                emitFailed,
-                attributeNode,
-                methodName
-            )
+            GenerationError.AtFormat(emitFailed, attributeNode, methodName)
         );
     }
 

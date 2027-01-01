@@ -580,8 +580,5 @@ namespace System.Runtime.CompilerServices
     private static string ReceiverKey(
         string containerNamespace,
         EquatableArray<ContainerLevel> chain
-    ) =>
-        containerNamespace
-        + "|"
-        + string.Join(".", chain.Select(level => level.Name));
+    ) => containerNamespace + "|" + string.Join(".", chain.Select(level => level.Name));
 }

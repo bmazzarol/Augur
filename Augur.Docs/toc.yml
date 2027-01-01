@@ -7,6 +7,8 @@ items:
     href: articles/how-it-works.md
   - name: Interceptors
     href: articles/interceptors.md
+  - name: Compile-time rewriting
+    href: articles/compile-time-rewriting.md
   - name: Diagnostics
     href: rules/
   - name: Limitations

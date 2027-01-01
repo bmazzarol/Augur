@@ -10,7 +10,7 @@ namespace Cases
         private static readonly int Offset_compileTime_0 = 10;
 
         [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "XOJ7TkBx3bbo0I5Qq52XKOkBAAA=")]
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "ZKwGqr64XFbKyEeYohzO3nYBAABQcm9ncmFtLlJ1bl9SZXdyaXRlMC5SZXdyaXRlLmcuY3M=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "BTQ5V1QPgvFKtOP9+FcP0HcBAABQcm9ncmFtLlJ1bl9SZXdyaXRlMC5SZXdyaXRlLmcuY3M=")]
         public static int Offset_CompileTime0()
         {
             return Offset_compileTime_0;

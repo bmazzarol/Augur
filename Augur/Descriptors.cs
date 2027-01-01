@@ -297,16 +297,15 @@ internal static class Descriptors
     /// frozen method call or a frozen field, or the frozen value is not
     /// iterable.
     /// </summary>
-    public static readonly DiagnosticDescriptor RewriteDomainNotIterable =
-        new DiagnosticDescriptor(
-            "AUGUR028",
-            "The rewrite domain is not iterable",
-            "[CompileTimeRewrite] stub '{0}' cannot unfold this call site: {1}. The first parameter must be a collection type, the domain argument must be a zero-argument [CompileTime] method call or a static readonly field, and the frozen value must be iterable.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true,
-            description: "A rewrite unfolds one template application per value in a frozen domain. The domain is the stub's first parameter: its call site argument must be a frozen method call or field whose value Augur can iterate in the compiler."
-        );
+    public static readonly DiagnosticDescriptor RewriteDomainNotIterable = new DiagnosticDescriptor(
+        "AUGUR028",
+        "The rewrite domain is not iterable",
+        "[CompileTimeRewrite] stub '{0}' cannot unfold this call site: {1}. The first parameter must be a collection type, the domain argument must be a zero-argument [CompileTime] method call or a static readonly field, and the frozen value must be iterable.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A rewrite unfolds one template application per value in a frozen domain. The domain is the stub's first parameter: its call site argument must be a frozen method call or field whose value Augur can iterate in the compiler."
+    );
 
     /// <summary>
     /// The template side of a rewrite call cannot be cloned: the stub's template
@@ -328,16 +327,15 @@ internal static class Descriptors
     /// body: a statement rewrite outside a statement position, or a method whose
     /// shape cannot hold the unrolled statements.
     /// </summary>
-    public static readonly DiagnosticDescriptor RewriteContainingShape =
-        new DiagnosticDescriptor(
-            "AUGUR030",
-            "The containing method cannot carry the rewrite",
-            "[CompileTimeRewrite] stub '{0}' cannot rewrite its containing method '{1}': {2}. A statement rewrite replaces the call's whole statement, so the call must be the statement; an expression-bodied method carries the expression rewrite only.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true,
-            description: "The rewritten body is the containing method re-emitted with the call replaced. A statement rewrite swaps the call's statement for the unrolled statements, so the call must sit in a statement position; an expression-bodied method can only carry an expression rewrite."
-        );
+    public static readonly DiagnosticDescriptor RewriteContainingShape = new DiagnosticDescriptor(
+        "AUGUR030",
+        "The containing method cannot carry the rewrite",
+        "[CompileTimeRewrite] stub '{0}' cannot rewrite its containing method '{1}': {2}. A statement rewrite replaces the call's whole statement, so the call must be the statement; an expression-bodied method carries the expression rewrite only.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The rewritten body is the containing method re-emitted with the call replaced. A statement rewrite swaps the call's statement for the unrolled statements, so the call must sit in a statement position; an expression-bodied method can only carry an expression rewrite."
+    );
 
     /// <summary>
     /// The compile-time evaluation of a rewrite domain did not compile, the same
@@ -357,14 +355,13 @@ internal static class Descriptors
     /// An attributed stub that is never called has nothing to rewrite, and the
     /// attribute is doing nothing without saying so.
     /// </summary>
-    public static readonly DiagnosticDescriptor RewriteStubHasNoCallSite =
-        new DiagnosticDescriptor(
-            "AUGUR032",
-            "The rewrite stub has no call site",
-            "[CompileTimeRewrite] stub '{0}' is never called, so nothing is rewritten from it. Drop the stub and its trigger, or call it.",
-            Category,
-            DiagnosticSeverity.Warning,
-            isEnabledByDefault: true,
-            description: "A rewrite unfolds the call sites of its stub. With no call site, the stub and its trigger carry no effect."
-        );
+    public static readonly DiagnosticDescriptor RewriteStubHasNoCallSite = new DiagnosticDescriptor(
+        "AUGUR032",
+        "The rewrite stub has no call site",
+        "[CompileTimeRewrite] stub '{0}' is never called, so nothing is rewritten from it. Drop the stub and its trigger, or call it.",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A rewrite unfolds the call sites of its stub. With no call site, the stub and its trigger carry no effect."
+    );
 }
