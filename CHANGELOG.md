@@ -6,6 +6,18 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
+* Parse contracts freeze. A `[CompileTime]` method returning a type that
+  round-trips through a parse contract is frozen through that contract: a type
+  carrying a static `Parse(string)` - `Guid`, `IntPtr`, `UIntPtr`, `Half`,
+  `Int128`, `UInt128`, `BigInteger`, `NFloat`, `Version` - freezes as
+  `T.Parse("...")`, and a type whose only parse path is the contract's UTF-8
+  bytes - `Rune` - freezes as a call to a parse helper the generated code
+  carries, because a static abstract interface member can only be accessed on
+  a type parameter. Every value is probed before its literal is written: a
+  value that does not round-trip - `NFloat` infinity - is refused by
+  `AUGUR008` instead of mis-rendered. The date and time types keep their
+  bespoke tick literals, and a struct with a parse-contract member - a `Guid`
+  field - now freezes through the member's own literal.
 * Interceptors are partial parts of the receiver's own type. The generated
   interceptor used to be a private static class in a central `Augur.Interceptors`
   namespace, opted in by the package's `build/Augur.props`; it is now a `partial`

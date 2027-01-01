@@ -119,6 +119,11 @@ Return values must be writable back into C# source as literals:
 - `DateTime` and `TimeSpan`, emitted from their tick count so every digit
   round-trips
 - `DateOnly`, `TimeOnly` and `DateTimeOffset`
+- `Guid`, `IntPtr`, `UIntPtr`, `Half`, `Int128`, `UInt128`, `BigInteger`,
+  `NFloat` and `Version`, frozen through their `Parse(string)`; and `Rune`,
+  whose only parse path is the contract's UTF-8 bytes, frozen through a parse
+  helper the generated code carries. Every value is probed before its literal
+  is written, and one that does not round-trip is refused by `AUGUR008`
 - nullable primitives, strings and enums
 - `List<T>`, `IList<T>`, `IEnumerable<T>` and collections of the types above
 - `Dictionary<TKey, TValue>` where both types are supported

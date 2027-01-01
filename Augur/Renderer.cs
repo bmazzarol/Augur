@@ -38,7 +38,8 @@ internal readonly record struct Target(
     string ContainerFullyQualifiedName,
     string ContainerModifiers,
     EquatableArray<ContainerLevel> Chain,
-    bool InstanceConstructible
+    bool InstanceConstructible,
+    bool UsesUtf8Contract
 );
 
 /// <summary>
@@ -172,10 +173,14 @@ internal readonly record struct ArgumentGroup(
 /// </summary>
 internal static partial class Renderer
 {
-    public static string Render(Target target, ImmutableArray<ComputedValue> values)
+    public static string Render(
+        Target target,
+        ImmutableArray<ComputedValue> values,
+        bool carriesUtf8Helper
+    )
     {
         var builder = new StringBuilder();
-        builder.RenderInterceptorFile(target, values);
+        builder.RenderInterceptorFile(target, values, carriesUtf8Helper);
         return builder.ToString();
     }
 
@@ -183,8 +188,42 @@ internal static partial class Renderer
     private static partial void RenderInterceptorFile(
         this StringBuilder builder,
         Target target,
-        ImmutableArray<ComputedValue> values
+        ImmutableArray<ComputedValue> values,
+        bool carriesUtf8Helper
     );
+
+    // The byte form names the helper below, which the receiver's own part
+    // carries: a static abstract interface member can only be accessed on a
+    // type parameter (CS8926), so a value whose only parse path is the
+    // contract's UTF-8 bytes - Rune - has no literal the receiver could name
+    // without one. Exactly one file per receiver declares it: two targets on
+    // one receiver would each declare the member into the same partial part,
+    // and the duplicate would not merge. The carrier is decided once, over
+    // every target, before the file is rendered.
+    public static void RenderUtf8Helper(
+        StringBuilder builder,
+        Target target,
+        bool carriesUtf8Helper
+    )
+    {
+        if (!carriesUtf8Helper)
+        {
+            return;
+        }
+
+        builder.AppendLine();
+        builder.Append(MemberIndent(target));
+        builder
+            .Append("private static TRune ")
+            .Append(Serializer.Utf8HelperName)
+            .AppendLine("<TRune>(string text)")
+            .Append(MemberIndent(target))
+            .AppendLine("    where TRune : global::System.IUtf8SpanParsable<TRune>")
+            .Append(MemberIndent(target))
+            .AppendLine(
+                "    => TRune.Parse(global::System.Text.Encoding.UTF8.GetBytes(text), null);"
+            );
+    }
 
     private static void SwitchInput(StringBuilder builder, Target target)
     {

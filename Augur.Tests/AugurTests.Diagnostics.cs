@@ -236,7 +236,7 @@ public partial class AugurTests
             public struct Point
             {
                 public int X;
-                public Guid Id;
+                public object Id;
             }
 
             namespace Cases
@@ -1253,5 +1253,54 @@ public partial class AugurTests
         var run = RunGenerator(source);
         await Verify(run).WithoutInjectedAttribute();
         Assert.Equal("3", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "A value that does not round-trip is refused with AUGUR008")]
+    public void Case125()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+            using System.Runtime.InteropServices;
+
+            namespace Cases
+            {
+                public static partial class Signals
+                {
+                    [CompileTime]
+                    public static NFloat Signal() => NFloat.PositiveInfinity;
+                }
+            }
+
+            public class Program
+            {
+                public static void Main()
+                {
+                    Console.WriteLine(Signals.Signal());
+                }
+            }
+            """;
+
+        // NFloat's Parse reads the current culture's infinity symbol: pin the
+        // culture (Case39 explains) so the probe refuses on any machine - CI
+        // runs the invariant culture, where "Infinity" would parse.
+        var previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("en-US");
+        try
+        {
+            var diagnostics = RunGenerator(source).Diagnostics;
+            var diagnostic = Assert.Single(
+                diagnostics.Where(d => string.Equals(d.Id, "AUGUR008", StringComparison.Ordinal))
+            );
+
+            // The method name and the round-trip reason reach the build output.
+            var message = diagnostic.GetMessage();
+            Assert.Contains("Signal", message, StringComparison.Ordinal);
+            Assert.Contains("does not round-trip through Parse", message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 }

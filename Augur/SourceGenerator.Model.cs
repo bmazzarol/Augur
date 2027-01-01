@@ -104,8 +104,51 @@ public sealed partial class SourceGenerator
             fullyQualifiedType,
             ContainerModifiersOf(method),
             ContainerChain(method),
-            InstanceConstructible(symbol, containingType)
+            InstanceConstructible(symbol, containingType),
+            UsesUtf8Contract(symbol.ReturnType)
         );
+    }
+
+    // The byte form is the literal for a return type whose only parse path
+    // is the contract's UTF-8 bytes: it implements IUtf8SpanParsable<TSelf>
+    // and carries no static Parse(string) the string form could name. The
+    // flag rides on the target so the emitter knows which receiver's file
+    // carries the generated helper.
+    private static bool UsesUtf8Contract(ITypeSymbol returnType)
+    {
+        return (
+                returnType.AllInterfaces.Any(static iface =>
+                    iface is INamedTypeSymbol named
+                    && string.Equals(
+                        DefinitionName(named),
+                        "System.IUtf8SpanParsable`1",
+                        StringComparison.Ordinal
+                    )
+                )
+            ) && !HasStaticParseString(returnType);
+    }
+
+    private static bool HasStaticParseString(ITypeSymbol type)
+    {
+        foreach (var member in type.GetMembers("Parse"))
+        {
+            if (
+                member
+                    is IMethodSymbol
+                    {
+                        MethodKind: MethodKind.Ordinary,
+                        IsStatic: true,
+                        Parameters: var parameters
+                    }
+                && parameters.Length == 1
+                && parameters[0].Type.SpecialType == SpecialType.System_String
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static EquatableArray<ContainerLevel> ContainerChain(MethodDeclarationSyntax method)

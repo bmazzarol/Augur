@@ -346,7 +346,58 @@ namespace System.Runtime.CompilerServices
         }
 
         var hintName = HintName(target, targets);
-        var source = Result.Ok(Renderer.Render(target, execution.Unwrap()));
+        var values = execution.Unwrap();
+        var source = Result.Ok(
+            Renderer.Render(target, values, CarriesUtf8Helper(target, values, targets))
+        );
         context.AddSourceOrReport(hintNames, hintName, source, target.AttributeNode);
     }
+
+    // The byte-form literal names the generated helper, and two targets on
+    // one receiver would each declare it into the receiver's partial part -
+    // a duplicate member that does not merge. Exactly one file per receiver
+    // carries it: the first target whose return type declares the byte
+    // contract, or this target when no declared candidate exists but its
+    // values used the helper through a nested member.
+    private static bool CarriesUtf8Helper(
+        Target target,
+        ImmutableArray<ComputedValue> values,
+        ImmutableArray<Target?> targets
+    )
+    {
+        if (
+            !values.Any(value =>
+                value.Serialized.Contains(Serializer.Utf8HelperName, StringComparison.Ordinal)
+                || value.Entries.Any(entry =>
+                    entry.Contains(Serializer.Utf8HelperName, StringComparison.Ordinal)
+                )
+            )
+        )
+        {
+            return false;
+        }
+
+        foreach (var other in targets)
+        {
+            if (other is not Target sibling || !SameReceiver(sibling, target))
+            {
+                continue;
+            }
+
+            if (sibling.UsesUtf8Contract)
+            {
+                return string.Equals(sibling.MethodKey, target.MethodKey, StringComparison.Ordinal);
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SameReceiver(Target left, Target right) =>
+        string.Equals(left.ContainerNamespace, right.ContainerNamespace, StringComparison.Ordinal)
+        && string.Equals(
+            left.ContainerFullyQualifiedName,
+            right.ContainerFullyQualifiedName,
+            StringComparison.Ordinal
+        );
 }
