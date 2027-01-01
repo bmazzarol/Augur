@@ -490,7 +490,7 @@ public sealed partial class SourceGenerator
                 {
                     GenerationError.AtFormat(
                         Descriptors.RewriteNoTemplate,
-                        tree.GetRoot().FindNode(call.Span),
+                        tree.GetRoot(cancellationToken).FindNode(call.Span),
                         "the call site could not be found in its tree"
                     ),
                 }
@@ -762,7 +762,7 @@ public sealed partial class SourceGenerator
             memberName,
             rendered,
             interceptAttributes.ToImmutableArray(),
-            CollectUsings(containing.SyntaxTree),
+            CollectUsings(containing.SyntaxTree, cancellationToken),
             ImmutableArray<Invocation>.Empty,
             helperNames.ToImmutableArray(),
             containing
@@ -774,7 +774,11 @@ public sealed partial class SourceGenerator
         // because the interceptor attribute matches call sites by file.
         var fileText = Renderer.Render(plan, ImmutableArray<string>.Empty);
         var foldTree = CSharpSyntaxTree
-            .ParseText(fileText, (CSharpParseOptions)containing.SyntaxTree.Options)
+            .ParseText(
+                fileText,
+                (CSharpParseOptions)containing.SyntaxTree.Options,
+                cancellationToken: cancellationToken
+            )
             .WithFilePath(hintName);
         var folded = FoldInvocations(compilation, foldTree, cancellationToken);
 
@@ -1389,9 +1393,12 @@ public sealed partial class SourceGenerator
 
     // Global usings belong to the whole compilation, so the generated files
     // see them without a copy; copying them would duplicate the declaration.
-    private static ImmutableArray<string> CollectUsings(SyntaxTree tree)
+    private static ImmutableArray<string> CollectUsings(
+        SyntaxTree tree,
+        CancellationToken cancellationToken
+    )
     {
-        var root = (CompilationUnitSyntax)tree.GetRoot();
+        var root = (CompilationUnitSyntax)tree.GetRoot(cancellationToken);
         var usings = new List<string>();
         foreach (var usingDirective in root.Usings)
         {
