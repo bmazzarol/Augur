@@ -105,7 +105,8 @@ public sealed partial class SourceGenerator
             ContainerModifiersOf(method),
             ContainerChain(method),
             InstanceConstructible(symbol, containingType),
-            UsesUtf8Contract(symbol.ReturnType)
+            UsesUtf8Contract(symbol.ReturnType),
+            UsesTryParseShape(symbol.ReturnType)
         );
     }
 
@@ -128,6 +129,84 @@ public sealed partial class SourceGenerator
             ) && !HasStaticParseString(returnType);
     }
 
+    // The TryParse form of the well-known duck-typed shape: the declared
+    // return type carries a static TryParse in one of the two well-known
+    // forms and no static Parse(string), so its literals name the per-type
+    // helper the receiver's part carries. Generic types are left out for the
+    // same reason the serializer leaves them out: the helper literal names the
+    // type in full, and two instantiations of one open generic would collide
+    // on one helper name.
+    private static bool UsesTryParseShape(ITypeSymbol returnType)
+    {
+        if (returnType is INamedTypeSymbol { IsGenericType: true })
+        {
+            return false;
+        }
+
+        return HasTryParseCandidate(returnType) && !HasStaticParseString(returnType);
+    }
+
+    // The serializer's TryParse matcher on the semantic side: a static bool
+    // TryParse whose parameters are (string) or (string, IFormatProvider)
+    // followed by an out parameter of the type itself. The out-parameter check
+    // is what excludes a generic TryParse<T>: its out parameter is the type
+    // parameter, never the closed type.
+    private static bool HasTryParseCandidate(ITypeSymbol type)
+    {
+        foreach (var member in type.GetMembers("TryParse"))
+        {
+            if (
+                member is IMethodSymbol
+                {
+                    MethodKind: MethodKind.Ordinary,
+                    IsStatic: true,
+                    ReturnType: var returnType,
+                    Parameters: var parameters
+                }
+            )
+            {
+                if (returnType.SpecialType != SpecialType.System_Boolean)
+                {
+                    continue;
+                }
+
+                if (parameters.Length is < 2 or > 3)
+                {
+                    continue;
+                }
+
+                if (parameters[0].Type.SpecialType != SpecialType.System_String)
+                {
+                    continue;
+                }
+
+                if (parameters.Length == 3 && !IsIFormatProvider(parameters[1].Type))
+                {
+                    continue;
+                }
+
+                var result = parameters[parameters.Length - 1];
+                if (
+                    result.RefKind == RefKind.Out
+                    && SymbolEqualityComparer.Default.Equals(result.Type, type)
+                )
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsIFormatProvider(ITypeSymbol type) =>
+        type is INamedTypeSymbol named
+        && string.Equals(DefinitionName(named), "System.IFormatProvider", StringComparison.Ordinal);
+
+    // The serializer's Parse matcher on the semantic side: a static
+    // Parse(string) whose return type is the type itself. A Parse that
+    // rebuilds another type is not a shape member - the probe settled that
+    // the literal it would render does not compile.
     private static bool HasStaticParseString(ITypeSymbol type)
     {
         foreach (var member in type.GetMembers("Parse"))
@@ -138,10 +217,12 @@ public sealed partial class SourceGenerator
                     {
                         MethodKind: MethodKind.Ordinary,
                         IsStatic: true,
-                        Parameters: var parameters
+                        Parameters: var parameters,
+                        ReturnType: var parseReturnType
                     }
                 && parameters.Length == 1
                 && parameters[0].Type.SpecialType == SpecialType.System_String
+                && SymbolEqualityComparer.Default.Equals(parseReturnType, type)
             )
             {
                 return true;

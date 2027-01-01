@@ -6,6 +6,22 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
+* Well-known duck-typed round-trip shapes freeze. A `[CompileTime]` method
+  returning a type with a static `Parse(string)` that rebuilds the type, or a
+  static `TryParse(string, out T)` or `TryParse(string, IFormatProvider?,
+  out T)`, freezes through that signature without any BCL interface: `Version`
+  needs no `IParsable`, and a user struct gets the same path without
+  committing to a contract. The precedence a probe on the real compiler
+  settled: `Parse(string)` first, then the `IParsable` `TryParse` form, then
+  the plain `TryParse` form, then the UTF-8 byte contract - so the parse
+  contracts are one instance of the shape family, and an `IParsable` type with
+  no `Parse(string)` now freezes through its `TryParse` form instead of
+  falling back to its state. A `TryParse`-form value freezes as a call to a
+  per-type helper the receiver's generated part carries, and a shape that
+  fails, or whose candidates disagree about the frozen value, is refused by
+  `AUGUR008`, naming every candidate instead of silently picking one. A
+  `Parse(string)` that rebuilds another type, and a generic `TryParse<T>`,
+  are not shape members.
 * Parse contracts freeze. A `[CompileTime]` method returning a type that
   round-trips through a parse contract is frozen through that contract: a type
   carrying a static `Parse(string)` - `Guid`, `IntPtr`, `UIntPtr`, `Half`,
