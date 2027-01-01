@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -943,26 +944,40 @@ public class SerializerTests
     [Fact(DisplayName = "A value that does not round-trip is refused")]
     public void Case39()
     {
-        // NFloat infinity names no value Parse can rebuild: the probe refuses
-        // it instead of writing a literal that mis-renders.
-        var infinity = Failure(NFloat.PositiveInfinity);
-        Assert.Contains(
-            "does not round-trip through Parse",
-            infinity.Message,
-            StringComparison.Ordinal
-        );
-        Assert.Contains("NFloat", infinity.Message, StringComparison.Ordinal);
+        // NFloat's Parse reads the current culture's infinity symbol, so the
+        // probe's outcome is culture-dependent: under en-US the invariant text
+        // "Infinity" names no value, under the invariant culture it does. Pin
+        // en-US so the refusal is deterministic on any machine - CI runs the
+        // invariant culture, where the same text would parse.
+        var previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("en-US");
+        try
+        {
+            // NFloat infinity names no value Parse can rebuild: the probe refuses
+            // it instead of writing a literal that mis-renders.
+            var infinity = Failure(NFloat.PositiveInfinity);
+            Assert.Contains(
+                "does not round-trip through Parse",
+                infinity.Message,
+                StringComparison.Ordinal
+            );
+            Assert.Contains("NFloat", infinity.Message, StringComparison.Ordinal);
 
-        // A Parse that succeeds but rebuilds a different value fails the same
-        // probe: the literal has to reproduce the frozen value, not merely
-        // parse.
-        var lossy = Failure(new Lossy(42));
-        Assert.Contains(
-            "does not round-trip through Parse",
-            lossy.Message,
-            StringComparison.Ordinal
-        );
-        Assert.Contains("Lossy", lossy.Message, StringComparison.Ordinal);
+            // A Parse that succeeds but rebuilds a different value fails the same
+            // probe: the literal has to reproduce the frozen value, not merely
+            // parse.
+            var lossy = Failure(new Lossy(42));
+            Assert.Contains(
+                "does not round-trip through Parse",
+                lossy.Message,
+                StringComparison.Ordinal
+            );
+            Assert.Contains("Lossy", lossy.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     [Fact(

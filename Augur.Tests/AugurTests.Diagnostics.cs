@@ -1281,14 +1281,26 @@ public partial class AugurTests
             }
             """;
 
-        var diagnostics = RunGenerator(source).Diagnostics;
-        var diagnostic = Assert.Single(
-            diagnostics.Where(d => string.Equals(d.Id, "AUGUR008", StringComparison.Ordinal))
-        );
+        // NFloat's Parse reads the current culture's infinity symbol: pin the
+        // culture (Case39 explains) so the probe refuses on any machine - CI
+        // runs the invariant culture, where "Infinity" would parse.
+        var previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("en-US");
+        try
+        {
+            var diagnostics = RunGenerator(source).Diagnostics;
+            var diagnostic = Assert.Single(
+                diagnostics.Where(d => string.Equals(d.Id, "AUGUR008", StringComparison.Ordinal))
+            );
 
-        // The method name and the round-trip reason reach the build output.
-        var message = diagnostic.GetMessage();
-        Assert.Contains("Signal", message, StringComparison.Ordinal);
-        Assert.Contains("does not round-trip through Parse", message, StringComparison.Ordinal);
+            // The method name and the round-trip reason reach the build output.
+            var message = diagnostic.GetMessage();
+            Assert.Contains("Signal", message, StringComparison.Ordinal);
+            Assert.Contains("does not round-trip through Parse", message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 }
