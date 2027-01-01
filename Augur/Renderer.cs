@@ -185,11 +185,25 @@ internal static partial class Renderer
         return builder.ToString();
     }
 
+    public static string Render(RewritePlan plan, ImmutableArray<string> carriedHelpers)
+    {
+        var builder = new StringBuilder();
+        builder.RenderRewriteFile(plan, carriedHelpers);
+        return builder.ToString();
+    }
+
     [Cutout.FileTemplate]
     private static partial void RenderInterceptorFile(
         this StringBuilder builder,
         Target target,
         ImmutableArray<ComputedValue> values,
+        ImmutableArray<string> carriedHelpers
+    );
+
+    [Cutout.FileTemplate]
+    private static partial void RenderRewriteFile(
+        this StringBuilder builder,
+        RewritePlan plan,
         ImmutableArray<string> carriedHelpers
     );
 
@@ -204,10 +218,27 @@ internal static partial class Renderer
         ImmutableArray<string> carriedHelpers
     )
     {
+        var indent = MemberIndent(target);
         foreach (var name in carriedHelpers)
         {
             builder.AppendLine();
-            RenderHelper(builder, target, name);
+            RenderHelper(builder, indent, name);
+        }
+    }
+
+    // The rewrite file carries the helpers its unrolled literals name, under
+    // the same exactly-one-carrier rule as the interceptor files.
+    public static void RenderRewriteHelpers(
+        StringBuilder builder,
+        RewritePlan plan,
+        ImmutableArray<string> carriedHelpers
+    )
+    {
+        var indent = MemberIndent(plan.ContainerNamespace, plan.Chain);
+        foreach (var name in carriedHelpers)
+        {
+            builder.AppendLine();
+            RenderHelper(builder, indent, name);
         }
     }
 
@@ -218,10 +249,8 @@ internal static partial class Renderer
     // type's TryParse is an ordinary public static member, so each helper is
     // a plain per-type method calling it, described by the serializer that
     // rendered the literal naming it.
-    private static void RenderHelper(StringBuilder builder, Target target, string name)
+    private static void RenderHelper(StringBuilder builder, string indent, string name)
     {
-        var indent = MemberIndent(target);
-
         if (string.Equals(name, Serializer.Utf8HelperName, StringComparison.Ordinal))
         {
             builder
@@ -407,35 +436,51 @@ internal static partial class Renderer
     // namespace block plus one level per containing-type declaration. A global
     // namespace receiver is refused, so the namespace level is present in
     // practice; the guard keeps the arithmetic honest for the shape anyway.
-    public static string MemberIndent(Target target)
-    {
-        var depth = (target.ContainerNamespace.Length > 0 ? 1 : 0) + target.Chain.Count;
-        return new string(' ', depth * 4);
-    }
+    public static string MemberIndent(Target target) =>
+        MemberIndent(target.ContainerNamespace, target.Chain);
+
+    public static string MemberIndent(string containerNamespace, EquatableArray<ContainerLevel> chain) =>
+        new string(' ', ((containerNamespace.Length > 0 ? 1 : 0) + chain.Count) * 4);
+
+    public static string MemberIndentOf(RewritePlan plan) =>
+        MemberIndent(plan.ContainerNamespace, plan.Chain);
 
     // Opens the container the interceptor is emitted into: the namespace block,
     // a bare partial part for every outer level, and the target's own type with
     // its modifiers and kind. Outer parts omit accessibility and static — the
     // user's declaration carries them, and a part that omits them merges — but
     // the kind must match, or the compiler reports CS0261.
-    public static void ContainerHeader(StringBuilder builder, Target target)
+    public static void ContainerHeader(StringBuilder builder, Target target) =>
+        ContainerHeaderParts(
+            builder,
+            target.ContainerNamespace,
+            target.Chain,
+            target.ContainerModifiers
+        );
+
+    public static void ContainerHeaderParts(
+        StringBuilder builder,
+        string containerNamespace,
+        EquatableArray<ContainerLevel> chain,
+        string containerModifiers
+    )
     {
         var indent = 0;
-        if (target.ContainerNamespace.Length > 0)
+        if (containerNamespace.Length > 0)
         {
-            builder.Append("namespace ").AppendLine(target.ContainerNamespace);
+            builder.Append("namespace ").AppendLine(containerNamespace);
             builder.AppendLine("{");
             indent = 1;
         }
 
-        for (var level = 0; level < target.Chain.Count; level++)
+        for (var level = 0; level < chain.Count; level++)
         {
-            var declaration = target.Chain[level];
+            var declaration = chain[level];
             builder.Append(new string(' ', indent * 4));
-            if (level == target.Chain.Count - 1)
+            if (level == chain.Count - 1)
             {
-                builder.Append(target.ContainerModifiers);
-                if (target.ContainerModifiers.Length > 0)
+                builder.Append(containerModifiers);
+                if (containerModifiers.Length > 0)
                 {
                     builder.Append(' ');
                 }
@@ -447,7 +492,7 @@ internal static partial class Renderer
                 .Append(' ')
                 .AppendLine(declaration.Name);
             builder.Append(new string(' ', indent * 4));
-            if (level == target.Chain.Count - 1)
+            if (level == chain.Count - 1)
             {
                 // The first member emits the newline after the opening brace,
                 // so adding one here would leave a blank line inside the type.
@@ -463,12 +508,33 @@ internal static partial class Renderer
     }
 
     // Closes every brace ContainerHeader opened, innermost first.
-    public static void ContainerFooter(StringBuilder builder, Target target)
+    public static void ContainerFooter(StringBuilder builder, Target target) =>
+        ContainerFooterParts(builder, target.ContainerNamespace, target.Chain);
+
+    public static void ContainerFooterParts(
+        StringBuilder builder,
+        string containerNamespace,
+        EquatableArray<ContainerLevel> chain
+    )
     {
-        var depth = target.Chain.Count + (target.ContainerNamespace.Length > 0 ? 1 : 0);
+        var depth = chain.Count + (containerNamespace.Length > 0 ? 1 : 0);
         for (var level = depth - 1; level >= 0; level--)
         {
             builder.Append(new string(' ', level * 4)).AppendLine("}");
         }
     }
+
+    // The template-bound shapes: a call probe binds direct references, so the
+    // rewrite template passes the plan and these open and close its container.
+    public static void ContainerHeaderOf(StringBuilder builder, RewritePlan plan) =>
+        ContainerHeaderParts(
+            builder,
+            plan.ContainerNamespace,
+            plan.Chain,
+            plan.ContainerModifiers
+        );
+
+    public static void ContainerFooterOf(StringBuilder builder, RewritePlan plan) =>
+        ContainerFooterParts(builder, plan.ContainerNamespace, plan.Chain);
+
 }

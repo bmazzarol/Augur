@@ -23,3 +23,9 @@ AUGUR023 | Augur | Error | AugurDescriptors
 AUGUR024 | Augur | Error | AugurDescriptors
 AUGUR025 | Augur | Error | AugurDescriptors
 AUGUR026 | Augur | Error | AugurDescriptors
+AUGUR027 | Augur | Error | AugurDescriptors
+AUGUR028 | Augur | Error | AugurDescriptors
+AUGUR029 | Augur | Error | AugurDescriptors
+AUGUR030 | Augur | Error | AugurDescriptors
+AUGUR031 | Augur | Error | AugurDescriptors
+AUGUR032 | Augur | Warning | AugurDescriptors

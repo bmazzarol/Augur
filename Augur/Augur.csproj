@@ -148,6 +148,7 @@
   -->
   <ItemGroup>
     <AdditionalFiles Include="InterceptorFile.cs.liquid" />
+    <AdditionalFiles Include="RewriteFile.cs.liquid" />
     <PackageReference
       Include="Cutout"
       OutputItemType="Analyzer"

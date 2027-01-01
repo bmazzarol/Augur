@@ -275,4 +275,96 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "Augur freezes a value by replacing a call with an interceptor. With no call to replace, the attribute has no effect and the method runs at runtime."
     );
+
+    /// <summary>
+    /// The rewrite link is broken: the stub is not static, the attribute is not
+    /// on its first parameter, or the named trigger does not resolve to a
+    /// private static method with an empty body on the stub's containing type.
+    /// </summary>
+    public static readonly DiagnosticDescriptor RewriteLinkBroken = new DiagnosticDescriptor(
+        "AUGUR027",
+        "The rewrite link is broken",
+        "[CompileTimeRewrite] on stub '{0}' does not link to a rewrite: {1}. The stub must be static, the attribute must sit on its first parameter, and '{2}' must resolve to a private static method with an empty body on the stub's containing type.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A rewrite stub is found by its attributed first parameter, and the attribute names the trigger method that stands for the rewrite. The trigger is a private static method with an empty body: it carries no logic, it marks that the stub's call sites unfold at compile time."
+    );
+
+    /// <summary>
+    /// The domain side of a rewrite call cannot be unfolded: the stub's first
+    /// parameter is not a collection, the call site's domain argument is not a
+    /// frozen method call or a frozen field, or the frozen value is not
+    /// iterable.
+    /// </summary>
+    public static readonly DiagnosticDescriptor RewriteDomainNotIterable =
+        new DiagnosticDescriptor(
+            "AUGUR028",
+            "The rewrite domain is not iterable",
+            "[CompileTimeRewrite] stub '{0}' cannot unfold this call site: {1}. The first parameter must be a collection type, the domain argument must be a zero-argument [CompileTime] method call or a static readonly field, and the frozen value must be iterable.",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "A rewrite unfolds one template application per value in a frozen domain. The domain is the stub's first parameter: its call site argument must be a frozen method call or field whose value Augur can iterate in the compiler."
+        );
+
+    /// <summary>
+    /// The template side of a rewrite call cannot be cloned: the stub's template
+    /// parameter is not a supported delegate shape, or the call site does not
+    /// pass a lambda for it.
+    /// </summary>
+    public static readonly DiagnosticDescriptor RewriteNoTemplate = new DiagnosticDescriptor(
+        "AUGUR029",
+        "The rewrite has no template",
+        "[CompileTimeRewrite] stub '{0}' cannot unfold this call site: {1}. The stub's template parameter must be Action<T> (a void stub, unfolded into statements) or Func<T, N> (a value-returning stub, unfolded into a collection expression), and the call site must pass a lambda for it.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The rewrite clones the template once per frozen value. The delegate type says which syntax node the template carries: Action<T> takes statements, Func<T, N> takes expressions. A call site that passes anything but a lambda has no template to clone."
+    );
+
+    /// <summary>
+    /// The containing method of a rewrite call site cannot carry the rewritten
+    /// body: a statement rewrite outside a statement position, or a method whose
+    /// shape cannot hold the unrolled statements.
+    /// </summary>
+    public static readonly DiagnosticDescriptor RewriteContainingShape =
+        new DiagnosticDescriptor(
+            "AUGUR030",
+            "The containing method cannot carry the rewrite",
+            "[CompileTimeRewrite] stub '{0}' cannot rewrite its containing method '{1}': {2}. A statement rewrite replaces the call's whole statement, so the call must be the statement; an expression-bodied method carries the expression rewrite only.",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "The rewritten body is the containing method re-emitted with the call replaced. A statement rewrite swaps the call's statement for the unrolled statements, so the call must sit in a statement position; an expression-bodied method can only carry an expression rewrite."
+        );
+
+    /// <summary>
+    /// The compile-time evaluation of a rewrite domain did not compile, the same
+    /// failure the frozen-value wrapper reports for a target it cannot run.
+    /// </summary>
+    public static readonly DiagnosticDescriptor RewriteEmitFailed = new DiagnosticDescriptor(
+        "AUGUR031",
+        "Compile-time rewrite evaluation failed to compile",
+        "Augur could not compile the host project to evaluate the rewrite domain of stub '{0}': {1}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Augur emits the compilation in memory to evaluate the domain inside the compiler. If the project does not compile, the domain cannot be iterated and the rewrite cannot unfold."
+    );
+
+    /// <summary>
+    /// An attributed stub that is never called has nothing to rewrite, and the
+    /// attribute is doing nothing without saying so.
+    /// </summary>
+    public static readonly DiagnosticDescriptor RewriteStubHasNoCallSite =
+        new DiagnosticDescriptor(
+            "AUGUR032",
+            "The rewrite stub has no call site",
+            "[CompileTimeRewrite] stub '{0}' is never called, so nothing is rewritten from it. Drop the stub and its trigger, or call it.",
+            Category,
+            DiagnosticSeverity.Warning,
+            isEnabledByDefault: true,
+            description: "A rewrite unfolds the call sites of its stub. With no call site, the stub and its trigger carry no effect."
+        );
 }

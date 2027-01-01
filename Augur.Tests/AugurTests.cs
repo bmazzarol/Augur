@@ -36,14 +36,18 @@ public static class VerifyGeneratorRun
 
     public const string InterceptsLocationHintName = "InterceptsLocationAttribute.g.cs";
 
-    // The marker attribute and the interceptor attribute are post-initialisation
-    // output, so every compilation gets them and every snapshot would repeat the
-    // same text. Case110 asserts them once; the other snapshots filter them out.
+    public const string RewriteAttributeHintName = "CompileTimeRewriteAttribute.g.cs";
+
+    // The marker attribute, the rewrite marker and the interceptor attribute are
+    // post-initialisation output, so every compilation gets them and every
+    // snapshot would repeat the same text. Case110 asserts them once; the other
+    // snapshots filter them out.
     public static SettingsTask WithoutInjectedAttribute(this SettingsTask settings)
     {
         return settings.IgnoreGeneratedResult(generated =>
             generated.HintName == AttributeHintName
             || generated.HintName == InterceptsLocationHintName
+            || generated.HintName == RewriteAttributeHintName
         );
     }
 
@@ -54,6 +58,7 @@ public static class VerifyGeneratorRun
         return settings.IgnoreGeneratedResult(generated =>
             generated.HintName != AttributeHintName
             && generated.HintName != InterceptsLocationHintName
+            && generated.HintName != RewriteAttributeHintName
         );
     }
 }

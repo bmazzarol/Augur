@@ -249,12 +249,13 @@ public partial class AugurTests
             diagnostic => string.Equals(diagnostic.Id, "AUGUR023", StringComparison.Ordinal)
         );
 
-        // A refused target must not appear in the generated sources; the two
+        // A refused target must not appear in the generated sources; the three
         // attribute files the generator always injects are the only ones left.
         Assert.Equal(
             new[]
             {
                 VerifyGeneratorRun.AttributeHintName,
+                VerifyGeneratorRun.RewriteAttributeHintName,
                 VerifyGeneratorRun.InterceptsLocationHintName,
             },
             HintNames(result)
@@ -602,6 +603,7 @@ public partial class AugurTests
             new[]
             {
                 VerifyGeneratorRun.AttributeHintName,
+                VerifyGeneratorRun.RewriteAttributeHintName,
                 VerifyGeneratorRun.InterceptsLocationHintName,
             },
             HintNames(result)

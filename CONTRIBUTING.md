@@ -1,39 +1,61 @@
-# How to Contribute
+# Contributing
 
-First check to see if the issue/feature already exists.
+## Dev environment
 
-If not create an issue, outline the scope of the requirement.
+Enter the dev shell from the repository root:
 
-Once the issue is aired and groomed, create a fork and work through the
-implementation.
+```bash
+nix-shell
+```
 
-Building the solution will install commit hooks to enforce the basic standards.
+`shell.nix` provides the SDK that `global.json` pins, plus node and git, and
+bootstraps on entry: it restores the dotnet tools, wires the husky git hooks
+when the repo has them, and runs `npm ci` while `node_modules` is missing.
 
-Have fun :smile:
+Two choices inside `shell.nix` are deliberate:
 
-## The queue
+- The 11 SDK comes from a **nixpkgs revision pinned in the file**, not from the
+  machine's channel: channels differ between machines, and a channel whose
+  `dotnet-sdk_11` lacks the pinned version turns every build into
+  `sdk-not-found`.
+- The net10 runtime comes from the **machine's channel**, because the pinned
+  revision's bundled runtimes demand a newer glibc than some dev machines
+  ship. The husky, csharpier and test-host processes are all net10 and bind to
+  the channel's runtime.
 
-The roadmap is the argument. The issues are the queue, sequenced by milestone:
+The SDK is pinned in `global.json` (`11.0.101`, `rollForward: latestPatch`)
+because the analysers in these repos are built against Roslyn 5.12: an older
+compiler rejects them with `CS9057`, no matter how often you rebuild. CI
+installs the `11.0.x` channel, and `latestPatch` keeps local runs on the same
+feature band.
 
-| Milestone | Contains | Definition of done |
-| --- | --- | --- |
-| v0.2 | Phase 0 and Phase 1 | Augur fails loudly, explains itself, and behaves exactly as it does today |
-| v0.3 | Phase 2 | Arrays, enums, dates and immutable collections freeze |
-| v0.4 | Phase 3 | Augur is cheaper than the code it replaces |
-| v1.0 | Phase 4 | `[CompileTime]` methods with runtime arguments generate lookup tables |
+Outside the shell, plain `dotnet` fails with the same `sdk-not-found`
+deterministically - that is the pin doing its job, not a broken machine.
 
-Labels say what kind of work an issue is: `release-gate`, `diagnostics`,
-`value-surface`, `performance`, `code-generation`, `decision`.
+## Commits
 
-## Three rules
+Git hooks run through husky: `pre-commit` formats C#, lints markdown, runs the
+tests and builds the docs; `commit-msg` enforces conventional commits. Commit
+from inside `nix-shell`, so the tools and the npm dependencies are present.
 
-- **Measure before changing.** A probe that runs on a real compiler, not a guess
-  about what Roslyn allows.
-- **A test pins the behaviour.** For generators that means a Verify snapshot of
-  the generated code, plus a consumer program that actually runs and prints the
-  frozen value. The driver alone cannot prove interception, because
-  `InterceptorsNamespaces` is a compiler option the driver does not carry.
-- **Silent is a bug.** If Augur cannot do something, it says so with a
-  diagnostic. It never quietly does nothing.
+## Build and test
 
-An issue is closed when its exit criteria are all checked.
+From a project directory, inside the shell:
+
+```bash
+dotnet build --configuration Release      # library, tests, docs, benchmarks
+dotnet test                               # all test projects
+dotnet test <Project>.Tests/<Project>.Tests.csproj    # one project
+dotnet build <Project>.Docs/<Project>.Docs.csproj     # docfx, warnings as errors
+```
+
+Docs are built by an MSBuild target in `Common.Docs.props`; there is no
+docfx command to invoke yourself.
+
+## Files shared across the managed repos
+
+`global.json`, `shell.nix`, `CONTRIBUTING.md` and the workflow templates are
+byte-identical across every managed repository. `ci-sync.sh` propagates the
+workflows, hooks and markdownlint config; the rest is replicated by hand: edit
+one copy, copy it to the others, and bump the submodule pointers. A difference
+between two copies is drift, not customisation.

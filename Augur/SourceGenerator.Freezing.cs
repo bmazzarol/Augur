@@ -65,6 +65,30 @@ public sealed partial class SourceGenerator
     )
     {
         var wrapper = BuildWrapper(target, groups, targetIndex);
+        return CompileAndLoadWrapper(
+            compilation,
+            wrapper,
+            WrapperNamespace + ".Wrapper_" + targetIndex.ToString(CultureInfo.InvariantCulture),
+            attributeNode,
+            target.MethodName,
+            Descriptors.ExecutionEmitFailed
+        );
+    }
+
+    // The wrapper compile-and-load shared by the frozen-value path and the
+    // rewrite path: the source goes into the host compilation, emits in memory,
+    // and the loaded wrapper type comes back for invocation. The descriptor is
+    // the stage's own failure id, so a rewrite evaluation reports AUGUR031 and
+    // a freeze reports AUGUR006 from the same machinery.
+    private static Result<Type> CompileAndLoadWrapper(
+        Compilation compilation,
+        string wrapper,
+        string wrapperTypeName,
+        SyntaxNode attributeNode,
+        string methodName,
+        DiagnosticDescriptor emitFailed
+    )
+    {
         var parseOptions = (CSharpParseOptions)compilation.SyntaxTrees.First().Options;
         var wrapperTree = CSharpSyntaxTree.ParseText(wrapper, parseOptions);
 
@@ -79,16 +103,17 @@ public sealed partial class SourceGenerator
 
         if (!emitResult.Success)
         {
-            return Result.Err<Type>(EmitFailure(emitResult.Diagnostics, attributeNode, target));
+            return Result.Err<Type>(EmitFailure(emitResult.Diagnostics, attributeNode, emitFailed, methodName));
         }
 
-        return LoadWrapper(peStream, targetIndex, attributeNode, target);
+        return LoadWrapper(peStream, wrapperTypeName, attributeNode, methodName, emitFailed);
     }
 
     private static GenerationError EmitFailure(
         ImmutableArray<Diagnostic> diagnostics,
         SyntaxNode attributeNode,
-        Target target
+        DiagnosticDescriptor emitFailed,
+        string methodName
     )
     {
         var messages = diagnostics
@@ -97,9 +122,9 @@ public sealed partial class SourceGenerator
             .Select(diagnostic => diagnostic.ToString());
 
         return GenerationError.AtFormat(
-            Descriptors.ExecutionEmitFailed,
+            emitFailed,
             attributeNode,
-            target.MethodName,
+            methodName,
             Concatenate(messages, "; ")
         );
     }
@@ -109,22 +134,21 @@ public sealed partial class SourceGenerator
     // is removed in the finally block to keep the compiler clean.
     private static Result<Type> LoadWrapper(
         MemoryStream peStream,
-        int targetIndex,
+        string wrapperTypeName,
         SyntaxNode attributeNode,
-        Target target
+        string methodName,
+        DiagnosticDescriptor emitFailed
     )
     {
         var assembly = Assembly.Load(peStream.ToArray());
-        var wrapperType = assembly.GetType(
-            WrapperNamespace + ".Wrapper_" + targetIndex.ToString(CultureInfo.InvariantCulture)
-        );
+        var wrapperType = assembly.GetType(wrapperTypeName);
 
         return Result.From(
             wrapperType,
             GenerationError.AtFormat(
-                Descriptors.ExecutionEmitFailed,
+                emitFailed,
                 attributeNode,
-                target.MethodName
+                methodName
             )
         );
     }
