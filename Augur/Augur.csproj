@@ -22,6 +22,17 @@
       reproduce all of it, private members included.
     -->
     <NoWarn>$(NoWarn);RS1035;MA0037;RSEXPERIMENTAL002;S3011</NoWarn>
+    <!--
+      Building Augur runs the Cutout generator, and the Cutout package bundles a
+      Firebreak copy whose extension type Firebreak 3.0.0 renamed
+      (FirebreakSourceOutputExtensions -> SourceOutputExtensions). That stale copy
+      loads into the shared compiler server while Augur itself compiles, and the
+      compiler process then binds the Augur generator's Firebreak to it, so every
+      later compilation on that server fails the generator with CS8785. Compiling
+      Augur without the shared server keeps the stale copy out of the server the
+      tests and consumers use, where the generator binds to Firebreak 3.0.0.
+    -->
+    <UseSharedCompilation>false</UseSharedCompilation>
   </PropertyGroup>
   <!-- This ensures the library will be packaged as a source generator when we use `dotnet pack` -->
   <ItemGroup>
