@@ -32,11 +32,11 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor UnsupportedReturnType = new DiagnosticDescriptor(
         "AUGUR003",
         "Unsupported return type",
-        "[CompileTime] method '{0}' returns '{1}' which cannot be serialized to C# source{2}. Supported types are the primitives, string, char, enums, the date and time types, types that round-trip through IParsable<TSelf> or IUtf8SpanParsable<TSelf>, tuples, structs, classes and collections of them.",
+        "[CompileTime] method '{0}' returns '{1}' which cannot be serialized to C# source{2}. Supported types are the primitives, string, char, enums, the date and time types, types that round-trip through a well-known parse shape - a static Parse(string) or TryParse, IParsable<TSelf> or IUtf8SpanParsable<TSelf> - tuples, structs, classes and collections of them.",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Augur embeds the result of the method in the generated source. Primitives, strings, chars, enums, the date and time types, types that round-trip through their parse contract, tuples, structs and classes whose state is all serializable, and collections of those can be written back as literals."
+        description: "Augur embeds the result of the method in the generated source. Primitives, strings, chars, enums, the date and time types, types that round-trip through the well-known parse shape, tuples, structs and classes whose state is all serializable, and collections of those can be written back as literals."
     );
 
     /// <summary>

@@ -979,4 +979,106 @@ public partial class AugurTests
 
         return Verify(RunGenerator(source)).WithoutInjectedAttribute();
     }
+
+    [Fact(DisplayName = "Duck-typed TryParse shapes freeze through per-type helpers")]
+    public async Task Case126()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+            using System;
+
+            namespace Cases
+            {
+                // A user struct with the well-known TryParse shape and no
+                // interface at all: the duck-typed path needs no commitment
+                // to a BCL interface.
+                public struct Port
+                {
+                    public int Number;
+
+                    public override string ToString() => Number.ToString();
+
+                    public static bool TryParse(string text, out Port result)
+                    {
+                        if (int.TryParse(text, out var number))
+                        {
+                            result = new Port { Number = number };
+                            return true;
+                        }
+
+                        result = default;
+                        return false;
+                    }
+                }
+
+                // The IParsable form of the shape: the parse contract is one
+                // instance of the family, so it freezes through the same
+                // helper machinery.
+                public struct Weight : IParsable<Weight>
+                {
+                    public int Kilograms;
+
+                    public override string ToString() => Kilograms.ToString();
+
+                    public static Weight Parse(string text, IFormatProvider provider) =>
+                        new Weight { Kilograms = int.Parse(text) };
+
+                    public static bool TryParse(
+                        string? text,
+                        IFormatProvider provider,
+                        out Weight result
+                    )
+                    {
+                        if (int.TryParse(text, out var kilograms))
+                        {
+                            result = new Weight { Kilograms = kilograms };
+                            return true;
+                        }
+
+                        result = default;
+                        return false;
+                    }
+                }
+
+                public static partial class Loads
+                {
+                    // The original methods set this when they run at runtime;
+                    // a frozen call site never runs them, so the counter stays
+                    // zero.
+                    public static int Runs;
+
+                    [CompileTime]
+                    public static Port Listen()
+                    {
+                        Runs++;
+                        return new Port { Number = 8080 };
+                    }
+
+                    [CompileTime]
+                    public static Weight Carry()
+                    {
+                        Runs++;
+                        return new Weight { Kilograms = 80 };
+                    }
+                }
+
+                public class Program
+                {
+                    public static void Main()
+                    {
+                        // The consumer never runs the originals: the frozen
+                        // helpers rebuild the values and print them.
+                        Console.WriteLine(Loads.Listen().Number == 8080);
+                        Console.WriteLine(Loads.Carry().Kilograms == 80);
+                        Console.WriteLine(Loads.Runs);
+                    }
+                }
+            }
+            """;
+
+        var run = RunGenerator(source);
+        await Verify(run).WithoutInjectedAttribute();
+        Assert.Contains("True\nTrue\n0", RunConsumer(source), StringComparison.Ordinal);
+    }
 }

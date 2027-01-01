@@ -124,6 +124,13 @@ Return values must be writable back into C# source as literals:
   whose only parse path is the contract's UTF-8 bytes, frozen through a parse
   helper the generated code carries. Every value is probed before its literal
   is written, and one that does not round-trip is refused by `AUGUR008`
+- a type with the well-known round-trip shape and no BCL interface: a static
+  `Parse(string)` that rebuilds the type, or a static `TryParse(string,
+  out T)` or `TryParse(string, IFormatProvider?, out T)` - `Version` freezes
+  without `IParsable`, and a user struct gets the same path without
+  committing to a contract. A `TryParse` shape freezes through a per-type
+  parse helper the generated code carries, and a shape whose candidates
+  disagree, or that fails, is refused by `AUGUR008`, naming them
 - nullable primitives, strings and enums
 - `List<T>`, `IList<T>`, `IEnumerable<T>` and collections of the types above
 - `Dictionary<TKey, TValue>` where both types are supported

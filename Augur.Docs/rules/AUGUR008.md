@@ -13,12 +13,20 @@ serializer knows.
 error AUGUR008: Augur could not serialize the result of [CompileTime] method 'Lookup': Cannot serialize a value of type 'System.Object' into C# source
 ```
 
-A parse-contract value that does not round-trip is refused here too: the literal
-is only as good as the round-trip it reproduces, so a value whose text parses
-back to a different value - or to no value - is named instead of mis-rendered.
+A value that does not round-trip through its shape is refused here too: the
+literal is only as good as the round-trip it reproduces, so a value whose text
+parses back to a different value - or to no value - is named instead of
+mis-rendered.
 
 ```text
 error AUGUR008: Augur could not serialize the result of [CompileTime] method 'Signal': the value 'Infinity' of type 'global::System.Runtime.InteropServices.NFloat' does not round-trip through Parse
+```
+
+A well-known shape whose candidates disagree about the frozen value is refused
+here too, naming every candidate instead of silently picking the winner:
+
+```text
+error AUGUR008: Augur could not serialize the result of [CompileTime] method 'Pick': the value '42' of type 'global::Cases.Split' is ambiguous across its round-trip shapes: Parse(string) does not rebuild it, but TryParse(string, out T) does
 ```
 
 The message names the method and the type that could not be written.

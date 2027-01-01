@@ -1303,4 +1303,117 @@ public partial class AugurTests
             CultureInfo.CurrentCulture = previousCulture;
         }
     }
+
+    [Fact(DisplayName = "An ambiguous shape is refused with its candidates named")]
+    public void Case127()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                // Parse rebuilds the value plus one while TryParse rebuilds
+                // it exactly: the shape candidates disagree about the frozen
+                // value, and Augur refuses instead of silently picking one.
+                public struct Split
+                {
+                    public int Value;
+
+                    public override string ToString() => Value.ToString();
+
+                    public static Split Parse(string text) =>
+                        new Split { Value = int.Parse(text) + 1 };
+
+                    public static bool TryParse(string text, out Split result)
+                    {
+                        result = new Split { Value = int.Parse(text) };
+                        return true;
+                    }
+                }
+
+                public static partial class Picks
+                {
+                    [CompileTime]
+                    public static Split Pick() => new Split { Value = 42 };
+                }
+
+                public class Program
+                {
+                    public static void Main()
+                    {
+                        Console.WriteLine(Picks.Pick());
+                    }
+                }
+            }
+            """;
+
+        var diagnostic = Assert.Single(
+            RunGenerator(source)
+                .Diagnostics.Where(d => string.Equals(d.Id, "AUGUR008", StringComparison.Ordinal))
+        );
+
+        // The disagreement and both candidates reach the build output.
+        var message = diagnostic.GetMessage();
+        Assert.Contains("Pick", message, StringComparison.Ordinal);
+        Assert.Contains("is ambiguous", message, StringComparison.Ordinal);
+        Assert.Contains("Parse(string)", message, StringComparison.Ordinal);
+        Assert.Contains("TryParse(string, out T)", message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A failing shape is refused with its candidates named")]
+    public void Case128()
+    {
+        var source = """
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                // The only shape candidate refuses the value's own text, so
+                // the literal is refused with the candidate named rather than
+                // silently mis-rendered.
+                public struct Refuse
+                {
+                    public int Value;
+
+                    public override string ToString() => Value.ToString();
+
+                    public static bool TryParse(string text, out Refuse result)
+                    {
+                        result = new Refuse { Value = int.Parse(text) };
+                        return false;
+                    }
+                }
+
+                public static partial class Gates
+                {
+                    [CompileTime]
+                    public static Refuse Gate() => new Refuse { Value = 42 };
+                }
+
+                public class Program
+                {
+                    public static void Main()
+                    {
+                        Console.WriteLine(Gates.Gate());
+                    }
+                }
+            }
+            """;
+
+        var diagnostic = Assert.Single(
+            RunGenerator(source)
+                .Diagnostics.Where(d => string.Equals(d.Id, "AUGUR008", StringComparison.Ordinal))
+        );
+
+        var message = diagnostic.GetMessage();
+        Assert.Contains("Gate", message, StringComparison.Ordinal);
+        Assert.Contains("Refuse", message, StringComparison.Ordinal);
+        Assert.Contains(
+            "does not round-trip through TryParse(string, out T)",
+            message,
+            StringComparison.Ordinal
+        );
+    }
 }

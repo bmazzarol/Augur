@@ -348,35 +348,68 @@ namespace System.Runtime.CompilerServices
         var hintName = HintName(target, targets);
         var values = execution.Unwrap();
         var source = Result.Ok(
-            Renderer.Render(target, values, CarriesUtf8Helper(target, values, targets))
+            Renderer.Render(target, values, CarriedHelpers(target, values, targets))
         );
         context.AddSourceOrReport(hintNames, hintName, source, target.AttributeNode);
     }
 
-    // The byte-form literal names the generated helper, and two targets on
-    // one receiver would each declare it into the receiver's partial part -
-    // a duplicate member that does not merge. Exactly one file per receiver
-    // carries it: the first target whose return type declares the byte
-    // contract, or this target when no declared candidate exists but its
-    // values used the helper through a nested member.
-    private static bool CarriesUtf8Helper(
+    // The parse shapes name helpers the receiver's generated part carries, and
+    // two targets on one receiver would each declare the same helper into the
+    // receiver's partial part - a duplicate member that does not merge.
+    // Exactly one file per receiver declares each helper: the first target
+    // whose declaration carries the helper's shape, or this target when no
+    // declared candidate exists but its values used the helper through a
+    // nested member. The decision is made per helper name, so one receiver can
+    // carry a byte-form helper in one file and a TryParse-form helper in
+    // another.
+    private static ImmutableArray<string> CarriedHelpers(
         Target target,
         ImmutableArray<ComputedValue> values,
         ImmutableArray<Target?> targets
     )
     {
-        if (
-            !values.Any(value =>
-                value.Serialized.Contains(Serializer.Utf8HelperName, StringComparison.Ordinal)
-                || value.Entries.Any(entry =>
-                    entry.Contains(Serializer.Utf8HelperName, StringComparison.Ordinal)
-                )
-            )
-        )
+        var referenced = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var value in values)
         {
-            return false;
+            CollectHelperNames(value.Serialized, referenced);
+            foreach (var entry in value.Entries)
+            {
+                CollectHelperNames(entry, referenced);
+            }
         }
 
+        if (referenced.Count == 0)
+        {
+            return ImmutableArray<string>.Empty;
+        }
+
+        var carried = new List<string>();
+        foreach (var name in referenced)
+        {
+            var carrier = DeclaringSibling(name, target, targets);
+            if (
+                carrier is not { } declared
+                || string.Equals(declared.MethodKey, target.MethodKey, StringComparison.Ordinal)
+            )
+            {
+                carried.Add(name);
+            }
+        }
+
+        return carried.ToImmutableArray();
+    }
+
+    // The first target on this receiver whose declaration carries the helper's
+    // shape: a return type declaring the byte contract carries the byte-form
+    // helper, and a return type carrying the TryParse shape carries the
+    // per-type helper its display names. Collection order makes the choice
+    // deterministic, so every file of the receiver decides the same carrier.
+    private static Target? DeclaringSibling(
+        string helperName,
+        Target target,
+        ImmutableArray<Target?> targets
+    )
+    {
         foreach (var other in targets)
         {
             if (other is not Target sibling || !SameReceiver(sibling, target))
@@ -384,13 +417,45 @@ namespace System.Runtime.CompilerServices
                 continue;
             }
 
-            if (sibling.UsesUtf8Contract)
+            if (string.Equals(DeclaredHelperName(sibling), helperName, StringComparison.Ordinal))
             {
-                return string.Equals(sibling.MethodKey, target.MethodKey, StringComparison.Ordinal);
+                return sibling;
             }
         }
 
-        return true;
+        return null;
+    }
+
+    private static string? DeclaredHelperName(Target target)
+    {
+        if (target.UsesUtf8Contract)
+        {
+            return Serializer.Utf8HelperName;
+        }
+
+        return target.UsesTryParseShape
+            ? Serializer.DuckHelperNameForDisplay(target.ReturnTypeDisplay)
+            : null;
+    }
+
+    // Every Augur.Parse helper name a literal references: the byte-form
+    // helper and every per-type TryParse-form helper share one prefix, so one
+    // scan over the identifier characters after 'AugurParse' collects them all.
+    private static void CollectHelperNames(string text, ICollection<string> names)
+    {
+        const string token = "AugurParse";
+        var at = 0;
+        while ((at = text.IndexOf(token, at, StringComparison.Ordinal)) >= 0)
+        {
+            var end = at + token.Length;
+            while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
+            {
+                end++;
+            }
+
+            names.Add(text.Substring(at, end - at));
+            at = end;
+        }
     }
 
     private static bool SameReceiver(Target left, Target right) =>

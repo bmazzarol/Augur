@@ -981,14 +981,17 @@ public class SerializerTests
     }
 
     [Fact(
-        DisplayName = "A parse contract type with no Parse(string) falls back to its state surface"
+        DisplayName = "A parse contract type with no Parse(string) freezes through its TryParse shape"
     )]
     public void Case40()
     {
-        // The contract without a static Parse(string) names nothing the
-        // literal could call, so the type falls back to the state surface it
-        // already had: an empty struct freezes as the empty initializer.
-        Assert.Equal("new global::Augur.Tests.SerializerTests.NoParse()", Serialize(new NoParse()));
+        // The contract's TryParse form is an instance of the well-known shape
+        // family, so the contract alone names the literal: the consumer parses
+        // the value's own text back through the helper the receiver carries.
+        Assert.Equal(
+            "AugurParse_Augur_Tests_SerializerTests_NoParse(\"Augur.Tests.SerializerTests+NoParse\")",
+            Serialize(new NoParse())
+        );
     }
 
     [Fact(
@@ -1005,6 +1008,69 @@ public class SerializerTests
         );
 
         Assert.True(Serializer.CanSerialize(typeof(Tagged)));
+    }
+
+    [Fact(DisplayName = "A well-known duck-typed shape freezes through its literal forms")]
+    public void Case42()
+    {
+        // The string form: a static Parse(string) with no interface in sight.
+        Assert.Equal(
+            "global::Augur.Tests.SerializerTests.Signed.Parse(\"42\")",
+            Serialize(new Signed { Value = 42 })
+        );
+
+        // The plain TryParse form: the value's own text, rebuilt by the
+        // per-type helper the receiver's generated part carries.
+        Assert.Equal(
+            "AugurParse_Augur_Tests_SerializerTests_Port(\"8080\")",
+            Serialize(new Port { Number = 8080 })
+        );
+
+        // The IParsable form: the contract is one instance of the shape
+        // family, so it freezes through the same helper machinery.
+        Assert.Equal(
+            "AugurParse_Augur_Tests_SerializerTests_PortP(\"80\")",
+            Serialize(new PortP { Number = 80 })
+        );
+
+        Assert.True(Serializer.CanSerialize(typeof(Signed)));
+        Assert.True(Serializer.CanSerialize(typeof(Port)));
+        Assert.True(Serializer.CanSerialize(typeof(PortP)));
+    }
+
+    [Fact(DisplayName = "A shape whose candidates disagree is refused, naming them")]
+    public void Case43()
+    {
+        // Parse rebuilds the value plus one while TryParse rebuilds it
+        // exactly: the precedence winner fails while another candidate
+        // succeeds, so the shape is ambiguous rather than silently picked.
+        var failure = Failure(new Split { Value = 42 });
+        Assert.Contains("is ambiguous", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Parse(string)", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("TryParse(string, out T)", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A failing shape is refused, naming its candidates")]
+    public void Case44()
+    {
+        // The only candidate refuses the value's own text: the failure names
+        // the candidate rather than mis-rendering the literal.
+        var failure = Failure(new Refuse { Value = 42 });
+        Assert.Contains(
+            "does not round-trip through TryParse(string, out T)",
+            failure.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("Refuse", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A Parse that rebuilds another type is not a shape member")]
+    public void Case45()
+    {
+        // The probe settled the exclusion: a static Parse(string) returning
+        // another type is not a shape member, because the literal it would
+        // render does not compile. The struct keeps its state surface.
+        Assert.Equal("new global::Augur.Tests.SerializerTests.Stray()", Serialize(new Stray()));
     }
 
     // A comparer with no state: it freezes as the empty initializer form.
@@ -1052,8 +1118,106 @@ public class SerializerTests
         public Guid Handle;
     }
 
-    // A parse contract type with no static Parse(string): the literal form
-    // names Parse, so the contract alone is not enough.
+    // A user struct with the well-known TryParse shape and no interface at
+    // all: the duck-typed path needs no commitment to a BCL interface.
+    private struct Port
+    {
+        public int Number;
+
+        public override string ToString() => Number.ToString();
+
+        public static bool TryParse(string text, out Port result)
+        {
+            if (int.TryParse(text, out var number))
+            {
+                result = new Port { Number = number };
+                return true;
+            }
+
+            result = default;
+            return false;
+        }
+    }
+
+    // A user struct with the IParsable form of the shape and no Parse(string):
+    // #54's contract is one instance of the family, so it freezes through the
+    // same helper.
+    private struct PortP : IParsable<PortP>
+    {
+        public int Number;
+
+        public override string ToString() => Number.ToString();
+
+        public static PortP Parse(string text, IFormatProvider provider) =>
+            new PortP { Number = int.Parse(text) };
+
+        public static bool TryParse(string? text, IFormatProvider provider, out PortP result)
+        {
+            if (int.TryParse(text, out var number))
+            {
+                result = new PortP { Number = number };
+                return true;
+            }
+
+            result = default;
+            return false;
+        }
+    }
+
+    // A user struct whose Parse(string) rebuilds the type: the string form of
+    // the shape, with no interface in sight.
+    private struct Signed
+    {
+        public int Value;
+
+        public override string ToString() => Value.ToString();
+
+        public static Signed Parse(string text) => new Signed { Value = int.Parse(text) };
+    }
+
+    // A shape whose candidates disagree about the same text: Parse rebuilds
+    // the value plus one while TryParse rebuilds it exactly, so the shape is
+    // ambiguous and refused.
+    private struct Split
+    {
+        public int Value;
+
+        public override string ToString() => Value.ToString();
+
+        public static Split Parse(string text) => new Split { Value = int.Parse(text) + 1 };
+
+        public static bool TryParse(string text, out Split result)
+        {
+            result = new Split { Value = int.Parse(text) };
+            return true;
+        }
+    }
+
+    // A shape whose only candidate refuses the value's own text: a failing
+    // shape, refused with the candidates named.
+    private struct Refuse
+    {
+        public int Value;
+
+        public override string ToString() => Value.ToString();
+
+        public static bool TryParse(string text, out Refuse result)
+        {
+            result = new Refuse { Value = int.Parse(text) };
+            return false;
+        }
+    }
+
+    // A static Parse(string) that rebuilds another type: not a shape member,
+    // so the struct falls back to its state surface.
+    private struct Stray
+    {
+        public static Port Parse(string text) => new Port { Number = int.Parse(text) };
+    }
+
+    // A parse contract type with no static Parse(string): its TryParse form
+    // is an instance of the well-known shape family, so the contract alone is
+    // enough to name the literal.
     private readonly struct NoParse : IParsable<NoParse>
     {
         public static NoParse Parse(string s, IFormatProvider provider) => default;

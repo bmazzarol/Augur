@@ -4,9 +4,9 @@
 
 Augur runs the method in the compiler and writes the result back into your source
 as a literal. It can write primitives, `string`, `char`, `null`, enums, the date
-and time types, types that round-trip through a parse contract, tuples, structs,
-record structs, record classes and classes, and collections of those. Anything
-else has no literal form it can trust.
+and time types, types that round-trip through a well-known parse shape, tuples,
+structs, record structs, record classes and classes, and collections of those.
+Anything else has no literal form it can trust.
 
 ```csharp
 using Augur;
@@ -34,7 +34,7 @@ public struct Handle
 ```
 
 ```text
-error AUGUR003: [CompileTime] method 'Make' returns 'Handle' which cannot be serialized to C# source. Member 'Tag' of type 'object' has no literal form. Supported types are the primitives, string, char, enums, the date and time types, types that round-trip through IParsable<TSelf> or IUtf8SpanParsable<TSelf>, tuples, structs, classes and collections of them.
+error AUGUR003: [CompileTime] method 'Make' returns 'Handle' which cannot be serialized to C# source. Member 'Tag' of type 'object' has no literal form. Supported types are the primitives, string, char, enums, the date and time types, types that round-trip through a well-known parse shape - a static Parse(string) or TryParse, IParsable<TSelf> or IUtf8SpanParsable<TSelf> - tuples, structs, classes and collections of them.
 ```
 
 ## Supported return types
@@ -46,7 +46,7 @@ error AUGUR003: [CompileTime] method 'Make' returns 'Handle' which cannot be ser
 | Logic | `bool` |
 | Enum | `Mode`, `DayOfWeek`, `[Flags] Access` |
 | Date and time | `DateTime`, `TimeSpan`, `DateOnly`, `TimeOnly`, `DateTimeOffset` |
-| Parse contracts | `Guid`, `IntPtr`, `Version`, `Rune` |
+| Round-trip shapes | `Guid`, `IntPtr`, `Version`, `Rune`, a user struct with `Parse(string)` or `TryParse` |
 | Nullable | `int?`, `string?`, `Mode?` |
 | Tuples | `(int, string)`, nested tuples |
 | Structs | `Vec`, `readonly record struct Point` |

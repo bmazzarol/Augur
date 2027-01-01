@@ -39,7 +39,8 @@ internal readonly record struct Target(
     string ContainerModifiers,
     EquatableArray<ContainerLevel> Chain,
     bool InstanceConstructible,
-    bool UsesUtf8Contract
+    bool UsesUtf8Contract,
+    bool UsesTryParseShape
 );
 
 /// <summary>
@@ -176,11 +177,11 @@ internal static partial class Renderer
     public static string Render(
         Target target,
         ImmutableArray<ComputedValue> values,
-        bool carriesUtf8Helper
+        ImmutableArray<string> carriedHelpers
     )
     {
         var builder = new StringBuilder();
-        builder.RenderInterceptorFile(target, values, carriesUtf8Helper);
+        builder.RenderInterceptorFile(target, values, carriedHelpers);
         return builder.ToString();
     }
 
@@ -189,39 +190,84 @@ internal static partial class Renderer
         this StringBuilder builder,
         Target target,
         ImmutableArray<ComputedValue> values,
-        bool carriesUtf8Helper
+        ImmutableArray<string> carriedHelpers
     );
 
-    // The byte form names the helper below, which the receiver's own part
-    // carries: a static abstract interface member can only be accessed on a
-    // type parameter (CS8926), so a value whose only parse path is the
-    // contract's UTF-8 bytes - Rune - has no literal the receiver could name
-    // without one. Exactly one file per receiver declares it: two targets on
-    // one receiver would each declare the member into the same partial part,
-    // and the duplicate would not merge. The carrier is decided once, over
-    // every target, before the file is rendered.
-    public static void RenderUtf8Helper(
+    // The parse shapes name helpers the receiver's own part carries, and
+    // exactly one file per receiver declares each of them: two targets on one
+    // receiver would each declare the member into the same partial part, and
+    // the duplicate would not merge. The carrier is decided once, over every
+    // target and every helper, before the file is rendered.
+    public static void RenderParseHelpers(
         StringBuilder builder,
         Target target,
-        bool carriesUtf8Helper
+        ImmutableArray<string> carriedHelpers
     )
     {
-        if (!carriesUtf8Helper)
+        foreach (var name in carriedHelpers)
         {
+            builder.AppendLine();
+            RenderHelper(builder, target, name);
+        }
+    }
+
+    // The byte-form helper: a static abstract interface member can only be
+    // accessed on a type parameter (CS8926), so a value whose only parse path
+    // is the contract's UTF-8 bytes - Rune - has no literal the receiver could
+    // name without one. The TryParse-form helpers are the opposite: a duck
+    // type's TryParse is an ordinary public static member, so each helper is
+    // a plain per-type method calling it, described by the serializer that
+    // rendered the literal naming it.
+    private static void RenderHelper(StringBuilder builder, Target target, string name)
+    {
+        var indent = MemberIndent(target);
+
+        if (string.Equals(name, Serializer.Utf8HelperName, StringComparison.Ordinal))
+        {
+            builder
+                .Append(indent)
+                .Append("private static TRune ")
+                .Append(Serializer.Utf8HelperName)
+                .AppendLine("<TRune>(string text)")
+                .Append(indent)
+                .AppendLine("    where TRune : global::System.IUtf8SpanParsable<TRune>")
+                .Append(indent)
+                .AppendLine(
+                    "    => TRune.Parse(global::System.Text.Encoding.UTF8.GetBytes(text), null);"
+                );
             return;
         }
 
-        builder.AppendLine();
-        builder.Append(MemberIndent(target));
+        var helper =
+            Serializer.DescribeHelper(name)
+            ?? throw new InvalidOperationException(
+                "the literal names the parse helper '"
+                    + name
+                    + "', which no rendered value described"
+            );
+
+        var call = helper.WithProvider
+            ? helper.TypeDisplay + ".TryParse(text, null, out var parsed)"
+            : helper.TypeDisplay + ".TryParse(text, out var parsed)";
+
         builder
-            .Append("private static TRune ")
-            .Append(Serializer.Utf8HelperName)
-            .AppendLine("<TRune>(string text)")
-            .Append(MemberIndent(target))
-            .AppendLine("    where TRune : global::System.IUtf8SpanParsable<TRune>")
-            .Append(MemberIndent(target))
+            .Append(indent)
+            .Append("private static ")
+            .Append(helper.TypeDisplay)
+            .Append(' ')
+            .Append(name)
+            .AppendLine("(string text)")
+            .Append(indent)
+            .AppendLine("    => " + call)
+            .Append(indent)
+            .AppendLine("        ? parsed")
+            .Append(indent)
             .AppendLine(
-                "    => TRune.Parse(global::System.Text.Encoding.UTF8.GetBytes(text), null);"
+                "        : throw new global::System.FormatException("
+                    + "\"Augur could not rebuild '"
+                    + helper.TypeDisplay
+                    + "' from its frozen text\""
+                    + ");"
             );
     }
 
