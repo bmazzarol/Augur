@@ -1,14 +1,39 @@
 {
-   "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
-   "tasks": [
-      {
-         "name": "welcome-message-example",
-         "command": "bash",
-         "args": [ "-c", "echo Husky.Net is awesome!" ],
-         "windows": {
-            "command": "cmd",
-            "args": ["/c", "echo Husky.Net is awesome!" ]
-         }
-      }
-   ]
+    "tasks": [
+        {
+            "name": "Format C# Code",
+            "command": "dotnet",
+            "args": [
+                "csharpier",
+                "format",
+                "."
+            ]
+        },
+        {
+            "name": "Lint Markdown",
+            "command": "npx",
+            "args": [
+                "markdownlint-cli2",
+                "Augur*/**/*.md",
+                "Augur.Docs/**/*.md",
+                "*.md",
+                "!LICENSE.md"
+            ]
+        },
+        {
+            "name": "Test C# Code",
+            "command": "dotnet",
+            "args": [
+                "test"
+            ]
+        },
+        {
+            "name": "Lint Docs",
+            "command": "dotnet",
+            "args": [
+                "build",
+                "Augur.Docs/Augur.Docs.csproj"
+            ]
+        }
+    ]
 }
