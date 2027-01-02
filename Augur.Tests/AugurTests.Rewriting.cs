@@ -1092,6 +1092,7 @@ public partial class AugurTests
             }
             """;
 
+        await Verify(RunGenerator(source)).WithoutInjectedAttribute();
         Assert.Equal("6", RunConsumer(source).TrimEnd());
     }
 
@@ -1214,6 +1215,51 @@ public partial class AugurTests
     {
         var libASource = """
             using Augur;
+
+            namespace LibA;
+
+            public static partial class Helper
+            {
+                [CompileTime]
+                public static int[] Seeds() => [1, 2, 3];
+
+                public static int[] Get() => Seeds();
+            }
+            """;
+
+        var libBSource = """
+            using Augur;
+            using static Augur.Unrolls;
+
+            namespace LibB;
+
+            public static partial class Worker
+            {
+                public static int Work()
+                {
+                    var total = 0;
+                    Unroll(LibA.Helper.Seeds(), value => total += value);
+                    return total;
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main()
+                {
+                    System.Console.WriteLine(Worker.Work());
+                }
+            }
+            """;
+
+        Assert.Equal("6", RunReferencingConsumer(libASource, libBSource, friend: false).TrimEnd());
+    }
+
+    [Fact(DisplayName = "A friend assembly sees the compiled copy and acknowledges the shadowing")]
+    public void Case160()
+    {
+        var libASource = """
+            using Augur;
             using System.Runtime.CompilerServices;
 
             [assembly: InternalsVisibleTo("libB")]
@@ -1254,7 +1300,7 @@ public partial class AugurTests
             }
             """;
 
-        Assert.Equal("6", RunReferencingConsumer(libASource, libBSource).TrimEnd());
+        Assert.Equal("6", RunReferencingConsumer(libASource, libBSource, friend: true).TrimEnd());
     }
 
     private static void AssertRewriteDiagnostic(string source, string id)

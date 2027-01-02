@@ -223,11 +223,12 @@ public partial class AugurTests
     // Builds a two-project consumer: libA freezes a domain, and libB
     // references it and unrolls the frozen values through the ready-made stub.
     // Both projects run Augur and treat warnings as errors, so the build is the
-    // regression - a type conflict between the injected copies fails it. libA
-    // grants libB access to its internals, the friend-assembly case where
-    // libB's injected Unrolls shadow libA's compiled copy; libB acknowledges the
-    // shadowing with NoWarn so the build stays green.
-    private static string RunReferencingConsumer(string libASource, string libBSource)
+    // regression - a type conflict between the injected copies fails it. When
+    // libA grants libB access to its internals, libB's injected Unrolls shadow
+    // libA's compiled copy; the friend flag makes libB acknowledge the
+    // shadowing with NoWarn so the build stays green. Without the grant the
+    // copies never meet and no suppression is needed.
+    private static string RunReferencingConsumer(string libASource, string libBSource, bool friend)
     {
         var root = Path.Combine(Path.GetTempPath(), "augur-cross-" + Guid.NewGuid().ToString("N"));
         var libADirectory = Path.Combine(root, "libA");
@@ -295,11 +296,10 @@ public partial class AugurTests
                 + Environment.NewLine
                 + "    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>"
                 + Environment.NewLine
-                // The friend assembly sees libA's compiled Unrolls next to
-                // libB's injected copy; the shadowing is the conflict this
-                // regression pins, acknowledged here so the build stays green.
-                + "    <NoWarn>$(NoWarn);CS0436</NoWarn>"
-                + Environment.NewLine
+                // A friend assembly sees libA's compiled internal Unrolls
+                // beside libB's injected copy; the shadowing is acknowledged
+                // so the build stays green.
+                + (friend ? "    <NoWarn>$(NoWarn);CS0436</NoWarn>" + Environment.NewLine : "")
                 + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);LibB</InterceptorsNamespaces>"
                 + Environment.NewLine
                 + "  </PropertyGroup>"
