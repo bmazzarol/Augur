@@ -490,9 +490,11 @@ public sealed partial class SourceGenerator
         var found = tree.GetRoot(cancellationToken).FindNode(call.Span);
         var node =
             found as InvocationExpressionSyntax
-            ?? found?.DescendantNodesAndSelf().FirstOrDefault(
-                n => n is InvocationExpressionSyntax candidate && candidate.Span == call.Span
-            ) as InvocationExpressionSyntax;
+            ?? found
+                ?.DescendantNodesAndSelf()
+                .FirstOrDefault(n =>
+                    n is InvocationExpressionSyntax candidate && candidate.Span == call.Span
+                ) as InvocationExpressionSyntax;
         if (node is null)
         {
             return Result.Err<RewriteOperation>(
@@ -633,9 +635,8 @@ public sealed partial class SourceGenerator
     // nowhere a carrier could live.
     private static string ContainingNameFor(SyntaxNode node)
     {
-        var member = node.Ancestors().FirstOrDefault(
-            a => a is MethodDeclarationSyntax or LocalFunctionStatementSyntax
-        );
+        var member = node.Ancestors()
+            .FirstOrDefault(a => a is MethodDeclarationSyntax or LocalFunctionStatementSyntax);
         return member switch
         {
             MethodDeclarationSyntax method => method.Identifier.Text,
@@ -1092,8 +1093,7 @@ public sealed partial class SourceGenerator
             }
         }
 
-        var collections =
-            new Dictionary<InvocationExpressionSyntax, ExpressionSyntax>();
+        var collections = new Dictionary<InvocationExpressionSyntax, ExpressionSyntax>();
         var statementReplacements =
             new Dictionary<StatementSyntax, ImmutableArray<StatementSyntax>>();
         foreach (var replacement in replacements)
@@ -1136,9 +1136,10 @@ public sealed partial class SourceGenerator
                 newStatements.Add(revised);
             }
 
-            return working.WithBody(
-                SyntaxFactory.Block(newStatements).WithLeadingTrivia(body.GetLeadingTrivia())
-            );
+            // The existing block keeps its brace tokens and their trivia: an
+            // #if before the body or an #endif on the closing brace survive the
+            // splice.
+            return working.WithBody(body.WithStatements(SyntaxFactory.List(newStatements)));
         }
 
         // An expression-bodied method carries expression replacements only.
@@ -1199,7 +1200,12 @@ public sealed partial class SourceGenerator
         var literals = new List<ExpressionSyntax>();
         foreach (var entry in entries)
         {
-            var literal = ParseElement(entry, operation.StubMethodName, operation.Invocation, errors);
+            var literal = ParseElement(
+                entry,
+                operation.StubMethodName,
+                operation.Invocation,
+                errors
+            );
             if (literal is null)
             {
                 return null;
@@ -1463,8 +1469,7 @@ public sealed partial class SourceGenerator
                     continue;
                 }
 
-                var symbol = model.GetSymbolInfo(node, cancellationToken).Symbol
-                    as IMethodSymbol;
+                var symbol = model.GetSymbolInfo(node, cancellationToken).Symbol as IMethodSymbol;
                 if (symbol is null || !SymbolEqualityComparer.Default.Equals(symbol, containing))
                 {
                     continue;
@@ -1484,16 +1489,10 @@ public sealed partial class SourceGenerator
                 {
                     if (current is InvocationExpressionSyntax invocation)
                     {
-                        var invocationSymbol = model.GetSymbolInfo(
-                            invocation,
-                            cancellationToken
-                        ).Symbol;
-                        if (
-                            SymbolEqualityComparer.Default.Equals(
-                                invocationSymbol,
-                                containing
-                            )
-                        )
+                        var invocationSymbol = model
+                            .GetSymbolInfo(invocation, cancellationToken)
+                            .Symbol;
+                        if (SymbolEqualityComparer.Default.Equals(invocationSymbol, containing))
                         {
                             isCallOrNameof = true;
                             break;

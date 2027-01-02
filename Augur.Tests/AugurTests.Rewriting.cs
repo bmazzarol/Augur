@@ -608,7 +608,7 @@ public partial class AugurTests
         Assert.Equal("A/B/0/1", RunConsumer(source).TrimEnd());
     }
 
-        [Fact(DisplayName = "A rewrite nested inside another rewrite's template is reported")]
+    [Fact(DisplayName = "A rewrite nested inside another rewrite's template is reported")]
     public void Case145()
     {
         var source = """
@@ -711,7 +711,7 @@ public partial class AugurTests
         AssertRewriteDiagnostic(source, "AUGUR033");
     }
 
-[Fact(DisplayName = "An attribute on a later parameter breaks the link")]
+    [Fact(DisplayName = "An attribute on a later parameter breaks the link")]
     public void Case147()
     {
         var source = """

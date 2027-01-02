@@ -18,9 +18,11 @@ namespace Cases
         [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "uXaf2MsphcUEb7xYfPfyOZwCAAA=")]
 
         public static char[] MakeTable_Rewrite0()
-        {            char[] table = [char.ToUpperInvariant('a'),char.ToUpperInvariant('b'),char.ToUpperInvariant('C')];
+        {
+            char[] table = [char.ToUpperInvariant('a'),char.ToUpperInvariant('b'),char.ToUpperInvariant('C')];
             return table;
-}
+        }
+
 
     }
 }

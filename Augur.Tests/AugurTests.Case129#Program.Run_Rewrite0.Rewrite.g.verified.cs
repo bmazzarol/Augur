@@ -18,10 +18,12 @@ namespace Cases
         [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "LQcgPrYF0BoX+n6oxjiDs2MCAAA=")]
 
         public static void Run_Rewrite0()
-        {            var total = 0;
+        {
+            var total = 0;
             total += 1;total += 2;total += 3;
             System.Console.WriteLine(total);
-}
+        }
+
 
     }
 }
