@@ -439,8 +439,7 @@ public sealed partial class SourceGenerator
         {
             if (
                 member.IsStatic
-                && member.DeclaredAccessibility
-                    is Accessibility.Internal or Accessibility.Public
+                && member.DeclaredAccessibility is Accessibility.Internal or Accessibility.Public
             )
             {
                 return member;
@@ -1276,9 +1275,8 @@ public sealed partial class SourceGenerator
             );
             statements = statements.SetItem(
                 statements.Length - 1,
-                statements[statements.Length - 1].WithTrailingTrivia(
-                    operation.ContainingStatement.GetTrailingTrivia()
-                )
+                statements[statements.Length - 1]
+                    .WithTrailingTrivia(operation.ContainingStatement.GetTrailingTrivia())
             );
 
             return new RewriteReplacement(operation, statements, null);
@@ -1303,8 +1301,8 @@ public sealed partial class SourceGenerator
         List<GenerationError> errors
     )
     {
-        var rewriter = operation.RewriterContainer
-            .GetMembers(operation.RewriterName)
+        var rewriter = operation
+            .RewriterContainer.GetMembers(operation.RewriterName)
             .OfType<IMethodSymbol>()
             .FirstOrDefault(static member => member.IsStatic);
 

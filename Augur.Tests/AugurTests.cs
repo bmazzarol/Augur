@@ -450,7 +450,8 @@ public partial class AugurTests
                 + "<add key=\"cache\" value=\""
                 + Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    ".nuget", "packages"
+                    ".nuget",
+                    "packages"
                 )
                 + "\" />"
                 + "</fallbackPackageFolders>"
