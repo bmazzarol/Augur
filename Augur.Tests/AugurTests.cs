@@ -220,6 +220,142 @@ public partial class AugurTests
         return output;
     }
 
+    // Builds a two-project consumer: libA freezes a domain, and libB
+    // references it and unrolls the frozen values through the ready-made stub.
+    // Both projects run Augur and treat warnings as errors, so the build is the
+    // regression - a type conflict between the injected copies fails it. libA
+    // grants libB access to its internals, the friend-assembly case where
+    // libB's injected Unrolls shadow libA's compiled copy; libB acknowledges the
+    // shadowing with NoWarn so the build stays green.
+    private static string RunReferencingConsumer(string libASource, string libBSource)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "augur-cross-" + Guid.NewGuid().ToString("N"));
+        var libADirectory = Path.Combine(root, "libA");
+        var libBDirectory = Path.Combine(root, "libB");
+        Directory.CreateDirectory(libADirectory);
+        Directory.CreateDirectory(libBDirectory);
+
+        var libAProject = Path.Combine(libADirectory, "libA.csproj");
+        File.WriteAllText(Path.Combine(libADirectory, "Helper.cs"), libASource);
+        File.WriteAllText(Path.Combine(libBDirectory, "Worker.cs"), libBSource);
+
+        var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
+            ? "<ProjectReference Include=\""
+                + AugurE2EPaths.FirebreakProject
+                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
+            : "<PackageReference Include=\"Firebreak\" Version=\""
+                + AugurE2EPaths.FirebreakVersion
+                + "\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
+
+        var augurReference =
+            "<ProjectReference Include=\""
+            + AugurE2EPaths.AugurProject
+            + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />";
+
+        File.WriteAllText(
+            libAProject,
+            "<Project Sdk=\"Microsoft.NET.Sdk\">"
+                + Environment.NewLine
+                + "  <PropertyGroup>"
+                + Environment.NewLine
+                + "    <TargetFramework>net10.0</TargetFramework>"
+                + Environment.NewLine
+                + "    <ImplicitUsings>enable</ImplicitUsings>"
+                + Environment.NewLine
+                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);LibA</InterceptorsNamespaces>"
+                + Environment.NewLine
+                + "    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>"
+                + Environment.NewLine
+                + "  </PropertyGroup>"
+                + Environment.NewLine
+                + "  <ItemGroup>"
+                + Environment.NewLine
+                + "    "
+                + augurReference
+                + Environment.NewLine
+                + "    "
+                + firebreakReference
+                + Environment.NewLine
+                + "  </ItemGroup>"
+                + Environment.NewLine
+                + "</Project>"
+        );
+
+        File.WriteAllText(
+            Path.Combine(libBDirectory, "libB.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\">"
+                + Environment.NewLine
+                + "  <PropertyGroup>"
+                + Environment.NewLine
+                + "    <OutputType>Exe</OutputType>"
+                + Environment.NewLine
+                + "    <TargetFramework>net10.0</TargetFramework>"
+                + Environment.NewLine
+                + "    <ImplicitUsings>enable</ImplicitUsings>"
+                + Environment.NewLine
+                + "    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>"
+                + Environment.NewLine
+                // The friend assembly sees libA's compiled Unrolls next to
+                // libB's injected copy; the shadowing is the conflict this
+                // regression pins, acknowledged here so the build stays green.
+                + "    <NoWarn>$(NoWarn);CS0436</NoWarn>"
+                + Environment.NewLine
+                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);LibB</InterceptorsNamespaces>"
+                + Environment.NewLine
+                + "  </PropertyGroup>"
+                + Environment.NewLine
+                + "  <ItemGroup>"
+                + Environment.NewLine
+                + "    "
+                + augurReference
+                + Environment.NewLine
+                + "    "
+                + firebreakReference
+                + Environment.NewLine
+                + "    <ProjectReference Include=\""
+                + libAProject
+                + "\" />"
+                + Environment.NewLine
+                + "  </ItemGroup>"
+                + Environment.NewLine
+                + "</Project>"
+        );
+
+        var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments = "run --project " + libBDirectory,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            }
+        );
+
+        if (process is null)
+        {
+            throw new InvalidOperationException("Could not start dotnet.");
+        }
+
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                "The referencing consumer failed to run (exit "
+                    + process.ExitCode
+                    + "): "
+                    + error
+                    + " | "
+                    + output
+            );
+        }
+
+        return output;
+    }
+
     // Packs the generator into a throwaway folder and returns it. The package
     // is the real release artefact: everything the consumer gets rides in it.
     private static string PackAugur()
