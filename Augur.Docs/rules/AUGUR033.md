@@ -3,10 +3,16 @@
 **Severity:** warning - the reference runs the original method and its stub body.
 
 The carrier replaces direct calls: an interceptor sits at each call site of the
-rewritten method in the current compilation. A reference that is not a direct
-call - a method group assigned to a delegate, a lambda capturing the method -
-captures the method itself, not a call site, so the original method and its
-empty stub run, and nothing about the rewrite reaches the caller.
+rewritten method in the current compilation. A reference that captures the
+method - a method group assigned to a delegate, a method-group argument, or a
+reference inside a lambda that only captures it - captures the method itself,
+not a call site, so the original method and its empty stub run, and nothing
+about the rewrite reaches the caller.
+
+A lambda that invokes the method, `() => Run()`, is different: the invocation
+inside the lambda is a direct call, and it reaches the rewritten body. Only a
+reference that captures the method - `() => Run`, passing the method along
+without calling it - runs the original.
 
 ```text
 warning AUGUR033: Reference 'Program.Run' to rewritten method 'Run' cannot be
@@ -28,9 +34,10 @@ public static partial class Program
 {
     public static void Use()
     {
-        Program.Run(); // the rewritten body
+        Program.Run();       // the rewritten body
         Action run = Program.Run;
-        run();         // the original: warned about, not refused
+        run();               // the original: warned about, not refused
+        Run(Run);            // the second Run is a capture: warned about
     }
 }
 ```

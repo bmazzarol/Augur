@@ -90,7 +90,9 @@ calls written in the current compilation's source are intercepted. These cases
 run the original method - and therefore the empty stub - instead:
 
 - `Action action = Program.Run; action();` - a delegate captures the method,
-  not the call site (`AUGUR033` reports the reference).
+  not the call site (`AUGUR033` reports the reference). A lambda that invokes
+  the method, `() => Program.Run()`, is a direct call and still reaches the
+  rewritten body.
 - Calls from another assembly.
 - Calls made from inside a generated body, including recursion and one
   rewritten method calling another: their locations are not in the original

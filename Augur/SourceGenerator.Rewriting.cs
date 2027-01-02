@@ -645,6 +645,20 @@ public sealed partial class SourceGenerator
         };
     }
 
+    // A return statement of the template body exits the containing method once
+    // spliced; a return inside a nested lambda exits that lambda and is fine.
+    private static bool ReturnsFromTemplate(BlockSyntax block) =>
+        block
+            .DescendantNodes()
+            .OfType<ReturnStatementSyntax>()
+            .Any(
+                returnStatement =>
+                    returnStatement
+                        .Ancestors()
+                        .TakeWhile(ancestor => !ReferenceEquals(ancestor, block))
+                        .All(ancestor => ancestor is not LambdaExpressionSyntax)
+            );
+
     private static MethodDeclarationSyntax? FindContainingMethod(SyntaxNode node)
     {
         for (var current = node.Parent; current is not null; current = current.Parent)
@@ -736,8 +750,7 @@ public sealed partial class SourceGenerator
             domainSources.ToImmutableArray(),
             ordinal,
             group[0].StubMethodName,
-            containing,
-            errors
+            containing
         );
         if (evaluated.IsErr)
         {
@@ -864,8 +877,7 @@ public sealed partial class SourceGenerator
         ImmutableArray<string> domainSources,
         int ordinal,
         string stubMethodName,
-        SyntaxNode locationNode,
-        List<GenerationError> errors
+        SyntaxNode locationNode
     )
     {
         var builder = new StringBuilder();
@@ -908,7 +920,19 @@ public sealed partial class SourceGenerator
             )
             .FlatMap(
                 wrapperType =>
-                    EvaluateCalls(wrapperType, domainSources, stubMethodName, locationNode, errors),
+                {
+                    // A local list: a warning from another method's plan - a
+                    // reference the carrier cannot intercept - must not fail
+                    // this method's domain evaluation.
+                    var domainErrors = new List<GenerationError>();
+                    return EvaluateCalls(
+                        wrapperType,
+                        domainSources,
+                        stubMethodName,
+                        locationNode,
+                        domainErrors
+                    );
+                },
                 Descriptors.RewriteDomainNotIterable
             );
     }
@@ -1196,6 +1220,21 @@ public sealed partial class SourceGenerator
             return null;
         }
 
+        // A return exits the containing method, not the copy: the template's
+        // control flow does not survive the splice.
+        if (lambdaBody is BlockSyntax templateBody && ReturnsFromTemplate(templateBody))
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    Descriptors.RewriteNoTemplate,
+                    operation.Template,
+                    operation.StubMethodName,
+                    "a block template that returns would exit the containing method, not the copy"
+                )
+            );
+            return null;
+        }
+
         // One substituted copy of the template per frozen value.
         var literals = new List<ExpressionSyntax>();
         foreach (var entry in entries)
@@ -1221,9 +1260,12 @@ public sealed partial class SourceGenerator
             {
                 if (lambdaBody is BlockSyntax block)
                 {
+                    // Each copy keeps the template's own scope: declaring the
+                    // same local per copy in one shared scope collides.
+                    var copy = new List<StatementSyntax>();
                     foreach (var statement in block.Statements)
                     {
-                        statements.Add(
+                        copy.Add(
                             SubstituteTemplate(
                                 statement,
                                 parameterName,
@@ -1233,6 +1275,8 @@ public sealed partial class SourceGenerator
                             )
                         );
                     }
+
+                    statements.Add(SyntaxFactory.Block(copy));
                 }
                 else
                 {
@@ -1263,6 +1307,21 @@ public sealed partial class SourceGenerator
                 .WithTrailingTrivia(operation.ContainingStatement.GetTrailingTrivia());
 
             return new RewriteReplacement(operation, statements.ToImmutableArray(), null);
+        }
+
+        // A value-returning stub unfolds into expressions; a block-bodied
+        // template has no single expression to collect.
+        if (lambdaBody is BlockSyntax)
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    Descriptors.RewriteNoTemplate,
+                    operation.Template,
+                    operation.StubMethodName,
+                    "a value-returning stub unfolds into expressions, and a block-bodied template has no single expression"
+                )
+            );
+            return null;
         }
 
         var elementList = new SeparatedSyntaxList<CollectionElementSyntax>();
@@ -1308,11 +1367,11 @@ public sealed partial class SourceGenerator
     ) =>
         lambda switch
         {
-            SimpleLambdaExpressionSyntax simple => model.GetSymbolInfo(simple.Parameter).Symbol,
+            SimpleLambdaExpressionSyntax simple => model.GetDeclaredSymbol(simple.Parameter),
             ParenthesizedLambdaExpressionSyntax parenthesized
-                when parenthesized.ParameterList.Parameters.Count == 1 => model
-                .GetSymbolInfo(parenthesized.ParameterList.Parameters[0])
-                .Symbol,
+                when parenthesized.ParameterList.Parameters.Count == 1 => model.GetDeclaredSymbol(
+                    parenthesized.ParameterList.Parameters[0]
+                ),
             _ => null,
         };
 
@@ -1329,7 +1388,12 @@ public sealed partial class SourceGenerator
         var parsed = SyntaxFactory.ParseExpression("(" + text + ")");
         if (parsed is ParenthesizedExpressionSyntax parenthesized && !parsed.ContainsDiagnostics)
         {
-            return parenthesized.Expression;
+            // Member access, invocation and indexers bind tighter than unary
+            // minus and binary operators: keep the wrap unless the entry is a
+            // plain literal, which binds tightest of all.
+            return parenthesized.Expression is LiteralExpressionSyntax
+                ? parenthesized.Expression
+                : parenthesized;
         }
 
         errors.Add(
@@ -1464,13 +1528,26 @@ public sealed partial class SourceGenerator
             var model = compilation.GetSemanticModel(tree);
             foreach (var node in tree.GetRoot(cancellationToken).DescendantNodes())
             {
-                if (node is not IdentifierNameSyntax and not MemberAccessExpressionSyntax)
+                if (
+                    node
+                    is not IdentifierNameSyntax
+                    and not MemberAccessExpressionSyntax
+                    and not GenericNameSyntax
+                )
                 {
                     continue;
                 }
 
                 var symbol = model.GetSymbolInfo(node, cancellationToken).Symbol as IMethodSymbol;
-                if (symbol is null || !SymbolEqualityComparer.Default.Equals(symbol, containing))
+                // A constructed reference (Run<int>) binds to its declaration
+                // through the original definition.
+                if (
+                    symbol is null
+                    || !SymbolEqualityComparer.Default.Equals(
+                        symbol.OriginalDefinition,
+                        containing.OriginalDefinition
+                    )
+                )
                 {
                     continue;
                 }
@@ -1492,7 +1569,23 @@ public sealed partial class SourceGenerator
                         var invocationSymbol = model
                             .GetSymbolInfo(invocation, cancellationToken)
                             .Symbol;
-                        if (SymbolEqualityComparer.Default.Equals(invocationSymbol, containing))
+                        if (
+                            invocationSymbol is IMethodSymbol invocationMethod
+                            && SymbolEqualityComparer.Default.Equals(
+                                invocationMethod.OriginalDefinition,
+                                containing.OriginalDefinition
+                            )
+                            // Only the invocation's target is the call: the
+                            // second Run in Run(Run) is a method-group capture,
+                            // not a call.
+                            && (
+                                ReferenceEquals(invocation.Expression, node)
+                                || (
+                                    invocation.Expression is MemberAccessExpressionSyntax member
+                                    && ReferenceEquals(member.Name, node)
+                                )
+                            )
+                        )
                         {
                             isCallOrNameof = true;
                             break;
