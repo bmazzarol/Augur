@@ -279,16 +279,16 @@ internal static class Descriptors
     /// <summary>
     /// The rewrite link is broken: the stub is not static, the attribute is not
     /// on its first parameter, or the named trigger does not resolve to a
-    /// private static method with an empty body on the stub's containing type.
+    /// static method the rewrite can invoke on the stub's containing type.
     /// </summary>
     public static readonly DiagnosticDescriptor RewriteLinkBroken = new DiagnosticDescriptor(
         "AUGUR027",
         "The rewrite link is broken",
-        "[CompileTimeRewrite] on stub '{0}' does not link to a rewrite: {1}. The stub must be static, the attribute must sit on its first parameter, and '{2}' must resolve to a private static method with an empty body on the stub's containing type.",
+        "[CompileTimeRewrite] on stub '{0}' does not link to a rewrite: {1}. The stub must be static, the attribute must sit on its first parameter, and '{2}' must resolve to a static method the rewrite can invoke on the stub's containing type.",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A rewrite stub is found by its attributed first parameter, and the attribute names the trigger method that stands for the rewrite. The trigger is a private static method with an empty body: it carries no logic, it marks that the stub's call sites unfold at compile time."
+        description: "A rewrite stub is found by its attributed first parameter, and the attribute names the trigger method that stands for the rewrite. The trigger is a static method that emits the replacement syntax: it carries the rewrite's logic, and the stub's call sites unfold at compile time."
     );
 
     /// <summary>

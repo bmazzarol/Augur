@@ -4,6 +4,7 @@ using Firebreak;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
+using Pasted;
 
 namespace Augur;
 
@@ -32,6 +33,11 @@ namespace Augur;
 public sealed partial class SourceGenerator : IIncrementalGenerator
 {
     private const string AttributeName = "CompileTimeAttribute";
+
+    /// <summary>
+    /// The hint name of the injected ready-made stub.
+    /// </summary>
+    internal const string UnrollsHintName = "Unrolls.g.cs";
 
     private const string AttributeNamespace = "Augur";
 
@@ -65,7 +71,7 @@ namespace Augur
     /// substituted into every call site through a C# interceptor.
     /// </summary>
     [global::System.AttributeUsage(global::System.AttributeTargets.Method)]
-    public sealed class CompileTimeAttribute : global::System.Attribute
+    internal sealed class CompileTimeAttribute : global::System.Attribute
     {
         /// <summary>
         /// Creates the marker attribute.
@@ -114,7 +120,7 @@ namespace Augur
     /// names the trigger method the rewrite unfolds through.
     /// </summary>
     [global::System.AttributeUsage(global::System.AttributeTargets.Parameter)]
-    public sealed class CompileTimeRewriteAttribute : global::System.Attribute
+    internal sealed class CompileTimeRewriteAttribute : global::System.Attribute
     {
         /// <summary>
         /// Names the trigger method on the stub's containing type.
@@ -132,6 +138,22 @@ namespace Augur
     }
 }
 ",
+        Encoding.UTF8
+    );
+
+    // The ready-made rewrite stub: the consumer references Augur as an analyzer
+    // only, so the stub cannot ride a reference assembly - it is injected per
+    // compilation, unconditionally, because "emit only when called" is circular:
+    // the call binds to the stub only once the stub exists. The container and
+    // the methods carry distinct names: a method may not share its name with
+    // its enclosing type, a receiver-declared method of the same name would
+    // shadow the imported type in qualifier position, and - decisively - the
+    // two shapes cannot be overloads of one name: an expression-bodied lambda
+    // prefers Func<T, N>, so a statement-shaped call would bind to the table
+    // shape and splice a collection into statement position. Distinct names
+    // keep every hand-written example's call shape working as written.
+    private static readonly SourceText UnrollsSource = SourceText.From(
+        EmbeddedFiles.Unrolls_Source,
         Encoding.UTF8
     );
 
@@ -160,14 +182,19 @@ namespace System.Runtime.CompilerServices
     /// <param name="context">The incremental generator context.</param>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // The attribute itself is injected, so the generator package never
-        // needs to ship a runtime dependency for it. The interceptor attribute
-        // rides along for the same reason: the consumer never references it.
+        // The attributes are injected, so the generator package never needs to
+        // ship a runtime dependency for them, and they are internal: a public
+        // copy would collide with a referenced library's injected copy (CS0436)
+        // the moment an injected file uses the marker - the injected Unrolls
+        // stubs do - breaking a consumer that never touches Augur. The
+        // interceptor attribute rides along for the same reason: the consumer
+        // never references it.
         context.RegisterPostInitializationOutput(static ctx =>
         {
             ctx.AddSource("CompileTimeAttribute.g.cs", AttributeSource);
             ctx.AddSource("CompileTimeRewriteAttribute.g.cs", RewriteAttributeSource);
             ctx.AddSource("InterceptsLocationAttribute.g.cs", InterceptsLocationSource);
+            ctx.AddSource(UnrollsHintName, UnrollsSource);
         });
 
         // 1. Find the annotated methods. The filter runs on every node, so it

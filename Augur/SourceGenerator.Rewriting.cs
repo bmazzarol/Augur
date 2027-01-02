@@ -229,7 +229,7 @@ public sealed partial class SourceGenerator
             // The link is validated before the call check: a stub whose
             // attribute sits on a later parameter has no call discovery keyed
             // to it, and the broken link is the truer report of the two.
-            var link = ValidateRewriteLink(stub, cancellationToken);
+            var link = ValidateRewriteLink(stub, IsInjectedStub(stub));
             if (link.IsErr)
             {
                 errors.AddRange(Failures(link));
@@ -237,7 +237,7 @@ public sealed partial class SourceGenerator
             }
 
             var stubCalls = CallsForStub(calls, stub);
-            if (stubCalls.Count == 0)
+            if (stubCalls.Count == 0 && !IsInjectedStub(stub))
             {
                 errors.Add(
                     GenerationError.AtFormat(
@@ -298,6 +298,9 @@ public sealed partial class SourceGenerator
                 var operation = ReadRewriteOperation(
                     compilation,
                     stub.StubMethodName,
+                    stub.TriggerName,
+                    stub.ContainerType,
+                    IsInjectedStub(stub),
                     shape,
                     call,
                     cancellationToken
@@ -340,6 +343,21 @@ public sealed partial class SourceGenerator
         return plans.ToImmutableArray();
     }
 
+    // The injected ready-made stub is infrastructure: sitting uncalled in a
+    // compilation that never uses Unroll is normal, not a user mistake to
+    // name. The name alone does not settle it - a user file can carry it - so
+    // the tree is matched against the source as injected.
+    private static bool IsInjectedStub(RewriteStub stub)
+    {
+        var tree = stub.AttributeNode.SyntaxTree;
+
+        return string.Equals(
+                System.IO.Path.GetFileName(tree.FilePath),
+                UnrollsHintName,
+                StringComparison.Ordinal
+            ) && string.Equals(tree.ToString(), UnrollsSource.ToString(), StringComparison.Ordinal);
+    }
+
     // The located failures a failed result carries, empty for a success.
     private static ImmutableArray<GenerationError> Failures<T>(Result<T> result) =>
         result.IsErr
@@ -362,11 +380,11 @@ public sealed partial class SourceGenerator
 
     // The stub shape and the trigger: the link the attribute draws. Every part
     // of the link is checked here, because a stub that is not static, or a
-    // trigger that is not private and empty, is the same failure - the named
-    // rewrite does not resolve.
+    // trigger that is not a static method the rewrite can reach, is the same
+    // failure - the named rewrite does not resolve.
     private static Result<ImmutableArray<GenerationError>> ValidateRewriteLink(
         RewriteStub stub,
-        CancellationToken cancellationToken
+        bool injected
     )
     {
         var errors = new List<GenerationError>();
@@ -405,13 +423,15 @@ public sealed partial class SourceGenerator
         {
             errors.Add(Broken("the attribute names no trigger method"));
         }
-        else if (FindTrigger(stub, cancellationToken) is null)
+        else if (!injected && FindTrigger(stub) is null)
         {
+            // A ready-made stub's rewriter is the generator's own, so its name is
+            // not expected to resolve on the stub's containing type.
             errors.Add(
                 Broken(
                     "'"
                         + stub.TriggerName
-                        + "' does not resolve to a private static method with an empty body"
+                        + "' does not resolve to a static method the rewrite can invoke"
                 )
             );
         }
@@ -421,7 +441,7 @@ public sealed partial class SourceGenerator
             : Result.Err<ImmutableArray<GenerationError>>(errors);
     }
 
-    private static IMethodSymbol? FindTrigger(RewriteStub stub, CancellationToken cancellationToken)
+    private static IMethodSymbol? FindTrigger(RewriteStub stub)
     {
         foreach (
             var member in stub.ContainerType.GetMembers(stub.TriggerName).OfType<IMethodSymbol>()
@@ -429,8 +449,7 @@ public sealed partial class SourceGenerator
         {
             if (
                 member.IsStatic
-                && member.DeclaredAccessibility == Accessibility.Private
-                && HasEmptyBody(member, cancellationToken)
+                && member.DeclaredAccessibility is Accessibility.Internal or Accessibility.Public
             )
             {
                 return member;
@@ -438,24 +457,6 @@ public sealed partial class SourceGenerator
         }
 
         return null;
-    }
-
-    private static bool HasEmptyBody(IMethodSymbol method, CancellationToken cancellationToken)
-    {
-        foreach (var reference in method.DeclaringSyntaxReferences)
-        {
-            if (reference.GetSyntax(cancellationToken) is MethodDeclarationSyntax declaration)
-            {
-                if (declaration.ExpressionBody is not null)
-                {
-                    return false;
-                }
-
-                return declaration.Body is not null && declaration.Body.Statements.Count == 0;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -469,12 +470,18 @@ public sealed partial class SourceGenerator
         LambdaExpressionSyntax Template,
         RewriteShape Shape,
         string StubMethodName,
+        string RewriterName,
+        ITypeSymbol RewriterContainer,
+        bool BuiltInRewriter,
         int DomainIndex
     );
 
     private static Result<RewriteOperation> ReadRewriteOperation(
         Compilation compilation,
         string stubMethodName,
+        string rewriterName,
+        ITypeSymbol rewriterContainer,
+        bool builtInRewriter,
         RewriteShape shape,
         RewriteCall call,
         CancellationToken cancellationToken
@@ -625,6 +632,9 @@ public sealed partial class SourceGenerator
                 lambda!,
                 shape,
                 stubMethodName,
+                rewriterName,
+                rewriterContainer,
+                builtInRewriter,
                 -1
             )
         );
@@ -843,9 +853,9 @@ public sealed partial class SourceGenerator
         };
     }
 
-    private static string ContainerNamespaceOf(MethodDeclarationSyntax method)
+    private static string ContainerNamespaceOf(SyntaxNode node)
     {
-        for (var current = method.Parent; current is not null; current = current.Parent)
+        for (var current = node.Parent; current is not null; current = current.Parent)
         {
             if (current is NamespaceDeclarationSyntax block)
             {
@@ -1201,10 +1211,8 @@ public sealed partial class SourceGenerator
         List<GenerationError> errors
     )
     {
-        var model = compilation.GetSemanticModel(operation.Invocation.SyntaxTree);
         var lambdaBody = operation.Template.Body;
         var parameterName = TemplateParameterName(operation.Template);
-        var parameterSymbol = LambdaParameterSymbol(operation.Template, model);
 
         if (parameterName is null)
         {
@@ -1252,99 +1260,242 @@ public sealed partial class SourceGenerator
             literals.Add(literal);
         }
 
+        // The rewriter is the extension point: the kernel hands it the template
+        // and the frozen literals and splices the syntax it returns. The shapes
+        // live in the consumer's rewriter, not here.
+        var emitted = InvokeRewriter(compilation, operation, literals.ToImmutableArray(), errors);
+        if (emitted is null)
+        {
+            return null;
+        }
+
+        // The rewriter's return type is the shape, so a result of the wrong shape
+        // is a refusal to name rather than an empty expansion.
         if (operation.Shape == RewriteShape.Statements)
         {
-            var statements = new List<StatementSyntax>();
-            foreach (var literal in literals)
+            if (emitted is not BlockSyntax block)
             {
-                if (lambdaBody is BlockSyntax block)
-                {
-                    // Each copy keeps the template's own scope: declaring the
-                    // same local per copy in one shared scope collides.
-                    var copy = new List<StatementSyntax>();
-                    foreach (var statement in block.Statements)
-                    {
-                        copy.Add(
-                            SubstituteTemplate(
-                                statement,
-                                parameterName,
-                                parameterSymbol,
-                                model,
-                                literal
-                            )
-                        );
-                    }
-
-                    statements.Add(SyntaxFactory.Block(copy));
-                }
-                else
-                {
-                    statements.Add(
-                        SyntaxFactory.ExpressionStatement(
-                            SubstituteTemplate(
-                                (ExpressionSyntax)lambdaBody,
-                                parameterName,
-                                parameterSymbol,
-                                model,
-                                literal
-                            )
-                        )
-                    );
-                }
+                errors.Add(
+                    GenerationError.AtFormat(
+                        Descriptors.RewriteNoTemplate,
+                        operation.Invocation,
+                        operation.StubMethodName,
+                        "a statement rewrite's rewriter must return a block"
+                    )
+                );
+                return null;
             }
 
-            if (statements.Count == 0)
+            var statements = block.Statements.ToImmutableArray();
+
+            if (statements.IsEmpty)
             {
-                return new RewriteReplacement(operation, statements.ToImmutableArray(), null);
+                return new RewriteReplacement(operation, statements, null);
             }
 
             // The replacement statements inherit the replaced statement's
             // trivia, or the indentation and blank lines collapse at the splice.
-            statements[0] = statements[0]
-                .WithLeadingTrivia(operation.ContainingStatement!.GetLeadingTrivia());
-            statements[statements.Count - 1] = statements[statements.Count - 1]
-                .WithTrailingTrivia(operation.ContainingStatement.GetTrailingTrivia());
+            statements = statements.SetItem(
+                0,
+                statements[0].WithLeadingTrivia(operation.ContainingStatement!.GetLeadingTrivia())
+            );
+            statements = statements.SetItem(
+                statements.Length - 1,
+                statements[statements.Length - 1]
+                    .WithTrailingTrivia(operation.ContainingStatement.GetTrailingTrivia())
+            );
 
-            return new RewriteReplacement(operation, statements.ToImmutableArray(), null);
+            return new RewriteReplacement(operation, statements, null);
         }
 
-        // A value-returning stub unfolds into expressions; a block-bodied
-        // template has no single expression to collect.
-        if (lambdaBody is BlockSyntax)
+        if (emitted is not ExpressionSyntax table)
         {
             errors.Add(
                 GenerationError.AtFormat(
                     Descriptors.RewriteNoTemplate,
-                    operation.Template,
+                    operation.Invocation,
                     operation.StubMethodName,
-                    "a value-returning stub unfolds into expressions, and a block-bodied template has no single expression"
+                    "an expression rewrite's rewriter must return an expression"
                 )
             );
             return null;
         }
 
-        var elementList = new SeparatedSyntaxList<CollectionElementSyntax>();
-        foreach (var literal in literals)
+        return new RewriteReplacement(operation, ImmutableArray<StatementSyntax>.Empty, table);
+    }
+
+    // Invokes the stub's syntax rewriter - the extension point - with the
+    // template and the frozen literals, and returns the emitted syntax. A
+    // ready-made stub's rewriter is the generator's own and runs here; a
+    // consumer's rewriter is compiled and invoked through the wrapper machinery,
+    // so the syntax crosses into the loaded wrapper and back out.
+    private static SyntaxNode? InvokeRewriter(
+        Compilation compilation,
+        RewriteOperation operation,
+        ImmutableArray<ExpressionSyntax> literals,
+        List<GenerationError> errors
+    )
+    {
+        if (operation.BuiltInRewriter)
         {
-            elementList = elementList.Add(
-                SyntaxFactory.ExpressionElement(
-                    SubstituteTemplate(
-                        (ExpressionSyntax)lambdaBody,
-                        parameterName,
-                        parameterSymbol,
-                        model,
-                        literal
-                    )
+            return InvokeBuiltIn(operation, literals, errors);
+        }
+
+        var rewriter = operation
+            .RewriterContainer.GetMembers(operation.RewriterName)
+            .OfType<IMethodSymbol>()
+            .FirstOrDefault(static member => member.IsStatic);
+
+        if (rewriter is null)
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    Descriptors.RewriteLinkBroken,
+                    operation.Invocation,
+                    operation.StubMethodName,
+                    "the named rewriter does not resolve",
+                    operation.RewriterName
+                )
+            );
+            return null;
+        }
+
+        var container = rewriter.ContainingType.ToDisplayString();
+        var declaration =
+            rewriter.ContainingType.DeclaringSyntaxReferences.Length > 0
+                ? rewriter.ContainingType.DeclaringSyntaxReferences[0].GetSyntax()
+                    as TypeDeclarationSyntax
+                : null;
+
+        // The wrapper nests inside the rewriter's own chain, the way the domain
+        // wrapper does, so a rewriter declared in a private nested type stays
+        // reachable. Without the declaration it stays at the top level.
+        var wrapper = declaration is null
+            ? FlatInvokeWrapper(container, operation)
+            : NestedInvokeWrapper(container, operation, declaration);
+
+        var loaded = CompileAndLoadWrapper(
+            compilation,
+            wrapper.Source,
+            wrapper.TypeName,
+            operation.Invocation,
+            operation.StubMethodName,
+            Descriptors.RewriteEmitFailed
+        );
+
+        if (loaded.IsErr)
+        {
+            errors.AddRange(Failures(loaded));
+            return null;
+        }
+
+        var method = loaded.Unwrap().GetMethod("Invoke");
+
+        try
+        {
+            // The rewriter is the consumer's code: an unsupported template is a
+            // refusal to name, not a generator fault that stops the run.
+            var emitted = method?.Invoke(null, new object?[] { operation.Template, literals });
+            return emitted as SyntaxNode;
+        }
+        catch (TargetInvocationException failure)
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    Descriptors.RewriteEmitFailed,
+                    operation.Invocation,
+                    operation.StubMethodName,
+                    "the rewriter threw: " + failure.InnerException?.Message
+                )
+            );
+            return null;
+        }
+    }
+
+    // The ready-made pair's rewriters, resolved by the name the stub attributes.
+    // The invocation's source and the type name the loaded wrapper carries.
+    private readonly record struct InvokeWrapper(string Source, string TypeName);
+
+    // A keyword name such as @switch is a legal rewriter, so the emitted call
+    // escapes it or the wrapper does not parse.
+    private static string RewriterCall(string container, string rewriterName)
+    {
+        var keyword =
+            SyntaxFacts.GetKeywordKind(rewriterName) != SyntaxKind.None ? "@" : string.Empty;
+        return container + "." + keyword + rewriterName + "(template, values);";
+    }
+
+    private const string InvokeSignature =
+        "public static object Invoke("
+        + "global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template, "
+        + "global::System.Collections.Immutable.ImmutableArray<global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax> values) => ";
+
+    private static InvokeWrapper FlatInvokeWrapper(string container, RewriteOperation operation)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("// <auto-generated />");
+        builder.AppendLine("internal static class Wrapper_RewriteInvoke");
+        builder.AppendLine("{");
+        builder.AppendLine(
+            "    " + InvokeSignature + RewriterCall(container, operation.RewriterName)
+        );
+        builder.AppendLine("}");
+        return new InvokeWrapper(builder.ToString(), "Wrapper_RewriteInvoke");
+    }
+
+    // Nesting the wrapper in the rewriter's own chain is what puts a private
+    // nested type's members in reach of the call.
+    private static InvokeWrapper NestedInvokeWrapper(
+        string container,
+        RewriteOperation operation,
+        TypeDeclarationSyntax declaration
+    )
+    {
+        var containerNamespace = ContainerNamespaceOf(declaration);
+        var chain = ContainerChain(declaration);
+        var builder = new StringBuilder();
+        builder.AppendLine("// <auto-generated />");
+        Renderer.ContainerHeaderParts(builder, containerNamespace, chain, string.Empty);
+        var indent = Renderer.MemberIndent(containerNamespace, chain);
+        builder.AppendLine();
+        builder.Append(indent).AppendLine("internal static class Wrapper_RewriteInvoke");
+        builder.Append(indent).AppendLine("{");
+        builder
+            .Append(indent)
+            .AppendLine("    " + InvokeSignature + RewriterCall(container, operation.RewriterName));
+        builder.Append(indent).AppendLine("}");
+        Renderer.ContainerFooterParts(builder, containerNamespace, chain);
+
+        var typeName =
+            (containerNamespace.Length > 0 ? containerNamespace + "." : string.Empty)
+            + string.Join("+", chain.Select(level => level.Name))
+            + "+Wrapper_RewriteInvoke";
+
+        return new InvokeWrapper(builder.ToString(), typeName);
+    }
+
+    private static SyntaxNode? InvokeBuiltIn(
+        RewriteOperation operation,
+        ImmutableArray<ExpressionSyntax> literals,
+        List<GenerationError> errors
+    )
+    {
+        var emitted = Rewriters.Invoke(operation.RewriterName, operation.Template, literals);
+
+        if (emitted is null)
+        {
+            errors.Add(
+                GenerationError.AtFormat(
+                    Descriptors.RewriteLinkBroken,
+                    operation.Invocation,
+                    operation.StubMethodName,
+                    "the named rewriter is not a built-in",
+                    operation.RewriterName
                 )
             );
         }
 
-        var collection = SyntaxFactory.CollectionExpression(elementList);
-        collection = collection
-            .WithLeadingTrivia(operation.Invocation.GetLeadingTrivia())
-            .WithTrailingTrivia(operation.Invocation.GetTrailingTrivia());
-
-        return new RewriteReplacement(operation, ImmutableArray<StatementSyntax>.Empty, collection);
+        return emitted;
     }
 
     private static string? TemplateParameterName(LambdaExpressionSyntax lambda) =>

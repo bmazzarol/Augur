@@ -38,6 +38,11 @@ public static class VerifyGeneratorRun
 
     public const string RewriteAttributeHintName = "CompileTimeRewriteAttribute.g.cs";
 
+    /// <summary>
+    /// The hint name of the injected ready-made stub.
+    /// </summary>
+    public const string UnrollsHintName = "Unrolls.g.cs";
+
     // The marker attribute, the rewrite marker and the interceptor attribute are
     // post-initialisation output, so every compilation gets them and every
     // snapshot would repeat the same text. Case110 asserts them once; the other
@@ -48,6 +53,7 @@ public static class VerifyGeneratorRun
             generated.HintName == AttributeHintName
             || generated.HintName == InterceptsLocationHintName
             || generated.HintName == RewriteAttributeHintName
+            || generated.HintName == UnrollsHintName
         );
     }
 
@@ -59,6 +65,7 @@ public static class VerifyGeneratorRun
             generated.HintName != AttributeHintName
             && generated.HintName != InterceptsLocationHintName
             && generated.HintName != RewriteAttributeHintName
+            && generated.HintName != UnrollsHintName
         );
     }
 }
@@ -74,16 +81,20 @@ public partial class AugurTests
             .ToArray();
     }
 
-    private static CSharpCompilation CreateCompilation(string source)
+    private static CSharpCompilation CreateCompilation(string source, string? filePath = null)
     {
-        return CSharpCompilation.Create(
-            "Consumer",
-            new[]
-            {
-                CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)),
-            },
-            FrameworkReferences()
-        );
+        var options = new CSharpParseOptions(LanguageVersion.Latest);
+        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(source, options, filePath) };
+
+        // Only sources that delegate to the shared rewriter carry it: the ones
+        // that do not gain nothing from it, and a compilation that cannot bind
+        // the rewriter's types would fail the host compile around them.
+        if (source.Contains("Loops.", StringComparison.Ordinal))
+        {
+            trees.Add(CSharpSyntaxTree.ParseText(LoopsSource, options, "Loops.cs"));
+        }
+
+        return CSharpCompilation.Create("Consumer", trees, FrameworkReferences());
     }
 
     private static GeneratorDriverRunResult RunGenerator(string source)
@@ -91,6 +102,16 @@ public partial class AugurTests
         return CSharpGeneratorDriver
             .Create(new SourceGenerator())
             .RunGenerators(CreateCompilation(source))
+            .GetRunResult();
+    }
+
+    // A file name the consumer chooses, so a test can put the source in a file
+    // that carries a generated name.
+    private static GeneratorDriverRunResult RunGenerator(string source, string filePath)
+    {
+        return CSharpGeneratorDriver
+            .Create(new SourceGenerator())
+            .RunGenerators(CreateCompilation(source, filePath))
             .GetRunResult();
     }
 
@@ -131,6 +152,94 @@ public partial class AugurTests
             .ToArray();
     }
 
+    // The shared rewriter the test sources delegate to: parse-based on purpose,
+    // so the tests exercise the kernel and not substitution mechanics.
+    private const string LoopsSource = """
+        using System.Collections.Immutable;
+        using Microsoft.CodeAnalysis;
+        using Microsoft.CodeAnalysis.CSharp;
+        using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+        // The shared rewriter the test sources delegate to. Substitution runs
+        // through a syntax walker and is then re-parsed, so the emitted text
+        // keeps its punctuation and only real references are swapped.
+        internal static class Loops
+        {
+            internal static BlockSyntax Statement(
+                LambdaExpressionSyntax template,
+                ImmutableArray<ExpressionSyntax> values
+            )
+            {
+                var statements = new global::System.Collections.Generic.List<StatementSyntax>();
+
+                foreach (var value in values)
+                {
+                    statements.Add(
+                        SyntaxFactory.ParseStatement(Substitute(template, value) + ";")
+                    );
+                }
+
+                return SyntaxFactory.Block(statements);
+            }
+
+            internal static ExpressionSyntax Table(
+                LambdaExpressionSyntax template,
+                ImmutableArray<ExpressionSyntax> values
+            )
+            {
+                var elements =
+                    new global::System.Collections.Generic.List<CollectionElementSyntax>();
+
+                foreach (var value in values)
+                {
+                    elements.Add(
+                        SyntaxFactory.ExpressionElement(
+                            (ExpressionSyntax)
+                            SyntaxFactory.ParseExpression(Substitute(template, value))
+                        )
+                    );
+                }
+
+                return SyntaxFactory.CollectionExpression(SyntaxFactory.SeparatedList(elements));
+            }
+
+            private static string Substitute(
+                LambdaExpressionSyntax template,
+                ExpressionSyntax value
+            ) => new Swap(Name(template), value).Visit(template.Body).ToString();
+
+            private static string Name(LambdaExpressionSyntax template) =>
+                template is SimpleLambdaExpressionSyntax simple
+                    ? simple.Parameter.Identifier.ValueText
+                    : ((ParenthesizedLambdaExpressionSyntax)template)
+                        .ParameterList.Parameters[0]
+                        .Identifier.ValueText;
+
+            private sealed class Swap : CSharpSyntaxRewriter
+            {
+                private readonly string name;
+                private readonly ExpressionSyntax replacement;
+
+                internal Swap(string name, ExpressionSyntax replacement)
+                {
+                    this.name = name;
+                    this.replacement = replacement;
+                }
+
+                public override SyntaxNode Visit(SyntaxNode node) =>
+                    node is IdentifierNameSyntax identifier
+                    && identifier.Identifier.ValueText == name
+                        ? replacement
+                        : base.Visit(node);
+            }
+        }
+        """;
+
+    // The injected ready-made rewriters are written against Roslyn, so every
+    // consumer must have the Roslyn references on its path.
+    private const string RoslynReferences =
+        "    <PackageReference Include=\"Microsoft.CodeAnalysis.CSharp\" Version=\"5.12.0\" />";
+
     private static string RunConsumer(string source)
     {
         var tempDirectory = Path.Combine(
@@ -140,6 +249,7 @@ public partial class AugurTests
         Directory.CreateDirectory(tempDirectory);
 
         File.WriteAllText(Path.Combine(tempDirectory, "Program.cs"), source);
+        File.WriteAllText(Path.Combine(tempDirectory, "Loops.cs"), LoopsSource);
         var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
             ? "<ProjectReference Include=\""
                 + AugurE2EPaths.FirebreakProject
@@ -173,6 +283,8 @@ public partial class AugurTests
                 + "    "
                 + firebreakReference
                 + Environment.NewLine
+                + RoslynReferences
+                + Environment.NewLine
                 + "  </ItemGroup>"
                 + Environment.NewLine
                 + "</Project>"
@@ -202,6 +314,147 @@ public partial class AugurTests
         {
             throw new InvalidOperationException(
                 "The Augur consumer project failed to run (exit "
+                    + process.ExitCode
+                    + "): "
+                    + error
+                    + " | "
+                    + output
+            );
+        }
+
+        return output;
+    }
+
+    // Builds a two-project consumer: libA freezes a domain, and libB
+    // references it and unrolls the frozen values through the ready-made stub.
+    // Both projects run Augur and treat warnings as errors, so the build is the
+    // regression - a type conflict between the injected copies fails it. When
+    // libA grants libB access to its internals, libB's injected Unrolls shadow
+    // libA's compiled copy; the friend flag makes libB acknowledge the
+    // shadowing with NoWarn so the build stays green. Without the grant the
+    // copies never meet and no suppression is needed.
+    private static string RunReferencingConsumer(string libASource, string libBSource, bool friend)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "augur-cross-" + Guid.NewGuid().ToString("N"));
+        var libADirectory = Path.Combine(root, "libA");
+        var libBDirectory = Path.Combine(root, "libB");
+        Directory.CreateDirectory(libADirectory);
+        Directory.CreateDirectory(libBDirectory);
+
+        var libAProject = Path.Combine(libADirectory, "libA.csproj");
+        File.WriteAllText(Path.Combine(libADirectory, "Helper.cs"), libASource);
+        File.WriteAllText(Path.Combine(libBDirectory, "Worker.cs"), libBSource);
+        File.WriteAllText(Path.Combine(libBDirectory, "Loops.cs"), LoopsSource);
+
+        var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
+            ? "<ProjectReference Include=\""
+                + AugurE2EPaths.FirebreakProject
+                + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />"
+            : "<PackageReference Include=\"Firebreak\" Version=\""
+                + AugurE2EPaths.FirebreakVersion
+                + "\" PrivateAssets=\"all\" IncludeAssets=\"runtime\" />";
+
+        var augurReference =
+            "<ProjectReference Include=\""
+            + AugurE2EPaths.AugurProject
+            + "\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />";
+
+        File.WriteAllText(
+            libAProject,
+            "<Project Sdk=\"Microsoft.NET.Sdk\">"
+                + Environment.NewLine
+                + "  <PropertyGroup>"
+                + Environment.NewLine
+                + "    <TargetFramework>net10.0</TargetFramework>"
+                + Environment.NewLine
+                + "    <ImplicitUsings>enable</ImplicitUsings>"
+                + Environment.NewLine
+                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);LibA</InterceptorsNamespaces>"
+                + Environment.NewLine
+                + "    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>"
+                + Environment.NewLine
+                + "  </PropertyGroup>"
+                + Environment.NewLine
+                + "  <ItemGroup>"
+                + Environment.NewLine
+                + "    "
+                + augurReference
+                + Environment.NewLine
+                + "    "
+                + firebreakReference
+                + Environment.NewLine
+                + RoslynReferences
+                + Environment.NewLine
+                + "  </ItemGroup>"
+                + Environment.NewLine
+                + "</Project>"
+        );
+
+        File.WriteAllText(
+            Path.Combine(libBDirectory, "libB.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\">"
+                + Environment.NewLine
+                + "  <PropertyGroup>"
+                + Environment.NewLine
+                + "    <OutputType>Exe</OutputType>"
+                + Environment.NewLine
+                + "    <TargetFramework>net10.0</TargetFramework>"
+                + Environment.NewLine
+                + "    <ImplicitUsings>enable</ImplicitUsings>"
+                + Environment.NewLine
+                + "    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>"
+                + Environment.NewLine
+                // A friend assembly sees libA's compiled internal Unrolls
+                // beside libB's injected copy; the shadowing is acknowledged
+                // so the build stays green.
+                + (friend ? "    <NoWarn>$(NoWarn);CS0436</NoWarn>" + Environment.NewLine : "")
+                + "    <InterceptorsNamespaces>$(InterceptorsNamespaces);LibB</InterceptorsNamespaces>"
+                + Environment.NewLine
+                + "  </PropertyGroup>"
+                + Environment.NewLine
+                + "  <ItemGroup>"
+                + Environment.NewLine
+                + "    "
+                + augurReference
+                + Environment.NewLine
+                + "    "
+                + firebreakReference
+                + Environment.NewLine
+                + "    <ProjectReference Include=\""
+                + libAProject
+                + "\" />"
+                + Environment.NewLine
+                + RoslynReferences
+                + Environment.NewLine
+                + "  </ItemGroup>"
+                + Environment.NewLine
+                + "</Project>"
+        );
+
+        var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments = "run --project " + libBDirectory,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            }
+        );
+
+        if (process is null)
+        {
+            throw new InvalidOperationException("Could not start dotnet.");
+        }
+
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                "The referencing consumer failed to run (exit "
                     + process.ExitCode
                     + "): "
                     + error
@@ -495,7 +748,6 @@ public partial class AugurTests
             using Augur;
             using Cases;
             using System;
-            using System.Collections.Generic;
 
             namespace Cases
             {
@@ -551,7 +803,6 @@ public partial class AugurTests
             using Augur;
             using Cases;
             using System;
-            using System.Collections.Generic;
 
             namespace Cases
             {
@@ -589,7 +840,6 @@ public partial class AugurTests
         var source = """
             using Augur;
             using Cases;
-            using System.Collections.Generic;
 
             namespace Cases
             {
@@ -1165,7 +1415,7 @@ public partial class AugurTests
         Assert.Contains("81\n49", output, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "The marker attribute is injected into the compilation")]
+    [Fact(DisplayName = "The injected declarations are stable")]
     public Task Case110()
     {
         var source = """
@@ -1190,8 +1440,18 @@ public partial class AugurTests
             }
             """;
 
-        // The attribute text is identical in every run, so it is asserted here
-        // and filtered out of the other snapshots.
-        return Verify(RunGenerator(source)).WithInjectedAttributeOnly();
+        var generatorRun = RunGenerator(source);
+
+        // The injected stub sits uncalled in this compilation - that is normal,
+        // not a mistake to name: the exemption, pinned.
+        Assert.DoesNotContain(
+            generatorRun.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR032", StringComparison.Ordinal)
+        );
+
+        // The injected text - the marker attributes and the ready-made stub -
+        // is identical in every run, so it is asserted here and filtered out of
+        // the other snapshots.
+        return Verify(generatorRun).WithInjectedAttributeOnly();
     }
 }

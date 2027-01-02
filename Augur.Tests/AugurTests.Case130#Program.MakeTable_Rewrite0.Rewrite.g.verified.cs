@@ -15,7 +15,7 @@ namespace Cases
 {
     public static partial class Program
     {
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "uXaf2MsphcUEb7xYfPfyOZwCAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "aMuuu+iTusgEWYf0r7Hv+DkHAAA=")]
 
         public static char[] MakeTable_Rewrite0()
         {

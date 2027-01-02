@@ -5,3 +5,9 @@ template_method = Augur.Renderer.RenderInterceptorFile
 
 [RewriteFile.cs.liquid]
 template_method = Augur.Renderer.RenderRewriteFile
+
+# Pasted reads this option to bake the ready-made stub into a constant:
+# Unrolls.Source.cs is included source, excluded from compilation, and its
+# text becomes EmbeddedFiles.Unrolls_Source for the generator to inject.
+[Unrolls.Source.cs]
+embed = true
