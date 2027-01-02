@@ -1455,6 +1455,79 @@ public partial class AugurTests
         Assert.Equal("6", RunReferencingConsumer(libASource, libBSource, friend: true).TrimEnd());
     }
 
+    // The generated wrapper calls the rewriter with the template and the frozen
+    // values, so a signature that cannot answer that call fails the wrapper's
+    // own compile - reported rather than swallowed.
+    [Fact(DisplayName = "A rewriter the wrapper cannot call is reported")]
+    public void Case161()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    internal static void UnrollLoop(int count) { }
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => { });
+                    }
+                }
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR031");
+    }
+
+    // The wrapper is a type of its own, so a private rewriter sits out of its
+    // reach: the broken link is reported instead of surfacing inside the wrapper.
+    [Fact(DisplayName = "A private rewriter does not link")]
+    public void Case162()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    private static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
+
+                    public static void Run()
+                    {
+                        Unroll([1], value => { });
+                    }
+                }
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR027");
+    }
+
     private static void AssertRewriteDiagnostic(string source, string id)
     {
         Assert.Contains(
