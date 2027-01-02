@@ -70,7 +70,7 @@ namespace Augur
     /// substituted into every call site through a C# interceptor.
     /// </summary>
     [global::System.AttributeUsage(global::System.AttributeTargets.Method)]
-    public sealed class CompileTimeAttribute : global::System.Attribute
+    internal sealed class CompileTimeAttribute : global::System.Attribute
     {
         /// <summary>
         /// Creates the marker attribute.
@@ -119,7 +119,7 @@ namespace Augur
     /// names the trigger method the rewrite unfolds through.
     /// </summary>
     [global::System.AttributeUsage(global::System.AttributeTargets.Parameter)]
-    public sealed class CompileTimeRewriteAttribute : global::System.Attribute
+    internal sealed class CompileTimeRewriteAttribute : global::System.Attribute
     {
         /// <summary>
         /// Names the trigger method on the stub's containing type.
@@ -224,9 +224,13 @@ namespace System.Runtime.CompilerServices
     /// <param name="context">The incremental generator context.</param>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // The attribute itself is injected, so the generator package never
-        // needs to ship a runtime dependency for it. The interceptor attribute
-        // rides along for the same reason: the consumer never references it.
+        // The attributes are injected, so the generator package never needs to
+        // ship a runtime dependency for them, and they are internal: a public
+        // copy would collide with a referenced library's injected copy (CS0436)
+        // the moment an injected file uses the marker - the injected Unrolls
+        // stubs do - breaking a consumer that never touches Augur. The
+        // interceptor attribute rides along for the same reason: the consumer
+        // never references it.
         context.RegisterPostInitializationOutput(static ctx =>
         {
             ctx.AddSource("CompileTimeAttribute.g.cs", AttributeSource);

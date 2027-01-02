@@ -7,7 +7,7 @@ namespace Augur
     /// substituted into every call site through a C# interceptor.
     /// </summary>
     [global::System.AttributeUsage(global::System.AttributeTargets.Method)]
-    public sealed class CompileTimeAttribute : global::System.Attribute
+    internal sealed class CompileTimeAttribute : global::System.Attribute
     {
         /// <summary>
         /// Creates the marker attribute.

@@ -7,7 +7,7 @@ namespace Augur
     /// names the trigger method the rewrite unfolds through.
     /// </summary>
     [global::System.AttributeUsage(global::System.AttributeTargets.Parameter)]
-    public sealed class CompileTimeRewriteAttribute : global::System.Attribute
+    internal sealed class CompileTimeRewriteAttribute : global::System.Attribute
     {
         /// <summary>
         /// Names the trigger method on the stub's containing type.
