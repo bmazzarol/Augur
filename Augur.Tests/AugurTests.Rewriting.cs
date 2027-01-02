@@ -2193,6 +2193,59 @@ public partial class AugurTests
         Assert.True(copies >= 2, $"expected a copy per seed, found {copies}");
     }
 
+    // A rewriter living inside a private nested type has to stay reachable, so
+    // the invocation wrapper nests in that type's own declaration chain.
+    [Fact(DisplayName = "A rewriter in a nested type is reached")]
+    public void Case170()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    internal static partial class Inner
+                    {
+                        internal static void Unroll<T>(
+                            [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                            Action<T> syntax
+                        ) { }
+
+                        internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax
+                            UnrollLoop(
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                                global::System.Collections.Immutable.ImmutableArray<
+                                    global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                                > values
+                            ) => Loops.Statement(template, values);
+                    }
+
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    public static int total;
+
+                    public static void Run()
+                    {
+                        Inner.Unroll(Seeds(), value => { total += value; });
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        var result = RunGenerator(source);
+        AssertNoRewriteErrors(result);
+        Assert.Contains("total += 1;", CarrierText(result), StringComparison.Ordinal);
+    }
+
     private static void AssertNoRewriteErrors(GeneratorDriverRunResult result) =>
         Assert.DoesNotContain(
             result.Diagnostics,
