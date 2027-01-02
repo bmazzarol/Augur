@@ -155,10 +155,8 @@ public sealed partial class SourceGenerator
             .References.OfType<PortableExecutableReference>()
             .Select(static reference => reference.FilePath)
             .Where(static path => path is not null)
-            .SelectMany(
-                static path => CandidatePaths(path!).Where(static candidate =>
-                    File.Exists(candidate)
-                )
+            .SelectMany(static path =>
+                CandidatePaths(path!).Where(static candidate => File.Exists(candidate))
             );
 
     private static IEnumerable<string> CandidatePaths(string referencePath)
@@ -181,8 +179,9 @@ public sealed partial class SourceGenerator
     private static string? ImplPathFor(string referencePath)
     {
         var fileName = Path.GetFileName(referencePath);
-        var segments = (Path.GetDirectoryName(referencePath) ?? string.Empty)
-            .Split(Path.DirectorySeparatorChar);
+        var segments = (Path.GetDirectoryName(referencePath) ?? string.Empty).Split(
+            Path.DirectorySeparatorChar
+        );
 
         var refIndex = Array.FindIndex(
             segments,
