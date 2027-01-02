@@ -794,10 +794,7 @@ public partial class AugurTests
 
         var output = RunConsumer(source);
         Assert.Contains("AUGUR033", output);
-        var lastLine = output
-            .Trim()
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Last();
+        var lastLine = output.Trim().Split('\n', StringSplitOptions.RemoveEmptyEntries).Last();
         Assert.Equal("12", lastLine.Trim());
     }
 

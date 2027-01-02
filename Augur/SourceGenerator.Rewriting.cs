@@ -651,12 +651,11 @@ public sealed partial class SourceGenerator
         block
             .DescendantNodes()
             .OfType<ReturnStatementSyntax>()
-            .Any(
-                returnStatement =>
-                    returnStatement
-                        .Ancestors()
-                        .TakeWhile(ancestor => !ReferenceEquals(ancestor, block))
-                        .All(ancestor => ancestor is not LambdaExpressionSyntax)
+            .Any(returnStatement =>
+                returnStatement
+                    .Ancestors()
+                    .TakeWhile(ancestor => !ReferenceEquals(ancestor, block))
+                    .All(ancestor => ancestor is not LambdaExpressionSyntax)
             );
 
     private static MethodDeclarationSyntax? FindContainingMethod(SyntaxNode node)
@@ -1370,8 +1369,8 @@ public sealed partial class SourceGenerator
             SimpleLambdaExpressionSyntax simple => model.GetDeclaredSymbol(simple.Parameter),
             ParenthesizedLambdaExpressionSyntax parenthesized
                 when parenthesized.ParameterList.Parameters.Count == 1 => model.GetDeclaredSymbol(
-                    parenthesized.ParameterList.Parameters[0]
-                ),
+                parenthesized.ParameterList.Parameters[0]
+            ),
             _ => null,
         };
 
@@ -1531,8 +1530,8 @@ public sealed partial class SourceGenerator
                 if (
                     node
                     is not IdentifierNameSyntax
-                    and not MemberAccessExpressionSyntax
-                    and not GenericNameSyntax
+                        and not MemberAccessExpressionSyntax
+                        and not GenericNameSyntax
                 )
                 {
                     continue;
