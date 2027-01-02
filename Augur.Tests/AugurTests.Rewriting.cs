@@ -1057,6 +1057,165 @@ public partial class AugurTests
         AssertRewriteDiagnostic(source, "AUGUR033");
     }
 
+    [Fact(DisplayName = "An off-receiver stub rewrites through a static-using call")]
+    public async Task Case155()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+            using static Augur.Unrolls;
+
+            namespace Augur
+            {
+                public static class Unrolls
+                {
+                    public static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(Loop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    private static void Loop() { }
+                }
+            }
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2, 3];
+
+                    public static int total = 0;
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => total += value);
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main()
+                {
+                    Program.Run();
+                    System.Console.WriteLine(Program.total);
+                }
+            }
+            """;
+
+        Assert.Equal("6", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "An off-receiver stub rewrites through a qualified call")]
+    public async Task Case156()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Augur
+            {
+                public static class Unrolls
+                {
+                    public static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(Loop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    private static void Loop() { }
+                }
+            }
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2, 3];
+
+                    public static int total = 0;
+
+                    public static void Run()
+                    {
+                        Unrolls.Unroll(Seeds(), value => total += value);
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main()
+                {
+                    Program.Run();
+                    System.Console.WriteLine(Program.total);
+                }
+            }
+            """;
+
+        Assert.Equal("6", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "A user-declared stub coexists with the ready-made one")]
+    public async Task Case157()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Augur
+            {
+                public static class Unrolls
+                {
+                    public static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(Loop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    private static void Loop() { }
+                }
+            }
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2, 3];
+
+                    public static int total = 0;
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UserLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UserLoop() { }
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => total += value);
+                        Unrolls.Unroll(Seeds(), value => total += value * 10);
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main()
+                {
+                    Program.Run();
+                    System.Console.WriteLine(Program.total);
+                }
+            }
+            """;
+
+        Assert.Equal("66", RunConsumer(source).TrimEnd());
+    }
+
     private static void AssertRewriteDiagnostic(string source, string id)
     {
         Assert.Contains(
