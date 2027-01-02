@@ -81,13 +81,17 @@ public partial class AugurTests
             .ToArray();
     }
 
-    private static CSharpCompilation CreateCompilation(string source)
+    private static CSharpCompilation CreateCompilation(string source, string? filePath = null)
     {
         return CSharpCompilation.Create(
             "Consumer",
             new[]
             {
-                CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)),
+                CSharpSyntaxTree.ParseText(
+                    source,
+                    new CSharpParseOptions(LanguageVersion.Latest),
+                    filePath
+                ),
             },
             FrameworkReferences()
         );
@@ -98,6 +102,16 @@ public partial class AugurTests
         return CSharpGeneratorDriver
             .Create(new SourceGenerator())
             .RunGenerators(CreateCompilation(source))
+            .GetRunResult();
+    }
+
+    // A file name the consumer chooses, so a test can put the source in a file
+    // that carries a generated name.
+    private static GeneratorDriverRunResult RunGenerator(string source, string filePath)
+    {
+        return CSharpGeneratorDriver
+            .Create(new SourceGenerator())
+            .RunGenerators(CreateCompilation(source, filePath))
             .GetRunResult();
     }
 

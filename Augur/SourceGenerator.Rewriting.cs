@@ -344,14 +344,23 @@ public sealed partial class SourceGenerator
 
     // The injected ready-made stub is infrastructure: sitting uncalled in a
     // compilation that never uses Unroll is normal, not a user mistake to
-    // name. Its file is the only signal that separates it from a declared
-    // stub - a declared stub's silence is the diagnostic.
-    private static bool IsInjectedStub(RewriteStub stub) =>
-        string.Equals(
-            System.IO.Path.GetFileName(stub.AttributeNode.SyntaxTree.FilePath),
-            UnrollsHintName,
-            StringComparison.Ordinal
-        );
+    // name. The name alone does not settle it - a user file can carry it - so
+    // the tree is matched against the source as injected.
+    private static bool IsInjectedStub(RewriteStub stub)
+    {
+        var tree = stub.AttributeNode.SyntaxTree;
+
+        return string.Equals(
+                System.IO.Path.GetFileName(tree.FilePath),
+                UnrollsHintName,
+                StringComparison.Ordinal
+            )
+            && string.Equals(
+                tree.ToString(),
+                UnrollsSource.ToString(),
+                StringComparison.Ordinal
+            );
+    }
 
     // The located failures a failed result carries, empty for a success.
     private static ImmutableArray<GenerationError> Failures<T>(Result<T> result) =>

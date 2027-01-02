@@ -1528,10 +1528,53 @@ public partial class AugurTests
         AssertRewriteDiagnostic(source, "AUGUR027");
     }
 
+    // A file can carry the injected name without being the injection, and then
+    // its uncalled stub belongs to the consumer: the diagnostic stands.
+    [Fact(DisplayName = "A user stub in a file carrying the injected name is reported")]
+    public void Case163()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                }
+            }
+            """;
+
+        AssertRewriteDiagnostic(RunGenerator(source, "Unrolls.g.cs"), "AUGUR032");
+    }
+
     private static void AssertRewriteDiagnostic(string source, string id)
     {
         Assert.Contains(
             RunGenerator(source).Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, id, StringComparison.Ordinal)
+        );
+    }
+
+    private static void AssertRewriteDiagnostic(
+        GeneratorDriverRunResult result,
+        string id
+    )
+    {
+        Assert.Contains(
+            result.Diagnostics,
             diagnostic => string.Equals(diagnostic.Id, id, StringComparison.Ordinal)
         );
     }
