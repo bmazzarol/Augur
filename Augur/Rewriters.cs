@@ -136,9 +136,9 @@ internal static class Rewriters
                         // A member's name and an argument's label only carry the text,
                         // so those stay untouched and only real references are swapped.
                         && identifier.Parent is not NameColonSyntax
-                        && (
-                            identifier.Parent is not MemberAccessExpressionSyntax access
-                            || ReferenceEquals(access.Name, identifier)
+                        && !(
+                            identifier.Parent is MemberAccessExpressionSyntax access
+                            && ReferenceEquals(access.Name, identifier)
                         ):
                     // The literal inherits the identifier's trivia, or the
                     // spacing around the substituted expression collapses.

@@ -1925,6 +1925,162 @@ public partial class AugurTests
         AssertRewriteDiagnostic(RunGenerator(source, "Unrolls.g.cs"), "AUGUR032");
     }
 
+    // The substitution swaps only real references to the template's parameter:
+    // a member access, an argument label and a shadowing declaration keep their
+    // own meaning, or the emitted copies would not compile.
+    [Fact(DisplayName = "A member access in the template keeps its own name")]
+    public void Case164()
+    {
+        var source = """
+            using System;
+            using System.Linq;
+            using Augur;
+            using Cases;
+            using static Augur.Unrolls;
+
+            namespace Cases
+            {
+                public sealed class Box
+                {
+                    public int value;
+                }
+
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    public static Box box = new Box { value = 3 };
+                    public static int total;
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => total += value + box.value);
+                    }
+                }
+            }
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+
+            """;
+
+        var result = RunGenerator(source);
+        AssertNoRewriteErrors(result);
+        Assert.Contains("total += 1 + box.value", CarrierText(result), StringComparison.Ordinal);
+    }
+
+    // A named argument's label is a name, so only its argument is swapped - and
+    // the template's parameter may be written parenthesised.
+    [Fact(DisplayName = "A named argument keeps its label")]
+    public void Case165()
+    {
+        var source = """
+            using System;
+            using System.Linq;
+            using Augur;
+            using Cases;
+            using static Augur.Unrolls;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    public static int total;
+
+                    public static int Add(int value) => value;
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), (value) => total += Add(value: value));
+                    }
+                }
+            }
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+
+            """;
+
+        var result = RunGenerator(source);
+        AssertNoRewriteErrors(result);
+        Assert.Contains("total += Add(value: 1);", GeneratedText(result), StringComparison.Ordinal);
+    }
+
+    // A nested lambda that reuses the parameter's name shadows it, so the
+    // references inside belong to the inner lambda, not the template.
+    [Fact(DisplayName = "A nested lambda shadows the template's parameter")]
+    public void Case166()
+    {
+        var source = """
+            using System;
+            using System.Linq;
+            using Augur;
+            using Cases;
+            using static Augur.Unrolls;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    public static int[] numbers = [1, 2, 3];
+                    public static int total;
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => total += numbers.Sum(value => value));
+                    }
+                }
+            }
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+
+            """;
+
+        var result = RunGenerator(source);
+        AssertNoRewriteErrors(result);
+        Assert.Contains(
+            "total += numbers.Sum(value => value);",
+            GeneratedText(result),
+            StringComparison.Ordinal
+        );
+    }
+
+    private static void AssertNoRewriteErrors(GeneratorDriverRunResult result) =>
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error
+        );
+
+    // The carrier a rewrite produced, which is what a substitution assertion is
+    // about - the injected files and the attribute sources are noise here.
+    private static string CarrierText(GeneratorDriverRunResult result) =>
+        string.Join(
+            "\n",
+            result
+                .Results.SelectMany(run => run.GeneratedSources)
+                .Where(source => source.HintName.Contains("_Rewrite", StringComparison.Ordinal))
+                .Select(source => source.SourceText.ToString())
+        );
+
+    private static string GeneratedText(GeneratorDriverRunResult result) =>
+        string.Join(
+            "\n",
+            result
+                .Results.SelectMany(run => run.GeneratedSources)
+                .Select(source => source.SourceText.ToString())
+        );
+
     private static void AssertRewriteDiagnostic(string source, string id)
     {
         Assert.Contains(
