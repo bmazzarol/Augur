@@ -83,6 +83,23 @@ re-emitted body *is* the method. Calls to other `[CompileTime]` methods inside
 the rewritten body keep freezing, so a rewritten body composes with the
 existing freeze path.
 
+## Which calls reach the rewritten body
+
+The carrier is a separate method, not a replacement for `Run`: only direct
+calls written in the current compilation's source are intercepted. These cases
+run the original method - and therefore the empty stub - instead:
+
+- `Action action = Program.Run; action();` - a delegate captures the method,
+  not the call site (`AUGUR033` reports the reference).
+- Calls from another assembly.
+- Calls made from inside a generated body, including recursion and one
+  rewritten method calling another: their locations are not in the original
+  source, so they get no interceptor.
+
+So "every refusal is a diagnostic, never silence" holds for the rules below -
+a reference that cannot be intercepted is reported - but the cases above fall
+through to the original method quietly, by design.
+
 ## Two template shapes
 
 The delegate type tells the generator which syntax node the template carries,
@@ -162,7 +179,9 @@ first-parameter attribute; it carries no attribute of its own.
 The generator supplies the unrolled body as a part of it.
 
 **Call site.** First argument: a frozen method call or a frozen field. Rest:
-the lambda template.
+the lambda template. A statement rewrite must be a direct child of the method
+body: `if (condition) { Unroll(...); }` is a whole statement in the `if` block,
+not in the body, and is refused by `AUGUR030`.
 
 **Domain.** The stub's first parameter must be a collection, and the frozen
 value must be iterable: a zero-argument `[CompileTime]` method call, or a
@@ -180,9 +199,13 @@ value must be iterable: a zero-argument `[CompileTime]` method call, or a
   or `Func<T, N>`, the return type does not pair with the shape, or the call
   site does not pass a lambda.
 - `AUGUR030` - the containing method cannot carry the rewrite: a statement
-  rewrite must be the whole statement of a block-bodied method.
+  rewrite must be the whole statement of a block-bodied method, a direct child
+  of its body, and a rewrite nested inside another rewrite's template is
+  refused.
 - `AUGUR031` - the domain could not be evaluated in the compiler.
 - `AUGUR032` - the stub is never called, so nothing is rewritten from it.
+- `AUGUR033` - a reference to the rewritten method cannot be intercepted: a
+  method group or delegate runs the original method and its stub body.
 
 ## Limits
 

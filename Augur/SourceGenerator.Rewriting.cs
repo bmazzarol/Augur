@@ -226,6 +226,16 @@ public sealed partial class SourceGenerator
                 continue;
             }
 
+            // The link is validated before the call check: a stub whose
+            // attribute sits on a later parameter has no call discovery keyed
+            // to it, and the broken link is the truer report of the two.
+            var link = ValidateRewriteLink(stub, cancellationToken);
+            if (link.IsErr)
+            {
+                errors.AddRange(Failures(link));
+                continue;
+            }
+
             var stubCalls = CallsForStub(calls, stub);
             if (stubCalls.Count == 0)
             {
@@ -236,13 +246,6 @@ public sealed partial class SourceGenerator
                         stub.StubMethodName
                     )
                 );
-                continue;
-            }
-
-            var link = ValidateRewriteLink(stub, cancellationToken);
-            if (link.IsErr)
-            {
-                errors.AddRange(Failures(link));
                 continue;
             }
 
@@ -481,8 +484,15 @@ public sealed partial class SourceGenerator
 
         var tree = call.Tree;
         var model = compilation.GetSemanticModel(tree);
+        // A rewrite invoked as an argument shares its span with that argument,
+        // and FindNode's tie can land on the argument instead. The invocation
+        // is the one node with the span among the match's descendants.
+        var found = tree.GetRoot(cancellationToken).FindNode(call.Span);
         var node =
-            tree.GetRoot(cancellationToken).FindNode(call.Span) as InvocationExpressionSyntax;
+            found as InvocationExpressionSyntax
+            ?? found?.DescendantNodesAndSelf().FirstOrDefault(
+                n => n is InvocationExpressionSyntax candidate && candidate.Span == call.Span
+            ) as InvocationExpressionSyntax;
         if (node is null)
         {
             return Result.Err<RewriteOperation>(
@@ -491,6 +501,7 @@ public sealed partial class SourceGenerator
                     GenerationError.AtFormat(
                         Descriptors.RewriteNoTemplate,
                         tree.GetRoot(cancellationToken).FindNode(call.Span),
+                        stubMethodName,
                         "the call site could not be found in its tree"
                     ),
                 }
@@ -508,6 +519,7 @@ public sealed partial class SourceGenerator
                 GenerationError.AtFormat(
                     Descriptors.RewriteNoTemplate,
                     node,
+                    stubMethodName,
                     "the call site passes no domain or template"
                 )
             );
@@ -534,6 +546,7 @@ public sealed partial class SourceGenerator
                     GenerationError.AtFormat(
                         Descriptors.RewriteDomainNotIterable,
                         domainArgument,
+                        stubMethodName,
                         "the domain argument is not a [CompileTime] method call or a static readonly field"
                     )
                 );
@@ -549,6 +562,7 @@ public sealed partial class SourceGenerator
                 GenerationError.AtFormat(
                     Descriptors.RewriteNoTemplate,
                     templateArgument ?? node,
+                    stubMethodName,
                     "the template argument is not a lambda"
                 )
             );
@@ -563,6 +577,8 @@ public sealed partial class SourceGenerator
                 GenerationError.AtFormat(
                     Descriptors.RewriteContainingShape,
                     node,
+                    stubMethodName,
+                    ContainingNameFor(node),
                     "the call does not sit inside a method declaration on a type"
                 )
             );
@@ -585,6 +601,8 @@ public sealed partial class SourceGenerator
                     GenerationError.AtFormat(
                         Descriptors.RewriteContainingShape,
                         node,
+                        stubMethodName,
+                        containing.Identifier.Text,
                         "a statement rewrite must be the whole statement of a block-bodied method"
                     )
                 );
@@ -608,6 +626,22 @@ public sealed partial class SourceGenerator
                 -1
             )
         );
+    }
+
+    // The name the refusal addresses when there is no method declaration to
+    // address: a local function's own name, or a marker when the call sits
+    // nowhere a carrier could live.
+    private static string ContainingNameFor(SyntaxNode node)
+    {
+        var member = node.Ancestors().FirstOrDefault(
+            a => a is MethodDeclarationSyntax or LocalFunctionStatementSyntax
+        );
+        return member switch
+        {
+            MethodDeclarationSyntax method => method.Identifier.Text,
+            LocalFunctionStatementSyntax local => local.Identifier.Text,
+            _ => "(outside a method)",
+        };
     }
 
     private static MethodDeclarationSyntax? FindContainingMethod(SyntaxNode node)
@@ -735,6 +769,14 @@ public sealed partial class SourceGenerator
             compilation,
             containingSymbol,
             cancellationToken
+        );
+        errors.AddRange(
+            UninterceptableReferences(
+                compilation,
+                containingSymbol,
+                containingMethodName,
+                cancellationToken
+            )
         );
 
         var helperNames = new SortedSet<string>(StringComparer.Ordinal);
@@ -897,7 +939,10 @@ public sealed partial class SourceGenerator
                     GenerationError.AtFormat(
                         Descriptors.RewriteEmitFailed,
                         locationNode,
-                        stubMethodName
+                        stubMethodName,
+                        "the carrier's accessor 'Call"
+                            + index.ToString(CultureInfo.InvariantCulture)
+                            + "' was not emitted"
                     )
                 );
                 continue;
@@ -1010,25 +1055,69 @@ public sealed partial class SourceGenerator
             }
         }
 
-        if (working.Body is BlockSyntax body)
+        // A rewrite inside another rewrite's template cannot land: the outer
+        // replacement is precomputed from the template's source, so folding
+        // the inner expansion into it would need the inner rewrite expanded
+        // twice. Report it and let the outer replacement carry the call.
+        var containingName = working.Identifier.Text;
+        var nested = new bool[replacements.Count];
+        for (var i = 0; i < replacements.Count; i++)
         {
-            var statementReplacements =
-                new Dictionary<StatementSyntax, ImmutableArray<StatementSyntax>>();
-            var collections =
-                new List<(InvocationExpressionSyntax Invocation, ExpressionSyntax Collection)>();
-            foreach (var replacement in replacements)
+            for (var j = 0; j < replacements.Count; j++)
             {
-                if (replacement.Operation.Shape == RewriteShape.Statements)
+                if (i == j)
                 {
-                    statementReplacements[replacement.Operation.ContainingStatement!] =
-                        replacement.Statements;
+                    continue;
                 }
-                else
+
+                if (
+                    ContainsNode(
+                        replacements[j].Operation.Template,
+                        replacements[i].Operation.Invocation
+                    )
+                )
                 {
-                    collections.Add((replacement.Operation.Invocation, replacement.Collection!));
+                    nested[i] = true;
+                    errors.Add(
+                        GenerationError.AtFormat(
+                            Descriptors.RewriteContainingShape,
+                            replacements[i].Operation.Invocation,
+                            replacements[i].Operation.StubMethodName,
+                            containingName,
+                            "a rewrite nested inside another rewrite's template cannot land in the precomputed outer replacement"
+                        )
+                    );
+                    break;
                 }
             }
+        }
 
+        var collections =
+            new Dictionary<InvocationExpressionSyntax, ExpressionSyntax>();
+        var statementReplacements =
+            new Dictionary<StatementSyntax, ImmutableArray<StatementSyntax>>();
+        foreach (var replacement in replacements)
+        {
+            if (nested[replacements.IndexOf(replacement)])
+            {
+                continue;
+            }
+
+            if (replacement.Operation.Shape == RewriteShape.Statements)
+            {
+                statementReplacements[replacement.Operation.ContainingStatement!] =
+                    replacement.Statements;
+            }
+            else
+            {
+                collections[replacement.Operation.Invocation] = replacement.Collection!;
+            }
+        }
+
+        var substituter = new CollectionSubstituter(collections);
+
+        if (working.Body is BlockSyntax body)
+        {
             var newStatements = new List<StatementSyntax>();
             foreach (var statement in body.Statements)
             {
@@ -1039,12 +1128,9 @@ public sealed partial class SourceGenerator
                 }
 
                 var revised = statement;
-                foreach (var (invocation, collection) in collections)
+                if (collections.Count > 0)
                 {
-                    if (ContainsNode(revised, invocation))
-                    {
-                        revised = revised.ReplaceNode(invocation, collection);
-                    }
+                    revised = substituter.Visit(revised) as StatementSyntax ?? revised;
                 }
 
                 newStatements.Add(revised);
@@ -1055,17 +1141,30 @@ public sealed partial class SourceGenerator
             );
         }
 
-        // An expression-bodied method carries expression replacements only,
-        // and with no splice in play identity replacement is safe in any order
-        foreach (var replacement in replacements)
-        {
-            working = working.ReplaceNode(
-                replacement.Operation.Invocation,
-                replacement.Collection!
-            );
-        }
+        // An expression-bodied method carries expression replacements only.
+        return substituter.Visit(working) as MethodDeclarationSyntax ?? working;
+    }
 
-        return working;
+    // One descent replaces every rewrite in the method together: sequential
+    // ReplaceNode calls would rebuild a sibling another rewrite still targets,
+    // and its identity would no longer match.
+    private sealed class CollectionSubstituter : CSharpSyntaxRewriter
+    {
+        private readonly Dictionary<InvocationExpressionSyntax, ExpressionSyntax> _collections;
+
+        public CollectionSubstituter(
+            Dictionary<InvocationExpressionSyntax, ExpressionSyntax> collections
+        ) => _collections = collections;
+
+        public override SyntaxNode VisitInvocationExpression(InvocationExpressionSyntax node)
+        {
+            if (_collections.TryGetValue(node, out var collection))
+            {
+                return collection;
+            }
+
+            return base.VisitInvocationExpression(node) ?? node;
+        }
     }
 
     private static bool ContainsNode(SyntaxNode root, SyntaxNode node) =>
@@ -1100,7 +1199,7 @@ public sealed partial class SourceGenerator
         var literals = new List<ExpressionSyntax>();
         foreach (var entry in entries)
         {
-            var literal = ParseElement(entry, operation.Invocation, errors);
+            var literal = ParseElement(entry, operation.StubMethodName, operation.Invocation, errors);
             if (literal is null)
             {
                 return null;
@@ -1216,6 +1315,7 @@ public sealed partial class SourceGenerator
     // diagnostics are the refusal, not a guess.
     private static ExpressionSyntax? ParseElement(
         string text,
+        string stubMethodName,
         SyntaxNode location,
         List<GenerationError> errors
     )
@@ -1230,6 +1330,7 @@ public sealed partial class SourceGenerator
             GenerationError.AtFormat(
                 Descriptors.RewriteDomainNotIterable,
                 location,
+                stubMethodName,
                 "the frozen value '" + text + "' does not parse as an expression"
             )
         );
@@ -1333,6 +1434,106 @@ public sealed partial class SourceGenerator
         }
 
         return folded.ToImmutableArray();
+    }
+
+    // The carrier intercepts every call site of the containing method, so its
+    // callers see the rewritten body. A reference that is not a direct call -
+    // a method group, a delegate - captures the method, not the call site, and
+    // is reported instead of left to run the stub silently.
+    private static ImmutableArray<GenerationError> UninterceptableReferences(
+        Compilation compilation,
+        IMethodSymbol? containing,
+        string containingMethodName,
+        CancellationToken cancellationToken
+    )
+    {
+        var errors = new List<GenerationError>();
+        if (containing is null)
+        {
+            return errors.ToImmutableArray();
+        }
+
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            var model = compilation.GetSemanticModel(tree);
+            foreach (var node in tree.GetRoot(cancellationToken).DescendantNodes())
+            {
+                if (node is not IdentifierNameSyntax and not MemberAccessExpressionSyntax)
+                {
+                    continue;
+                }
+
+                var symbol = model.GetSymbolInfo(node, cancellationToken).Symbol
+                    as IMethodSymbol;
+                if (symbol is null || !SymbolEqualityComparer.Default.Equals(symbol, containing))
+                {
+                    continue;
+                }
+
+                // Walk to the statement boundary: an invocation of the method
+                // is a call site the carrier intercepts, and a nameof is a
+                // name, not a call. Anything else is a reference.
+                var isCallOrNameof = false;
+                for (
+                    var current = node.Parent;
+                    current is not null
+                        && current is not StatementSyntax
+                        && current is not MemberDeclarationSyntax;
+                    current = current.Parent
+                )
+                {
+                    if (current is InvocationExpressionSyntax invocation)
+                    {
+                        var invocationSymbol = model.GetSymbolInfo(
+                            invocation,
+                            cancellationToken
+                        ).Symbol;
+                        if (
+                            SymbolEqualityComparer.Default.Equals(
+                                invocationSymbol,
+                                containing
+                            )
+                        )
+                        {
+                            isCallOrNameof = true;
+                            break;
+                        }
+
+                        // nameof parses as an invocation of the identifier
+                        // 'nameof'; a name of the method is not a call.
+                        if (
+                            invocationSymbol is null
+                            && invocation.Expression is IdentifierNameSyntax nameofIdentifier
+                            && string.Equals(
+                                nameofIdentifier.Identifier.Text,
+                                "nameof",
+                                StringComparison.Ordinal
+                            )
+                        )
+                        {
+                            isCallOrNameof = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (isCallOrNameof)
+                {
+                    continue;
+                }
+
+                errors.Add(
+                    GenerationError.AtFormat(
+                        Descriptors.RewriteReferenceNotInterceptable,
+                        node,
+                        node.ToString(),
+                        containingMethodName
+                    )
+                );
+            }
+        }
+
+        return errors.ToImmutableArray();
     }
 
     // The carrier intercepts every call site of the containing method, so its

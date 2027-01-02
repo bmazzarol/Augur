@@ -109,6 +109,10 @@ public static partial class Program
 }
 ```
 
+Only direct calls reach the rewritten body: `Action run = Program.Run; run();`
+captures the method, not the call site, and prints `0` - the original method
+and its empty stub run instead.
+
 The kernel is general - any attributed stub unfolds - and every refusal is a
 diagnostic: [the rewriting docs](https://bmazzarol.github.io/Augur/articles/compile-time-rewriting.html).
 

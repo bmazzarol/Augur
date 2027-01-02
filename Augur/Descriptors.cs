@@ -352,6 +352,23 @@ internal static class Descriptors
     );
 
     /// <summary>
+    /// A reference to the rewritten method that is not a direct call - a
+    /// method group, a delegate - runs the original method and its stub body.
+    /// The carrier intercepts call sites, so the reference is reported rather
+    /// than left to surprise the author at runtime.
+    /// </summary>
+    public static readonly DiagnosticDescriptor RewriteReferenceNotInterceptable =
+        new DiagnosticDescriptor(
+            "AUGUR033",
+            "A reference to the rewritten method cannot be intercepted",
+            "Reference '{0}' to rewritten method '{1}' cannot be intercepted: the carrier replaces direct calls, so this reference runs the original method - and its stub body. Call the method directly to get the rewritten body.",
+            Category,
+            DiagnosticSeverity.Warning,
+            isEnabledByDefault: true,
+            description: "The rewritten body reaches a caller through an interceptor at the call site. A method group or delegate captures the method itself, not the call site, so the original - and its empty stub - runs. Calls from another assembly and calls inside a generated body are the same story."
+        );
+
+    /// <summary>
     /// An attributed stub that is never called has nothing to rewrite, and the
     /// attribute is doing nothing without saying so.
     /// </summary>

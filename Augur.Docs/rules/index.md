@@ -31,6 +31,7 @@ method or the call site that caused it.
 | AUGUR030 | The containing method cannot carry the rewrite | error | [AUGUR030](AUGUR030.md) |
 | AUGUR031 | Compile-time rewrite evaluation failed to compile | error | [AUGUR031](AUGUR031.md) |
 | AUGUR032 | The rewrite stub has no call site | warning | [AUGUR032](AUGUR032.md) |
+| AUGUR033 | A reference to the rewritten method cannot be intercepted | warning | [AUGUR033](AUGUR033.md) |
 
 ## The rules worth memorising
 

@@ -19,8 +19,9 @@ stub's containing type.
 
 ## Fix
 
-Declare the trigger next to the stub: static, private, an empty body, and named
-by the attribute.
+Make the stub static, keep the attribute on its first parameter, and declare
+the trigger next to the stub: static, private, an empty body, and named by the
+attribute. A stub takes exactly two parameters - the domain and the template.
 
 ```csharp
 namespace Cases;

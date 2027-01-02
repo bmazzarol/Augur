@@ -4,10 +4,13 @@
 
 The rewritten body is the containing method re-emitted with the call replaced.
 A statement rewrite swaps the call's statement for the unrolled statements, so
-the call must be the whole statement of a block-bodied method; an
-expression-bodied method can only carry an expression rewrite. A call inside a
-local function has no carrier at all: a function declared inside a statement is
-not a member of a type.
+the call must be the whole statement of a block-bodied method - and a direct
+child of its body: a statement inside an `if` block is a whole statement of the
+`if` block, not of the method, and does not qualify. An expression-bodied
+method can only carry an expression rewrite, and a rewrite nested inside
+another rewrite's template cannot be folded into the precomputed outer
+replacement. A call inside a local function has no carrier at all: a function
+declared inside a statement is not a member of a type.
 
 ```text
 error AUGUR030: [CompileTimeRewrite] stub 'Unroll' cannot rewrite its
@@ -28,7 +31,12 @@ public static partial class Program
 {
     public static void Run()
     {
-        Unroll(Seeds(), value => total += value); // the whole statement
+        Unroll(Seeds(), value => total += value); // a direct child of the body
+
+        if (condition)
+        {
+            Unroll(Seeds(), value => total += value); // inside the if block: refused
+        }
     }
 
     public static char[] Table() =>

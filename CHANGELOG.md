@@ -22,7 +22,8 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   enforced and every refusal is named: `AUGUR027` a broken link or trigger,
   `AUGUR028` a domain that is not iterable, `AUGUR029` no template, `AUGUR030`
   a containing method that cannot carry the rewrite, `AUGUR031` a domain the
-  compiler could not evaluate, `AUGUR032` a stub that is never called.
+  compiler could not evaluate, `AUGUR032` a stub that is never called,
+  `AUGUR033` a reference that cannot be intercepted.
 * Well-known duck-typed round-trip shapes freeze. A `[CompileTime]` method
   returning a type with a static `Parse(string)` that rebuilds the type, or a
   static `TryParse(string, out T)` or `TryParse(string, IFormatProvider?,

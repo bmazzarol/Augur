@@ -45,3 +45,5 @@ items:
     href: AUGUR031.md
   - name: (AUGUR032) The rewrite stub has no call site
     href: AUGUR032.md
+  - name: (AUGUR033) A reference cannot be intercepted
+    href: AUGUR033.md
