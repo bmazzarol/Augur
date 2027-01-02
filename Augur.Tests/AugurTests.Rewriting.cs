@@ -2056,6 +2056,143 @@ public partial class AugurTests
         );
     }
 
+    // The rewriter is the consumer's code, so an unsupported template is a
+    // refusal to name rather than a generator fault that stops the run.
+    [Fact(DisplayName = "A rewriter that throws is reported")]
+    public void Case167()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => throw new NotSupportedException("no such template");
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => { });
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR031");
+    }
+
+    // The rewriter's return type is the shape, so a statement rewrite handed an
+    // expression is refused rather than spliced.
+    [Fact(DisplayName = "A statement rewrite's rewriter must return a block")]
+    public void Case168()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UnrollLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => { });
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR029");
+    }
+
+    // A block template carries every statement into each copy, so the copies
+    // repeat the whole body rather than one of its statements.
+    [Fact(DisplayName = "A block template repeats every statement per copy")]
+    public void Case169()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+            using static Augur.Unrolls;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    public static int total;
+
+                    public static void Run()
+                    {
+                        Unroll(
+                            Seeds(),
+                            value =>
+                            {
+                                total += value;
+                                total += 2;
+                            }
+                        );
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        var result = RunGenerator(source);
+        AssertNoRewriteErrors(result);
+        var copies = CarrierText(result).Split(["total += 2;"], StringSplitOptions.None).Length - 1;
+        Assert.True(copies >= 2, $"expected a copy per seed, found {copies}");
+    }
+
     private static void AssertNoRewriteErrors(GeneratorDriverRunResult result) =>
         Assert.DoesNotContain(
             result.Diagnostics,
