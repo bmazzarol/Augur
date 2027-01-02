@@ -232,13 +232,23 @@ public sealed partial class SourceGenerator
         return false;
     }
 
-    private static EquatableArray<ContainerLevel> ContainerChain(MethodDeclarationSyntax method)
+    private static EquatableArray<ContainerLevel> ContainerChain(MethodDeclarationSyntax method) =>
+        ContainerLevelsFrom(method.Parent);
+
+    private static EquatableArray<ContainerLevel> ContainerChain(
+        TypeDeclarationSyntax declaration
+    ) => ContainerLevelsFrom(declaration);
+
+    // The chain a generated wrapper nests into, outermost first, starting at
+    // this node: every type declaration at or above it, so the wrapper can
+    // reach the members the rewrite needs.
+    private static EquatableArray<ContainerLevel> ContainerLevelsFrom(SyntaxNode? node)
     {
         var levels = new List<ContainerLevel>();
         for (
-            var node = method.Parent;
-            node is TypeDeclarationSyntax declaration;
-            node = node.Parent
+            var current = node;
+            current is TypeDeclarationSyntax declaration;
+            current = current.Parent
         )
         {
             levels.Insert(
