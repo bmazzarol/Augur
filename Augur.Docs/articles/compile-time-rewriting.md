@@ -125,9 +125,18 @@ declared-stub example's call shape working as written - and a declared stub
 still works alongside: a member of the receiver shadows the imported type, so
 `Program.Unroll` and `Unrolls.Unroll` never collide.
 
-The one collision to know: a consumer declaring its own `Augur.Unrolls` - in
+The first collision to know: a consumer declaring its own `Augur.Unrolls` - in
 any file of that namespace - duplicates the injected class. The namespace
 belongs to the injection; name a custom stub holder anything else.
+
+A project reference brings the second. A consumer that references another
+Augur-enabled library and grants it `InternalsVisibleTo` sees the referenced
+library's compiled internal `Unrolls` beside its own injected copy: both
+answer to `Augur.Unrolls`, so the compiler reports `CS0436` and keeps the
+injected one. A build that treats warnings as errors fails on it - suppress
+the warning with `<NoWarn>$(NoWarn);CS0436</NoWarn>`, or narrow the grant to
+what the consumer truly needs. Without the grant the copies never meet and
+the build stays clean.
 
 ## Which calls reach the rewritten body
 
