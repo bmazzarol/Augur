@@ -2246,6 +2246,55 @@ public partial class AugurTests
         Assert.Contains("total += 1;", CarrierText(result), StringComparison.Ordinal);
     }
 
+    // A rewriter may carry a reserved keyword as its name, so the stub spells
+    // it escaped and the emitted invocation escapes it too.
+    [Fact(DisplayName = "A reserved-keyword rewriter rewrites like any other")]
+    public void Case171()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(@event))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax @event(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
+
+                    public static int total;
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => { total += value; });
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        var result = RunGenerator(source);
+        AssertNoRewriteErrors(result);
+        Assert.Contains("total += 1;", CarrierText(result), StringComparison.Ordinal);
+    }
+
     private static void AssertNoRewriteErrors(GeneratorDriverRunResult result) =>
         Assert.DoesNotContain(
             result.Diagnostics,
