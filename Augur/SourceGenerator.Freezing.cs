@@ -108,7 +108,14 @@ public sealed partial class SourceGenerator
             );
         }
 
-        return LoadWrapper(peStream, wrapperTypeName, attributeNode, methodName, emitFailed);
+        return LoadWrapper(
+            compilation,
+            peStream,
+            wrapperTypeName,
+            attributeNode,
+            methodName,
+            emitFailed
+        );
     }
 
     private static GenerationError EmitFailure(
@@ -134,7 +141,71 @@ public sealed partial class SourceGenerator
     // The wrapper bytes are loaded back into the compiler process to get the
     // frozen values. AssemblyResolve handlers are process wide, so the resolver
     // is removed in the finally block to keep the compiler clean.
+    // The file paths of the host's loadable references. A reference the
+    // domain lives in - another library - is not on the generator's probe
+    // path; loading it into the default context is what lets the wrapper's
+    // references bind by name. The host's reference set carries the binding
+    // surface - a reference assembly for a project reference, not its
+    // executable payload - so the payload's path is derived beside it: the
+    // ref path's obj/ref counterpart under bin. A candidate with no file on
+    // disk is skipped; a reference the loader cannot bind fails the stage,
+    // and the wrapper reports what it actually needed.
+    private static IEnumerable<string> HostReferencePaths(Compilation compilation) =>
+        compilation
+            .References.OfType<PortableExecutableReference>()
+            .Select(static reference => reference.FilePath)
+            .Where(static path => path is not null)
+            .SelectMany(
+                static path => CandidatePaths(path!).Where(static candidate =>
+                    File.Exists(candidate)
+                )
+            );
+
+    private static IEnumerable<string> CandidatePaths(string referencePath)
+    {
+        // The implementation first: it is the payload the wrapper executes,
+        // and the reference assembly that follows then loses the name.
+        var implPath = ImplPathFor(referencePath);
+        if (implPath is not null)
+        {
+            yield return implPath;
+        }
+
+        yield return referencePath;
+    }
+
+    // The executable counterpart of a reference assembly's path:
+    // <root>/obj/<cfg>/<tfm>/ref/<name>.dll becomes
+    // <root>/bin/<cfg>/<tfm>/<name>.dll. Null when the path does not follow
+    // the convention - a package reference's payload loads where it lies.
+    private static string? ImplPathFor(string referencePath)
+    {
+        var fileName = Path.GetFileName(referencePath);
+        var segments = (Path.GetDirectoryName(referencePath) ?? string.Empty)
+            .Split(Path.DirectorySeparatorChar);
+
+        var refIndex = Array.FindIndex(
+            segments,
+            static segment => string.Equals(segment, "ref", StringComparison.Ordinal)
+        );
+        var objIndex = Array.FindIndex(
+            segments,
+            static segment => string.Equals(segment, "obj", StringComparison.Ordinal)
+        );
+        if (refIndex < 0 || objIndex < 0 || objIndex >= refIndex)
+        {
+            return null;
+        }
+
+        var implSegments = segments
+            .Take(refIndex)
+            .Select((segment, index) => index == objIndex ? "bin" : segment)
+            .Append(fileName);
+        return string.Join(Path.DirectorySeparatorChar.ToString(), implSegments);
+    }
+
     private static Result<Type> LoadWrapper(
+        Compilation compilation,
         MemoryStream peStream,
         string wrapperTypeName,
         SyntaxNode attributeNode,
@@ -142,6 +213,37 @@ public sealed partial class SourceGenerator
         DiagnosticDescriptor emitFailed
     )
     {
+        // The wrapper loads into the generator's process, off the host's probe
+        // path: a reference the domain lives in - another library - is bound
+        // by name at invoke time. Loading the host's file references first
+        // puts them in the default load context, where the wrapper's
+        // references resolve. The host's reference set carries reference
+        // assemblies for binding; they cannot load for execution, and the
+        // implementation assembly beside them carries the real payload.
+        foreach (var path in HostReferencePaths(compilation))
+        {
+            try
+            {
+                Assembly.LoadFrom(path);
+            }
+            catch (BadImageFormatException)
+            {
+                // A reference assembly: binding metadata, not executable
+                // payload.
+            }
+            catch (FileLoadException)
+            {
+                // A second copy of an assembly the load context already
+                // holds - the reference assembly after its implementation.
+            }
+            catch (FileNotFoundException)
+            {
+                // A framework reference the host provides under a path this
+                // process cannot see; the context already holds what the
+                // wrapper executes against.
+            }
+        }
+
         var assembly = Assembly.Load(peStream.ToArray());
         var wrapperType = assembly.GetType(wrapperTypeName);
 

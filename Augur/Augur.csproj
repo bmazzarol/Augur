@@ -13,6 +13,10 @@
     <IsRoslynComponent>true</IsRoslynComponent>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!--
+      S3885: the wrapper's references bind by name in the default load
+      context, and LoadFrom is what puts a host reference - another library
+      the domain lives in - there; Assembly.Load(name) would probe the same
+      path that just missed.
       RS1035: Augur must emit and load an assembly to run the annotated methods,
       which is exactly what the rule is warning about.
       MA0037: noise in generator code.
@@ -21,7 +25,7 @@
       record's compiler-generated backing fields included; the literal has to
       reproduce all of it, private members included.
     -->
-    <NoWarn>$(NoWarn);RS1035;MA0037;RSEXPERIMENTAL002;S3011</NoWarn>
+    <NoWarn>$(NoWarn);RS1035;MA0037;RSEXPERIMENTAL002;S3011;S3885</NoWarn>
   </PropertyGroup>
   <!-- This ensures the library will be packaged as a source generator when we use `dotnet pack` -->
   <ItemGroup>

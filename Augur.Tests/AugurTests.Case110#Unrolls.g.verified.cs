@@ -8,7 +8,7 @@ namespace Augur
     /// shape, and the two coexist - the receiver's own members shadow the
     /// imported type, so the names stay apart.
     /// </summary>
-    public static class Unrolls
+    internal static class Unrolls
     {
         /// <summary>
         /// Unrolls the call site into N statements, one per frozen value. The
