@@ -83,18 +83,21 @@ public partial class AugurTests
 
     private static CSharpCompilation CreateCompilation(string source, string? filePath = null)
     {
-        return CSharpCompilation.Create(
-            "Consumer",
-            new[]
-            {
-                CSharpSyntaxTree.ParseText(
-                    source,
-                    new CSharpParseOptions(LanguageVersion.Latest),
-                    filePath
-                ),
-            },
-            FrameworkReferences()
-        );
+        var options = new CSharpParseOptions(LanguageVersion.Latest);
+        var trees = new List<SyntaxTree>
+        {
+            CSharpSyntaxTree.ParseText(source, options, filePath),
+        };
+
+        // Only sources that delegate to the shared rewriter carry it: the ones
+        // that do not gain nothing from it, and a compilation that cannot bind
+        // the rewriter's types would fail the host compile around them.
+        if (source.Contains("Loops.", StringComparison.Ordinal))
+        {
+            trees.Add(CSharpSyntaxTree.ParseText(LoopsSource, options, "Loops.cs"));
+        }
+
+        return CSharpCompilation.Create("Consumer", trees, FrameworkReferences());
     }
 
     private static GeneratorDriverRunResult RunGenerator(string source)
@@ -152,6 +155,89 @@ public partial class AugurTests
             .ToArray();
     }
 
+    // The shared rewriter the test sources delegate to: parse-based on purpose,
+    // so the tests exercise the kernel and not substitution mechanics.
+    private const string LoopsSource = """
+        using System.Collections.Immutable;
+        using Microsoft.CodeAnalysis;
+        using Microsoft.CodeAnalysis.CSharp;
+        using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+        // The shared rewriter the test sources delegate to. Substitution runs
+        // through a syntax walker and is then re-parsed, so the emitted text
+        // keeps its punctuation and only real references are swapped.
+        internal static class Loops
+        {
+            internal static BlockSyntax Statement(
+                LambdaExpressionSyntax template,
+                ImmutableArray<ExpressionSyntax> values
+            )
+            {
+                var statements = new global::System.Collections.Generic.List<StatementSyntax>();
+
+                foreach (var value in values)
+                {
+                    statements.Add(
+                        SyntaxFactory.ParseStatement(Substitute(template, value) + ";")
+                    );
+                }
+
+                return SyntaxFactory.Block(statements);
+            }
+
+            internal static ExpressionSyntax Table(
+                LambdaExpressionSyntax template,
+                ImmutableArray<ExpressionSyntax> values
+            )
+            {
+                var elements =
+                    new global::System.Collections.Generic.List<CollectionElementSyntax>();
+
+                foreach (var value in values)
+                {
+                    elements.Add(
+                        SyntaxFactory.ExpressionElement(
+                            (ExpressionSyntax)
+                            SyntaxFactory.ParseExpression(Substitute(template, value))
+                        )
+                    );
+                }
+
+                return SyntaxFactory.CollectionExpression(SyntaxFactory.SeparatedList(elements));
+            }
+
+            private static string Substitute(
+                LambdaExpressionSyntax template,
+                ExpressionSyntax value
+            ) => new Swap(Name(template), value).Visit(template.Body).ToString();
+
+            private static string Name(LambdaExpressionSyntax template) =>
+                template is SimpleLambdaExpressionSyntax simple
+                    ? simple.Parameter.Identifier.ValueText
+                    : ((ParenthesizedLambdaExpressionSyntax)template)
+                        .ParameterList.Parameters[0]
+                        .Identifier.ValueText;
+
+            private sealed class Swap : CSharpSyntaxRewriter
+            {
+                private readonly string name;
+                private readonly ExpressionSyntax replacement;
+
+                internal Swap(string name, ExpressionSyntax replacement)
+                {
+                    this.name = name;
+                    this.replacement = replacement;
+                }
+
+                public override SyntaxNode Visit(SyntaxNode node) =>
+                    node is IdentifierNameSyntax identifier
+                    && identifier.Identifier.ValueText == name
+                        ? replacement
+                        : base.Visit(node);
+            }
+        }
+        """;
+
     // The injected ready-made rewriters are written against Roslyn, so every
     // consumer must have the Roslyn references on its path.
     private const string RoslynReferences =
@@ -166,6 +252,7 @@ public partial class AugurTests
         Directory.CreateDirectory(tempDirectory);
 
         File.WriteAllText(Path.Combine(tempDirectory, "Program.cs"), source);
+        File.WriteAllText(Path.Combine(tempDirectory, "Loops.cs"), LoopsSource);
         var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
             ? "<ProjectReference Include=\""
                 + AugurE2EPaths.FirebreakProject
@@ -260,6 +347,7 @@ public partial class AugurTests
         var libAProject = Path.Combine(libADirectory, "libA.csproj");
         File.WriteAllText(Path.Combine(libADirectory, "Helper.cs"), libASource);
         File.WriteAllText(Path.Combine(libBDirectory, "Worker.cs"), libBSource);
+        File.WriteAllText(Path.Combine(libBDirectory, "Loops.cs"), LoopsSource);
 
         var firebreakReference = File.Exists(AugurE2EPaths.FirebreakProject)
             ? "<ProjectReference Include=\""
@@ -456,19 +544,6 @@ public partial class AugurTests
                 + packDirectory
                 + "\" />"
                 + "</packageSources>"
-                // Augur itself comes only from the local feed; Roslyn, which the
-                // injected rewriters need on the consumer's path, resolves from
-                // the machine's package cache instead of the network.
-                + "<fallbackPackageFolders>"
-                + "<clear />"
-                + "<add key=\"cache\" value=\""
-                + Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    ".nuget",
-                    "packages"
-                )
-                + "\" />"
-                + "</fallbackPackageFolders>"
                 + "</configuration>"
         );
 
@@ -498,8 +573,6 @@ public partial class AugurTests
                 + "    <PackageReference Include=\"Augur\" Version=\""
                 + PackageVersion(packDirectory)
                 + "\" />"
-                + Environment.NewLine
-                + RoslynReferences
                 + Environment.NewLine
                 + "  </ItemGroup>"
                 + Environment.NewLine
@@ -678,8 +751,7 @@ public partial class AugurTests
             using Augur;
             using Cases;
             using System;
-            using System.Collections.Generic;
-
+    
             namespace Cases
             {
                 public static partial class Primes
@@ -734,8 +806,7 @@ public partial class AugurTests
             using Augur;
             using Cases;
             using System;
-            using System.Collections.Generic;
-
+    
             namespace Cases
             {
                 public static partial class Primes
@@ -772,8 +843,7 @@ public partial class AugurTests
         var source = """
             using Augur;
             using Cases;
-            using System.Collections.Generic;
-
+    
             namespace Cases
             {
                 public static partial class Lookup

@@ -15,13 +15,13 @@ namespace Cases
 {
     public static partial class Program
     {
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "yv9gUmn+MTmYBrGgOCKx9j8EAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "VhkSRvAiRl2C4KTtxJVmFmwHAAA=")]
 
         public static void Run_Rewrite0()
         {
             var offset = Offset();
             var total = 0;
-            total += 1 * offset;total += 2 * offset;total += 3 * offset;
+            total += 1* offset;total += 2* offset;total += 3* offset;
             System.Console.WriteLine(total);
         }
 

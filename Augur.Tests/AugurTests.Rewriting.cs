@@ -70,7 +70,7 @@ public partial class AugurTests
     [Fact(DisplayName = "Unroll builds a comptime lookup table from expressions")]
     public async Task Case130()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -87,12 +87,27 @@ public partial class AugurTests
                         Func<T, N> syntax
                     ) => default!;
 
-                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
                         global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static char[] MakeTable()
                     {
@@ -116,7 +131,7 @@ public partial class AugurTests
     [Fact(DisplayName = "Freezing survives inside a rewritten body")]
     public async Task Case131()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -141,7 +156,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -166,7 +196,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A rewritten body intercepts generic containing methods")]
     public async Task Case132()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -188,7 +218,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run<T>(T seed)
                         where T : struct
@@ -212,7 +257,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A rewritten body intercepts async containing methods")]
     public async Task Case133()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -234,7 +279,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static async System.Threading.Tasks.Task RunAsync()
                     {
@@ -317,7 +377,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A domain argument that is not frozen is reported")]
     public void Case136()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -336,7 +396,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -353,7 +428,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A template argument that is not a lambda is reported")]
     public void Case137()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -375,7 +450,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -393,7 +483,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A statement rewrite outside a statement position is reported")]
     public void Case138()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -415,7 +505,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -431,7 +536,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A rewrite stub with no call site is reported")]
     public void Case139()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -450,7 +555,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
                 }
             }
             """;
@@ -461,7 +581,7 @@ public partial class AugurTests
     [Fact(DisplayName = "Several rewrites in one method all land in the carrier")]
     public async Task Case140()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -486,7 +606,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -510,7 +645,7 @@ public partial class AugurTests
     [Fact(DisplayName = "Statement and expression rewrites share one carrier")]
     public async Task Case141()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -535,19 +670,29 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     static char[] UnrollChars<T, N>(
                         [CompileTimeRewrite(nameof(UpperLoop))] T[] values,
                         Func<T, N> syntax
                     ) => default!;
 
-                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
-                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
-                        global::System.Collections.Immutable.ImmutableArray<
-                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
-                        > values
-                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
+                    
 
                     public static void Run()
                     {
@@ -571,7 +716,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A statement rewrite in an expression-bodied method is reported")]
     public void Case142()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -593,7 +738,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run() => Unroll(Seeds(), value => { });
                 }
@@ -606,7 +766,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A domain the compiler could not evaluate is reported")]
     public void Case143()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -628,7 +788,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     static void Broken()
                     {
@@ -650,7 +825,7 @@ public partial class AugurTests
     [Fact(DisplayName = "Two expression rewrites in one statement both land")]
     public async Task Case144()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -670,12 +845,27 @@ public partial class AugurTests
                         Func<T, N> syntax
                     ) => default!;
 
-                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
                         global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     static string Join(char[] first, char[] second) =>
                         string.Join("/", first) + "/" + string.Join("/", second);
@@ -703,7 +893,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A rewrite nested inside another rewrite's template is reported")]
     public void Case145()
     {
-        var source = """
+        var source = $$"""
             using System;
             using System.Collections.Generic;
             using Augur;
@@ -729,19 +919,29 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     static char[] UnrollChars<T, N>(
                         [CompileTimeRewrite(nameof(UpperLoop))] T[] values,
                         Func<T, N> syntax
                     ) => default!;
 
-                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
-                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
-                        global::System.Collections.Immutable.ImmutableArray<
-                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
-                        > values
-                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
+                    
 
                     public static List<string> results = new();
 
@@ -770,7 +970,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A delegate reference to the rewritten method is reported")]
     public void Case146()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -792,7 +992,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -821,7 +1036,7 @@ public partial class AugurTests
     [Fact(DisplayName = "An attribute on a later parameter breaks the link")]
     public void Case147()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -843,7 +1058,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -859,7 +1089,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A reference warning does not block a later method's rewrite")]
     public async Task Case148()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -883,7 +1113,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void First()
                     {
@@ -918,7 +1163,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A block template keeps each copy's own scope")]
     public async Task Case149()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -942,7 +1187,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -967,7 +1227,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A block template that returns is reported")]
     public void Case150()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -991,7 +1251,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -1015,7 +1290,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A block-bodied value-returning template is reported")]
     public void Case151()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -1032,12 +1307,27 @@ public partial class AugurTests
                         Func<T, N> syntax
                     ) => default!;
 
-                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
                         global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static char[] Run()
                     {
@@ -1059,7 +1349,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A negative frozen value keeps its parentheses")]
     public async Task Case152()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -1083,7 +1373,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -1108,7 +1413,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A generic delegate capture of the rewritten method is reported")]
     public void Case153()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -1130,7 +1435,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static T Scale<T>(T value)
                     {
@@ -1157,7 +1477,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A method-group argument is not exempted as a call target")]
     public void Case154()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -1181,7 +1501,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
 
                     public static void Run(Callback next)
                     {
@@ -1283,7 +1618,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A user-declared stub coexists with the ready-made one")]
     public async Task Case157()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -1302,12 +1637,27 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
                     internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
                         global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
 
                     public static void Run()
                     {
@@ -1533,7 +1883,7 @@ public partial class AugurTests
     [Fact(DisplayName = "A user stub in a file carrying the injected name is reported")]
     public void Case163()
     {
-        var source = """
+        var source = $$"""
             using System;
             using Augur;
             using Cases;
@@ -1552,7 +1902,22 @@ public partial class AugurTests
                         global::System.Collections.Immutable.ImmutableArray<
                             global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
                         > values
-                    ) => Augur.Unrolls.UnrollLoop(template, values);
+                    ) => Loops.Statement(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        UpperLoop(
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                            global::System.Collections.Immutable.ImmutableArray<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                            > values
+                        ) => Loops.Table(template, values);
+
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Loops.Statement(template, values);
                 }
             }
             """;
