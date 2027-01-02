@@ -18,18 +18,19 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   elements are the lambda applied to each frozen value. The template can
   reference the method's locals, because the re-emitted body *is* the method,
   and calls to other `[CompileTime]` methods inside a rewritten body keep
-  freezing. Generic and async containing methods are supported.
+  freezing. Generic and async containing methods are supported. The rules are
+  enforced and every refusal is named: `AUGUR027` a broken link or trigger,
+  `AUGUR028` a domain that is not iterable, `AUGUR029` no template, `AUGUR030`
+  a containing method that cannot carry the rewrite, `AUGUR031` a domain the
+  compiler could not evaluate, `AUGUR032` a stub that is never called - except
+  the injected ready-made stub, whose uncalled state is normal - `AUGUR033` a
+  reference that cannot be intercepted.
 * Ready-made unrolls. Augur injects `Augur.Unrolls` - `Unroll` unrolls a call
   site into statements, `UnrollTable` into a comptime lookup table - so the
   proving example runs with zero declaration. The shapes carry distinct names:
   an expression-bodied lambda prefers `Func<T, N>`, and overloads of one name
   would bind a statement-shaped call to the table shape. A declared stub still
-  works alongside - a member of the receiver shadows the imported type. The rules are
-  enforced and every refusal is named: `AUGUR027` a broken link or trigger,
-  `AUGUR028` a domain that is not iterable, `AUGUR029` no template, `AUGUR030`
-  a containing method that cannot carry the rewrite, `AUGUR031` a domain the
-  compiler could not evaluate, `AUGUR032` a stub that is never called,
-  `AUGUR033` a reference that cannot be intercepted.
+  works alongside - a member of the receiver shadows the imported type.
 * Well-known duck-typed round-trip shapes freeze. A `[CompileTime]` method
   returning a type with a static `Parse(string)` that rebuilds the type, or a
   static `TryParse(string, out T)` or `TryParse(string, IFormatProvider?,

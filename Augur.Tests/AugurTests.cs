@@ -1197,9 +1197,18 @@ public partial class AugurTests
             }
             """;
 
+        var generatorRun = RunGenerator(source);
+
+        // The injected stub sits uncalled in this compilation - that is normal,
+        // not a mistake to name: the exemption, pinned.
+        Assert.DoesNotContain(
+            generatorRun.Diagnostics,
+            diagnostic => string.Equals(diagnostic.Id, "AUGUR032", StringComparison.Ordinal)
+        );
+
         // The injected text - the marker attributes and the ready-made stub -
         // is identical in every run, so it is asserted here and filtered out of
         // the other snapshots.
-        return Verify(RunGenerator(source)).WithInjectedAttributeOnly();
+        return Verify(generatorRun).WithInjectedAttributeOnly();
     }
 }

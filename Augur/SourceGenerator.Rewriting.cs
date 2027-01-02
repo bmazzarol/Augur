@@ -345,8 +345,11 @@ public sealed partial class SourceGenerator
     // name. Its file is the only signal that separates it from a declared
     // stub - a declared stub's silence is the diagnostic.
     private static bool IsInjectedStub(RewriteStub stub) =>
-        stub.AttributeNode.SyntaxTree.FilePath?.EndsWith(UnrollsHintName, StringComparison.Ordinal)
-        == true;
+        string.Equals(
+            System.IO.Path.GetFileName(stub.AttributeNode.SyntaxTree.FilePath),
+            UnrollsHintName,
+            StringComparison.Ordinal
+        );
 
     // The located failures a failed result carries, empty for a success.
     private static ImmutableArray<GenerationError> Failures<T>(Result<T> result) =>

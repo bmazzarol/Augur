@@ -125,6 +125,10 @@ declared-stub example's call shape working as written - and a declared stub
 still works alongside: a member of the receiver shadows the imported type, so
 `Program.Unroll` and `Unrolls.Unroll` never collide.
 
+The one collision to know: a consumer declaring its own `Augur.Unrolls` - in
+any file of that namespace - duplicates the injected class. The namespace
+belongs to the injection; name a custom stub holder anything else.
+
 ## Which calls reach the rewritten body
 
 The carrier is a separate method, not a replacement for `Run`: only direct
