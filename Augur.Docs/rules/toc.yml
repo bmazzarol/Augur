@@ -33,3 +33,17 @@ items:
     href: AUGUR025.md
   - name: (AUGUR026) No accessible parameterless constructor
     href: AUGUR026.md
+  - name: (AUGUR027) The rewrite link is broken
+    href: AUGUR027.md
+  - name: (AUGUR028) The rewrite domain is not iterable
+    href: AUGUR028.md
+  - name: (AUGUR029) The rewrite has no template
+    href: AUGUR029.md
+  - name: (AUGUR030) The containing method cannot carry the rewrite
+    href: AUGUR030.md
+  - name: (AUGUR031) Rewrite evaluation failed to compile
+    href: AUGUR031.md
+  - name: (AUGUR032) The rewrite stub has no call site
+    href: AUGUR032.md
+  - name: (AUGUR033) A reference cannot be intercepted
+    href: AUGUR033.md

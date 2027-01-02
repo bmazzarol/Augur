@@ -6,6 +6,24 @@ to [NuGet](https://www.nuget.org/packages/Augur).
 
 ## Unreleased
 
+* Compile-time rewriting. Augur rewrites syntax at compile time: a stub whose
+  first parameter carries `[CompileTimeRewrite]` unfolds its call sites over a
+  frozen domain - a `[CompileTime]` method call or a `static readonly` field -
+  and the containing method is re-emitted with the calls replaced, intercepted
+  as a part of the receiver's own partial type. The kernel is keyed off the
+  attribute, never the stub's name; `Unroll` is the proving implementation, in
+  both template shapes: an `Action<T>` template on a void stub unrolls into
+  statements, and a `Func<T, N>` template on a value-returning stub unrolls
+  into expressions - a comptime lookup table, a collection expression whose
+  elements are the lambda applied to each frozen value. The template can
+  reference the method's locals, because the re-emitted body *is* the method,
+  and calls to other `[CompileTime]` methods inside a rewritten body keep
+  freezing. Generic and async containing methods are supported. The rules are
+  enforced and every refusal is named: `AUGUR027` a broken link or trigger,
+  `AUGUR028` a domain that is not iterable, `AUGUR029` no template, `AUGUR030`
+  a containing method that cannot carry the rewrite, `AUGUR031` a domain the
+  compiler could not evaluate, `AUGUR032` a stub that is never called,
+  `AUGUR033` a reference that cannot be intercepted.
 * Well-known duck-typed round-trip shapes freeze. A `[CompileTime]` method
   returning a type with a static `Parse(string)` that rebuilds the type, or a
   static `TryParse(string, out T)` or `TryParse(string, IFormatProvider?,

@@ -25,6 +25,13 @@ method or the call site that caused it.
 | AUGUR024 | The receiver is in the global namespace | error | [AUGUR024](AUGUR024.md) |
 | AUGUR025 | The containing type must be partial | error | [AUGUR025](AUGUR025.md) |
 | AUGUR026 | The instance target has no accessible parameterless constructor | error | [AUGUR026](AUGUR026.md) |
+| AUGUR027 | The rewrite link is broken | error | [AUGUR027](AUGUR027.md) |
+| AUGUR028 | The rewrite domain is not iterable | error | [AUGUR028](AUGUR028.md) |
+| AUGUR029 | The rewrite has no template | error | [AUGUR029](AUGUR029.md) |
+| AUGUR030 | The containing method cannot carry the rewrite | error | [AUGUR030](AUGUR030.md) |
+| AUGUR031 | Compile-time rewrite evaluation failed to compile | error | [AUGUR031](AUGUR031.md) |
+| AUGUR032 | The rewrite stub has no call site | warning | [AUGUR032](AUGUR032.md) |
+| AUGUR033 | A reference to the rewritten method cannot be intercepted | warning | [AUGUR033](AUGUR033.md) |
 
 ## The rules worth memorising
 
@@ -38,9 +45,17 @@ compiler and whatever it returns is frozen into the source, so a body that reads
 the clock or writes a file bakes that fact in. Augur does not check purity - see
 [Limitations](../articles/limitations.md).
 
+A rewrite stub lives on a **partial** type too - the rewritten body is emitted
+as a part of the receiver - and its link is the attribute: the stub is static,
+the attribute sits on its first parameter, and the named trigger is a private
+static method with an empty body. `AUGUR027` to `AUGUR032` are the rewrite
+rules, one per refusal.
+
 Everything else is a diagnostic with a specific fix.
 
 ## See also
 
 - [Limitations](../articles/limitations.md) - what Augur does not do
 - [Interceptors](../articles/interceptors.md) - why the interceptor opt in matters
+- [Compile-time rewriting](../articles/compile-time-rewriting.md) - the rewrite
+  capability and its worked examples

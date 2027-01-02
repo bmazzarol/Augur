@@ -169,9 +169,7 @@ public partial class AugurTests
             }
             """;
 
-        var output = RunConsumer(source);
-        Console.Error.WriteLine("CASE132 OUT >>>" + output + "<<<");
-        Assert.Equal("9", output.TrimEnd());
+        Assert.Equal("9", RunConsumer(source).TrimEnd());
     }
 
     [Fact(DisplayName = "A rewritten body intercepts async containing methods")]
@@ -396,6 +394,667 @@ public partial class AugurTests
             """;
 
         AssertRewriteDiagnostic(source, "AUGUR032");
+    }
+
+    [Fact(DisplayName = "Several rewrites in one method all land in the carrier")]
+    public async Task Case140()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2, 3];
+
+                    [CompileTime]
+                    public static int[] Odds() => [1, 3];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static void Run()
+                    {
+                        var total = 0;
+                        Unroll(Seeds(), value => total += value);
+                        Unroll(Odds(), value => total += value * 10);
+                        System.Console.WriteLine(total);
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        Assert.Equal("46", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "Statement and expression rewrites share one carrier")]
+    public async Task Case141()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2];
+
+                    [CompileTime]
+                    public static char[] Letters() => ['a', 'b'];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    static char[] UnrollChars<T, N>(
+                        [CompileTimeRewrite(nameof(UpperLoop))] T[] values,
+                        Func<T, N> syntax
+                    ) => default!;
+
+                    static void UpperLoop() { }
+
+                    public static void Run()
+                    {
+                        var total = 0;
+                        Unroll(Seeds(), value => total += value);
+                        char[] table = UnrollChars(Letters(), c => char.ToUpperInvariant(c));
+                        System.Console.WriteLine(total + string.Join("", table));
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        Assert.Equal("3AB", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "A statement rewrite in an expression-bodied method is reported")]
+    public void Case142()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static void Run() => Unroll(Seeds(), value => { });
+                }
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR030");
+    }
+
+    [Fact(DisplayName = "A domain the compiler could not evaluate is reported")]
+    public void Case143()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    static void Broken()
+                    {
+                        var text = "not a number";
+                        text = 5;
+                    }
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => { });
+                    }
+                }
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR031");
+    }
+
+    [Fact(DisplayName = "Two expression rewrites in one statement both land")]
+    public async Task Case144()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static char[] Letters() => ['a', 'b'];
+
+                    [CompileTime]
+                    public static char[] Digits() => ['0', '1'];
+
+                    static char[] UnrollChars<T, N>(
+                        [CompileTimeRewrite(nameof(UpperLoop))] T[] values,
+                        Func<T, N> syntax
+                    ) => default!;
+
+                    static void UpperLoop() { }
+
+                    static string Join(char[] first, char[] second) =>
+                        string.Join("/", first) + "/" + string.Join("/", second);
+
+                    public static void Run()
+                    {
+                        string combined = Join(
+                            UnrollChars(Letters(), c => char.ToUpperInvariant(c)),
+                            UnrollChars(Digits(), d => char.ToLowerInvariant(d))
+                        );
+                        System.Console.WriteLine(combined);
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        Assert.Equal("A/B/0/1", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "A rewrite nested inside another rewrite's template is reported")]
+    public void Case145()
+    {
+        var source = """
+            using System;
+            using System.Collections.Generic;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1];
+
+                    [CompileTime]
+                    public static char[] Digits() => ['0'];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    static char[] UnrollChars<T, N>(
+                        [CompileTimeRewrite(nameof(UpperLoop))] T[] values,
+                        Func<T, N> syntax
+                    ) => default!;
+
+                    static void UpperLoop() { }
+
+                    public static List<string> results = new();
+
+                    public static void Run()
+                    {
+                        Unroll(
+                            Seeds(),
+                            value =>
+                                results.Add(
+                                    string.Join("", UnrollChars(Digits(), d => (char)(d + value)))
+                                )
+                        );
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR030");
+    }
+
+    [Fact(DisplayName = "A delegate reference to the rewritten method is reported")]
+    public void Case146()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2, 3];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static void Run()
+                    {
+                        var total = 0;
+                        Unroll(Seeds(), value => total += value);
+                        System.Console.WriteLine(total);
+                    }
+
+                    public static void Use()
+                    {
+                        Action action = Run;
+                        action();
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR033");
+    }
+
+    [Fact(DisplayName = "An attribute on a later parameter breaks the link")]
+    public void Case147()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1];
+
+                    static void Unroll<T>(
+                        T[] values,
+                        [CompileTimeRewrite(nameof(UnrollLoop))] Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => { });
+                    }
+                }
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR027");
+    }
+
+    [Fact(DisplayName = "A reference warning does not block a later method's rewrite")]
+    public async Task Case148()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2, 3];
+
+                    public static int total = 0;
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static void First()
+                    {
+                        Unroll(Seeds(), value => total += value);
+                        Action action = First;
+                    }
+
+                    public static void Second()
+                    {
+                        Unroll(Seeds(), value => total += value);
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main()
+                {
+                    Program.First();
+                    Program.Second();
+                    System.Console.WriteLine(Program.total);
+                }
+            }
+            """;
+
+        var output = RunConsumer(source);
+        Assert.Contains("AUGUR033", output);
+        var lastLine = output.Trim().Split('\n', StringSplitOptions.RemoveEmptyEntries).Last();
+        Assert.Equal("12", lastLine.Trim());
+    }
+
+    [Fact(DisplayName = "A block template keeps each copy's own scope")]
+    public async Task Case149()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2, 3];
+
+                    public static int total = 0;
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static void Run()
+                    {
+                        Unroll(Seeds(), value => { var doubled = value * 2; total += doubled; });
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main()
+                {
+                    Program.Run();
+                    System.Console.WriteLine(Program.total);
+                }
+            }
+            """;
+
+        Assert.Equal("12", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "A block template that returns is reported")]
+    public void Case150()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1, 2, 3];
+
+                    public static int total = 0;
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static void Run()
+                    {
+                        Unroll(
+                            Seeds(),
+                            value => { if (value == 2) return; total += value; }
+                        );
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR029");
+    }
+
+    [Fact(DisplayName = "A block-bodied value-returning template is reported")]
+    public void Case151()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1];
+
+                    static char[] UnrollChars<T, N>(
+                        [CompileTimeRewrite(nameof(UpperLoop))] T[] values,
+                        Func<T, N> syntax
+                    ) => default!;
+
+                    static void UpperLoop() { }
+
+                    public static char[] Run()
+                    {
+                        char[] tables = UnrollChars(Seeds(), value => { return new[] { (char)value }; });
+                        return tables;
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR029");
+    }
+
+    [Fact(DisplayName = "A negative frozen value keeps its parentheses")]
+    public async Task Case152()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Negatives() => [-3, -1];
+
+                    public static int total = 0;
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static void Run()
+                    {
+                        Unroll(Negatives(), value => total += value.CompareTo(-10));
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main()
+                {
+                    Program.Run();
+                    System.Console.WriteLine(Program.total);
+                }
+            }
+            """;
+
+        Assert.Equal("2", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "A generic delegate capture of the rewritten method is reported")]
+    public void Case153()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static T Scale<T>(T value)
+                    {
+                        Unroll(Seeds(), inner => { });
+                        return value;
+                    }
+
+                    public static void Use()
+                    {
+                        Func<int, int> action = Scale<int>;
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Use();
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR033");
+    }
+
+    [Fact(DisplayName = "A method-group argument is not exempted as a call target")]
+    public void Case154()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public delegate void Callback(Callback next);
+
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Seeds() => [1];
+
+                    static void Unroll<T>(
+                        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+                        Action<T> syntax
+                    ) { }
+
+                    static void UnrollLoop() { }
+
+                    public static void Run(Callback next)
+                    {
+                        Unroll(Seeds(), value => { });
+                    }
+
+                    public static void Use()
+                    {
+                        Run(Run);
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Use();
+            }
+            """;
+
+        AssertRewriteDiagnostic(source, "AUGUR033");
     }
 
     private static void AssertRewriteDiagnostic(string source, string id)

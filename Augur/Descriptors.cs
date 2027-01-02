@@ -297,16 +297,15 @@ internal static class Descriptors
     /// frozen method call or a frozen field, or the frozen value is not
     /// iterable.
     /// </summary>
-    public static readonly DiagnosticDescriptor RewriteDomainNotIterable =
-        new DiagnosticDescriptor(
-            "AUGUR028",
-            "The rewrite domain is not iterable",
-            "[CompileTimeRewrite] stub '{0}' cannot unfold this call site: {1}. The first parameter must be a collection type, the domain argument must be a zero-argument [CompileTime] method call or a static readonly field, and the frozen value must be iterable.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true,
-            description: "A rewrite unfolds one template application per value in a frozen domain. The domain is the stub's first parameter: its call site argument must be a frozen method call or field whose value Augur can iterate in the compiler."
-        );
+    public static readonly DiagnosticDescriptor RewriteDomainNotIterable = new DiagnosticDescriptor(
+        "AUGUR028",
+        "The rewrite domain is not iterable",
+        "[CompileTimeRewrite] stub '{0}' cannot unfold this call site: {1}. The first parameter must be a collection type, the domain argument must be a zero-argument [CompileTime] method call or a static readonly field, and the frozen value must be iterable.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A rewrite unfolds one template application per value in a frozen domain. The domain is the stub's first parameter: its call site argument must be a frozen method call or field whose value Augur can iterate in the compiler."
+    );
 
     /// <summary>
     /// The template side of a rewrite call cannot be cloned: the stub's template
@@ -328,16 +327,15 @@ internal static class Descriptors
     /// body: a statement rewrite outside a statement position, or a method whose
     /// shape cannot hold the unrolled statements.
     /// </summary>
-    public static readonly DiagnosticDescriptor RewriteContainingShape =
-        new DiagnosticDescriptor(
-            "AUGUR030",
-            "The containing method cannot carry the rewrite",
-            "[CompileTimeRewrite] stub '{0}' cannot rewrite its containing method '{1}': {2}. A statement rewrite replaces the call's whole statement, so the call must be the statement; an expression-bodied method carries the expression rewrite only.",
-            Category,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true,
-            description: "The rewritten body is the containing method re-emitted with the call replaced. A statement rewrite swaps the call's statement for the unrolled statements, so the call must sit in a statement position; an expression-bodied method can only carry an expression rewrite."
-        );
+    public static readonly DiagnosticDescriptor RewriteContainingShape = new DiagnosticDescriptor(
+        "AUGUR030",
+        "The containing method cannot carry the rewrite",
+        "[CompileTimeRewrite] stub '{0}' cannot rewrite its containing method '{1}': {2}. A statement rewrite replaces the call's whole statement, so the call must be the statement; an expression-bodied method carries the expression rewrite only.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The rewritten body is the containing method re-emitted with the call replaced. A statement rewrite swaps the call's statement for the unrolled statements, so the call must sit in a statement position; an expression-bodied method can only carry an expression rewrite."
+    );
 
     /// <summary>
     /// The compile-time evaluation of a rewrite domain did not compile, the same
@@ -354,17 +352,33 @@ internal static class Descriptors
     );
 
     /// <summary>
-    /// An attributed stub that is never called has nothing to rewrite, and the
-    /// attribute is doing nothing without saying so.
+    /// A reference to the rewritten method that is not a direct call - a
+    /// method group, a delegate - runs the original method and its stub body.
+    /// The carrier intercepts call sites, so the reference is reported rather
+    /// than left to surprise the author at runtime.
     /// </summary>
-    public static readonly DiagnosticDescriptor RewriteStubHasNoCallSite =
+    public static readonly DiagnosticDescriptor RewriteReferenceNotInterceptable =
         new DiagnosticDescriptor(
-            "AUGUR032",
-            "The rewrite stub has no call site",
-            "[CompileTimeRewrite] stub '{0}' is never called, so nothing is rewritten from it. Drop the stub and its trigger, or call it.",
+            "AUGUR033",
+            "A reference to the rewritten method cannot be intercepted",
+            "Reference '{0}' to rewritten method '{1}' cannot be intercepted: the carrier replaces direct calls, so this reference runs the original method - and its stub body. Call the method directly to get the rewritten body.",
             Category,
             DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
-            description: "A rewrite unfolds the call sites of its stub. With no call site, the stub and its trigger carry no effect."
+            description: "The rewritten body reaches a caller through an interceptor at the call site. A method group or delegate captures the method itself, not the call site, so the original - and its empty stub - runs. Calls from another assembly and calls inside a generated body are the same story."
         );
+
+    /// <summary>
+    /// An attributed stub that is never called has nothing to rewrite, and the
+    /// attribute is doing nothing without saying so.
+    /// </summary>
+    public static readonly DiagnosticDescriptor RewriteStubHasNoCallSite = new DiagnosticDescriptor(
+        "AUGUR032",
+        "The rewrite stub has no call site",
+        "[CompileTimeRewrite] stub '{0}' is never called, so nothing is rewritten from it. Drop the stub and its trigger, or call it.",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A rewrite unfolds the call sites of its stub. With no call site, the stub and its trigger carry no effect."
+    );
 }

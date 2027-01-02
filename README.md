@@ -74,6 +74,48 @@ outside the domain fall back to the real method, so a narrow domain is safe. A
 domain needs exactly one integral parameter, constant bounds the parameter type
 can hold, and at most 4096 values; anything else is reported by `AUGUR011`.
 
+## Compile-time rewriting
+
+Freezing replaces a call with a value. Rewriting replaces _syntax_: a stub
+attributed `[CompileTimeRewrite]` unfolds its call sites over a frozen domain,
+and the containing method is re-emitted with the calls replaced. `Unroll` is
+the proving example - an `Action<T>` template unrolls into statements, a
+`Func<T, N>` template into a comptime lookup table:
+
+```csharp
+using System;
+using Augur;
+
+namespace Cases;
+
+public static partial class Program
+{
+    [CompileTime]
+    public static int[] Seeds() => [1, 2, 3];
+
+    static void Unroll<T>(
+        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
+        Action<T> syntax
+    ) { }
+
+    static void UnrollLoop() { }
+
+    public static void Run()
+    {
+        var total = 0;
+        Unroll(Seeds(), value => total += value);
+        Console.WriteLine(total); // prints 6; the loop was unrolled at build time
+    }
+}
+```
+
+Only direct calls reach the rewritten body: `Action run = Program.Run; run();`
+captures the method, not the call site, and prints `0` - the original method
+and its empty stub run instead.
+
+The kernel is general - any attributed stub unfolds - and every refusal is a
+diagnostic: [the rewriting docs](https://bmazzarol.github.io/Augur/articles/compile-time-rewriting.html).
+
 ## Documentation
 
 The full docs live at [bmazzarol.github.io/Augur](https://bmazzarol.github.io/Augur/):
