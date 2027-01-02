@@ -138,6 +138,11 @@ public partial class AugurTests
             .ToArray();
     }
 
+    // The injected ready-made rewriters are written against Roslyn, so every
+    // consumer must have the Roslyn references on its path.
+    private const string RoslynReferences =
+        "    <PackageReference Include=\"Microsoft.CodeAnalysis.CSharp\" Version=\"5.12.0\" />";
+
     private static string RunConsumer(string source)
     {
         var tempDirectory = Path.Combine(
@@ -179,6 +184,8 @@ public partial class AugurTests
                 + Environment.NewLine
                 + "    "
                 + firebreakReference
+                + Environment.NewLine
+                + RoslynReferences
                 + Environment.NewLine
                 + "  </ItemGroup>"
                 + Environment.NewLine
@@ -277,6 +284,8 @@ public partial class AugurTests
                 + "    "
                 + firebreakReference
                 + Environment.NewLine
+                + RoslynReferences
+                + Environment.NewLine
                 + "  </ItemGroup>"
                 + Environment.NewLine
                 + "</Project>"
@@ -315,6 +324,8 @@ public partial class AugurTests
                 + "    <ProjectReference Include=\""
                 + libAProject
                 + "\" />"
+                + Environment.NewLine
+                + RoslynReferences
                 + Environment.NewLine
                 + "  </ItemGroup>"
                 + Environment.NewLine
@@ -431,6 +442,18 @@ public partial class AugurTests
                 + packDirectory
                 + "\" />"
                 + "</packageSources>"
+                // Augur itself comes only from the local feed; Roslyn, which the
+                // injected rewriters need on the consumer's path, resolves from
+                // the machine's package cache instead of the network.
+                + "<fallbackPackageFolders>"
+                + "<clear />"
+                + "<add key=\"cache\" value=\""
+                + Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    ".nuget", "packages"
+                )
+                + "\" />"
+                + "</fallbackPackageFolders>"
                 + "</configuration>"
         );
 
@@ -460,6 +483,8 @@ public partial class AugurTests
                 + "    <PackageReference Include=\"Augur\" Version=\""
                 + PackageVersion(packDirectory)
                 + "\" />"
+                + Environment.NewLine
+                + RoslynReferences
                 + Environment.NewLine
                 + "  </ItemGroup>"
                 + Environment.NewLine

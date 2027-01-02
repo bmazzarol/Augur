@@ -7,7 +7,7 @@ namespace Cases
 {
     public static partial class Program
     {
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "XOJ7TkBx3bbo0I5Qq52XKCECAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "yv9gUmn+MTmYBrGgOCKx9pADAAA=")]
         public static int[] Seeds_CompileTime0()
         {
             return new int[] { 1, 2, 3 };

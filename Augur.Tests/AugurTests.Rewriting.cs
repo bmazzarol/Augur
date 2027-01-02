@@ -24,7 +24,29 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    public static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    )
+                    {
+                        var body = template.Body.ToString();
+                        var statements =
+                            new global::System.Collections.Generic.List<
+                                global::Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax
+                            >();
+                        foreach (var value in values)
+                        {
+                            statements.Add(
+                                global::Microsoft.CodeAnalysis.CSharp.SyntaxFactory.ParseStatement(
+                                    (body.Replace("value", value.ToString()) + ";")
+                                )
+                            );
+                        }
+
+                        return global::Microsoft.CodeAnalysis.CSharp.SyntaxFactory.Block(statements);
+                    }
 
                     public static void Run()
                     {
@@ -65,7 +87,12 @@ public partial class AugurTests
                         Func<T, N> syntax
                     ) => default!;
 
-                    static void UpperLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
 
                     public static char[] MakeTable()
                     {
@@ -109,7 +136,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -151,7 +183,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run<T>(T seed)
                         where T : struct
@@ -192,7 +229,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static async System.Threading.Tasks.Task RunAsync()
                     {
@@ -289,7 +331,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -323,7 +370,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -358,7 +410,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -388,7 +445,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
                 }
             }
             """;
@@ -419,7 +481,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -463,14 +530,24 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     static char[] UnrollChars<T, N>(
                         [CompileTimeRewrite(nameof(UpperLoop))] T[] values,
                         Func<T, N> syntax
                     ) => default!;
 
-                    static void UpperLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
 
                     public static void Run()
                     {
@@ -511,7 +588,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run() => Unroll(Seeds(), value => { });
                 }
@@ -541,7 +623,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     static void Broken()
                     {
@@ -583,7 +670,12 @@ public partial class AugurTests
                         Func<T, N> syntax
                     ) => default!;
 
-                    static void UpperLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
 
                     static string Join(char[] first, char[] second) =>
                         string.Join("/", first) + "/" + string.Join("/", second);
@@ -632,14 +724,24 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     static char[] UnrollChars<T, N>(
                         [CompileTimeRewrite(nameof(UpperLoop))] T[] values,
                         Func<T, N> syntax
                     ) => default!;
 
-                    static void UpperLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
 
                     public static List<string> results = new();
 
@@ -685,7 +787,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -731,7 +838,12 @@ public partial class AugurTests
                         [CompileTimeRewrite(nameof(UnrollLoop))] Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -766,7 +878,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void First()
                     {
@@ -820,7 +937,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -864,7 +986,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -905,7 +1032,12 @@ public partial class AugurTests
                         Func<T, N> syntax
                     ) => default!;
 
-                    static void UpperLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax UpperLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollTableLoop(template, values);
 
                     public static char[] Run()
                     {
@@ -946,7 +1078,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {
@@ -988,7 +1125,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static T Scale<T>(T value)
                     {
@@ -1034,7 +1176,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UnrollLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UnrollLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run(Callback next)
                     {
@@ -1155,7 +1302,12 @@ public partial class AugurTests
                         Action<T> syntax
                     ) { }
 
-                    static void UserLoop() { }
+                    internal static global::Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax UserLoop(
+                        global::Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax template,
+                        global::System.Collections.Immutable.ImmutableArray<
+                            global::Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax
+                        > values
+                    ) => Augur.Unrolls.UnrollLoop(template, values);
 
                     public static void Run()
                     {

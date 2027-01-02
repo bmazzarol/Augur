@@ -26,13 +26,17 @@ it, not a special case inside Augur.
 ## The proving example: `Unroll`
 
 The stub is the marker. Its first parameter is the frozen domain, attributed
-with the rewrite; the remaining parameter is the template. The trigger is a
-private static method with an empty body, named by the attribute - it carries
-no logic, it marks that the stub's call sites unfold.
+with the rewrite; the remaining parameter is the template. The attribute names
+the **rewriter**: a static method on the stub's containing type that takes the
+template as syntax together with the frozen values, and returns the syntax to
+emit.
 
 ```csharp
 using System;
+using System.Collections.Immutable;
 using Augur;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cases;
 
@@ -46,7 +50,12 @@ public static partial class Program
         Action<T> syntax
     ) { }
 
-    static void UnrollLoop() { }
+    // Template syntax and frozen values in, emitted syntax out. Augur.Unrolls
+    // carries a reference implementation of this shape.
+    internal static BlockSyntax UnrollLoop(
+        LambdaExpressionSyntax template,
+        ImmutableArray<ExpressionSyntax> values
+    ) => Unrolls.UnrollLoop(template, values);
 
     public static void Run()
     {
@@ -82,6 +91,34 @@ The template can reference the method's locals - `total` above - because the
 re-emitted body *is* the method. Calls to other `[CompileTime]` methods inside
 the rewritten body keep freezing, so a rewritten body composes with the
 existing freeze path.
+
+## The rewriter
+
+The attribute names a method rather than a convention, so the rewriter is the
+extension point. It receives the template as syntax - the lambda written at the
+call site - and the frozen values as expression nodes, and returns the syntax
+to splice in. Augur compiles the consumer's rewriter and invokes it through the
+same wrapper machinery the freeze path uses; the syntax crosses into the loaded
+wrapper and back out.
+
+The return type is the shape: an `Action<T>` stub's rewriter returns a
+`BlockSyntax`, a `Func<T, N>` stub's returns an `ExpressionSyntax`.
+
+One rewriter per stub. The attribute names it, so a different body means a
+different stub and rewriter pair - there is no per-call-site lambda selecting
+between bodies.
+
+A rewriter is written against Roslyn, so the consumer must have Roslyn on its
+path. It will not compile until it does:
+
+```xml
+<PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+```
+
+`Augur.Unrolls` ships both shapes ready to delegate to - `UnrollLoop` builds
+the statement block, `UnrollTableLoop` the collection expression - so a custom
+stub usually names one and reserves its own substitution for when the shape
+really differs.
 
 ## The ready-made `Unroll`
 
@@ -142,7 +179,7 @@ the build stays clean.
 
 The carrier is a separate method, not a replacement for `Run`: only direct
 calls written in the current compilation's source are intercepted. These cases
-run the original method - and therefore the empty stub - instead:
+run the original method - and therefore the stub body - instead:
 
 - `Action action = Program.Run; action();` - a delegate captures the method,
   not the call site (`AUGUR033` reports the reference). A lambda that invokes
@@ -188,7 +225,10 @@ public static partial class Program
         Func<T, N> syntax
     ) => default!;
 
-    static void UpperLoop() { }
+    internal static ExpressionSyntax UpperLoop(
+        LambdaExpressionSyntax template,
+        ImmutableArray<ExpressionSyntax> values
+    ) => Unrolls.UnrollTableLoop(template, values);
 
     public static char[] MakeTable()
     {
@@ -248,7 +288,8 @@ value must be iterable: a zero-argument `[CompileTime]` method call, or a
 
 - `AUGUR027` - the link is broken: the stub is not static, the attribute is
   not on the first parameter, the stub declares a middle parameter, or the
-  named trigger does not resolve to a private static method with an empty body.
+  named rewriter does not resolve to a static method on the stub's containing
+  type.
 - `AUGUR028` - the domain is not iterable: the first parameter is not a
   collection, the domain argument is not a frozen call or field, or the frozen
   value cannot be iterated or serialized.

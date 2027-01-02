@@ -15,7 +15,7 @@ namespace Cases
 {
     public static partial class Program
     {
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "XOJ7TkBx3bbo0I5Qq52XKNACAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "yv9gUmn+MTmYBrGgOCKx9j8EAAA=")]
 
         public static void Run_Rewrite0()
         {

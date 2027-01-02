@@ -19,7 +19,7 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   reference the method's locals, because the re-emitted body *is* the method,
   and calls to other `[CompileTime]` methods inside a rewritten body keep
   freezing. Generic and async containing methods are supported. The rules are
-  enforced and every refusal is named: `AUGUR027` a broken link or trigger,
+  enforced and every refusal is named: `AUGUR027` a broken link or rewriter,
   `AUGUR028` a domain that is not iterable, `AUGUR029` no template, `AUGUR030`
   a containing method that cannot carry the rewrite, `AUGUR031` a domain the
   compiler could not evaluate, `AUGUR032` a stub that is never called - except
@@ -31,6 +31,16 @@ to [NuGet](https://www.nuget.org/packages/Augur).
   an expression-bodied lambda prefers `Func<T, N>`, and overloads of one name
   would bind a statement-shaped call to the table shape. A declared stub still
   works alongside - a member of the receiver shadows the imported type.
+* The rewriter is the extension point. `[CompileTimeRewrite]` names a static
+  method on the stub's containing type that takes the template as syntax along
+  with the frozen values and returns the syntax to emit; Augur compiles and
+  invokes it through the same wrapper machinery the freeze path uses, and
+  splices what it returns. The return type is the shape: `BlockSyntax` for an
+  `Action<T>` stub, `ExpressionSyntax` for a `Func<T, N>` one. There is one
+  rewriter per stub, so a different body means a different stub and rewriter
+  pair. A rewriter is written against Roslyn, so the consumer needs the Roslyn
+  references on its path; the injected rewriters in `Augur.Unrolls` are the
+  reference implementations to delegate to.
 * Well-known duck-typed round-trip shapes freeze. A `[CompileTime]` method
   returning a type with a static `Parse(string)` that rebuilds the type, or a
   static `TryParse(string, out T)` or `TryParse(string, IFormatProvider?,

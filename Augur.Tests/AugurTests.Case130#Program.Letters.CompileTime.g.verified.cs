@@ -7,7 +7,7 @@ namespace Cases
 {
     public static partial class Program
     {
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "uXaf2MsphcUEb7xYfPfyOc8BAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "A6Wt9jeG9cAYUZCcGt7HNUgDAAA=")]
         public static char[] Letters_CompileTime0()
         {
             return new char[] { 'a', 'b', 'C' };
