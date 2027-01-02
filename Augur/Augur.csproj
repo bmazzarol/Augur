@@ -168,6 +168,31 @@
       Condition="$(BuiltInMonoRepo) == 'true'"
     />
   </ItemGroup>
+  <!--
+    Pasted bakes the ready-made stub's source into a constant, the same way
+    Cutout ships its attribute sources: Unrolls.Source.cs is an additional
+    file, excluded from compilation, and Pasted generates EmbeddedFiles
+    carrying its text. The generator injects that constant into every
+    compilation, so the stub is included source compiled into the project.
+  -->
+  <ItemGroup>
+    <AdditionalFiles Include="**/*.Source.cs" />
+    <Compile Remove="**/*.Source.cs" />
+    <PackageReference
+      Include="Pasted"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+      Condition="$(BuiltInMonoRepo) != 'true'"
+    />
+    <ProjectReference
+      Include="..\..\Pasted\Pasted\Pasted.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+      Condition="$(BuiltInMonoRepo) == 'true'"
+    />
+  </ItemGroup>
   <ItemGroup>
     <!--
       Firebreak is the Result pipeline the generator runs on. It is a normal
