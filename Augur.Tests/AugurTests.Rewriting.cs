@@ -1057,7 +1057,7 @@ public partial class AugurTests
         AssertRewriteDiagnostic(source, "AUGUR033");
     }
 
-    [Fact(DisplayName = "An off-receiver stub rewrites through a static-using call")]
+    [Fact(DisplayName = "The ready-made Unroll needs no declaration")]
     public async Task Case155()
     {
         var source = """
@@ -1065,19 +1065,6 @@ public partial class AugurTests
             using Augur;
             using Cases;
             using static Augur.Unrolls;
-
-            namespace Augur
-            {
-                public static class Unrolls
-                {
-                    public static void Unroll<T>(
-                        [CompileTimeRewrite(nameof(Loop))] T[] values,
-                        Action<T> syntax
-                    ) { }
-
-                    private static void Loop() { }
-                }
-            }
 
             namespace Cases
             {
@@ -1108,26 +1095,13 @@ public partial class AugurTests
         Assert.Equal("6", RunConsumer(source).TrimEnd());
     }
 
-    [Fact(DisplayName = "An off-receiver stub rewrites through a qualified call")]
+    [Fact(DisplayName = "The ready-made Unroll rewrites through a qualified call")]
     public async Task Case156()
     {
         var source = """
             using System;
             using Augur;
             using Cases;
-
-            namespace Augur
-            {
-                public static class Unrolls
-                {
-                    public static void Unroll<T>(
-                        [CompileTimeRewrite(nameof(Loop))] T[] values,
-                        Action<T> syntax
-                    ) { }
-
-                    private static void Loop() { }
-                }
-            }
 
             namespace Cases
             {
@@ -1166,19 +1140,6 @@ public partial class AugurTests
             using Augur;
             using Cases;
 
-            namespace Augur
-            {
-                public static class Unrolls
-                {
-                    public static void Unroll<T>(
-                        [CompileTimeRewrite(nameof(Loop))] T[] values,
-                        Action<T> syntax
-                    ) { }
-
-                    private static void Loop() { }
-                }
-            }
-
             namespace Cases
             {
                 public static partial class Program
@@ -1214,6 +1175,38 @@ public partial class AugurTests
             """;
 
         Assert.Equal("66", RunConsumer(source).TrimEnd());
+    }
+
+    [Fact(DisplayName = "The ready-made UnrollTable builds a lookup table")]
+    public async Task Case158()
+    {
+        var source = """
+            using System;
+            using Augur;
+            using Cases;
+
+            namespace Cases
+            {
+                public static partial class Program
+                {
+                    [CompileTime]
+                    public static int[] Codes() => [65, 66, 67];
+
+                    public static void Run()
+                    {
+                        char[] letters = Unrolls.UnrollTable(Codes(), code => (char)code);
+                        System.Console.WriteLine(string.Join("", letters));
+                    }
+                }
+            }
+
+            public class EntryPoint
+            {
+                public static void Main() => Program.Run();
+            }
+            """;
+
+        Assert.Equal("ABC", RunConsumer(source).TrimEnd());
     }
 
     private static void AssertRewriteDiagnostic(string source, string id)

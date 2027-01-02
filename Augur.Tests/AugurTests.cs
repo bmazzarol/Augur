@@ -38,6 +38,11 @@ public static class VerifyGeneratorRun
 
     public const string RewriteAttributeHintName = "CompileTimeRewriteAttribute.g.cs";
 
+    /// <summary>
+    /// The hint name of the injected ready-made stub.
+    /// </summary>
+    public const string UnrollsHintName = "Unrolls.g.cs";
+
     // The marker attribute, the rewrite marker and the interceptor attribute are
     // post-initialisation output, so every compilation gets them and every
     // snapshot would repeat the same text. Case110 asserts them once; the other
@@ -48,6 +53,7 @@ public static class VerifyGeneratorRun
             generated.HintName == AttributeHintName
             || generated.HintName == InterceptsLocationHintName
             || generated.HintName == RewriteAttributeHintName
+            || generated.HintName == UnrollsHintName
         );
     }
 
@@ -59,6 +65,7 @@ public static class VerifyGeneratorRun
             generated.HintName != AttributeHintName
             && generated.HintName != InterceptsLocationHintName
             && generated.HintName != RewriteAttributeHintName
+            && generated.HintName != UnrollsHintName
         );
     }
 }
@@ -1165,7 +1172,7 @@ public partial class AugurTests
         Assert.Contains("81\n49", output, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "The marker attribute is injected into the compilation")]
+    [Fact(DisplayName = "The injected declarations are stable")]
     public Task Case110()
     {
         var source = """
@@ -1190,8 +1197,9 @@ public partial class AugurTests
             }
             """;
 
-        // The attribute text is identical in every run, so it is asserted here
-        // and filtered out of the other snapshots.
+        // The injected text - the marker attributes and the ready-made stub -
+        // is identical in every run, so it is asserted here and filtered out of
+        // the other snapshots.
         return Verify(RunGenerator(source)).WithInjectedAttributeOnly();
     }
 }

@@ -237,7 +237,7 @@ public sealed partial class SourceGenerator
             }
 
             var stubCalls = CallsForStub(calls, stub);
-            if (stubCalls.Count == 0)
+            if (stubCalls.Count == 0 && !IsInjectedStub(stub))
             {
                 errors.Add(
                     GenerationError.AtFormat(
@@ -339,6 +339,16 @@ public sealed partial class SourceGenerator
         context.ReportDiagnostics(errors);
         return plans.ToImmutableArray();
     }
+
+    // The injected ready-made stub is infrastructure: sitting uncalled in a
+    // compilation that never uses Unroll is normal, not a user mistake to
+    // name. Its file is the only signal that separates it from a declared
+    // stub - a declared stub's silence is the diagnostic.
+    private static bool IsInjectedStub(RewriteStub stub) =>
+        stub.AttributeNode.SyntaxTree.FilePath?.EndsWith(
+            UnrollsHintName,
+            StringComparison.Ordinal
+        ) == true;
 
     // The located failures a failed result carries, empty for a success.
     private static ImmutableArray<GenerationError> Failures<T>(Result<T> result) =>

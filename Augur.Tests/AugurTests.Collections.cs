@@ -257,6 +257,7 @@ public partial class AugurTests
                 VerifyGeneratorRun.AttributeHintName,
                 VerifyGeneratorRun.RewriteAttributeHintName,
                 VerifyGeneratorRun.InterceptsLocationHintName,
+                VerifyGeneratorRun.UnrollsHintName,
             },
             HintNames(result)
         );
@@ -605,6 +606,7 @@ public partial class AugurTests
                 VerifyGeneratorRun.AttributeHintName,
                 VerifyGeneratorRun.RewriteAttributeHintName,
                 VerifyGeneratorRun.InterceptsLocationHintName,
+                VerifyGeneratorRun.UnrollsHintName,
             },
             HintNames(result)
         );

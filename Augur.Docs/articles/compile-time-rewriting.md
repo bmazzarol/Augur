@@ -83,6 +83,48 @@ re-emitted body *is* the method. Calls to other `[CompileTime]` methods inside
 the rewritten body keep freezing, so a rewritten body composes with the
 existing freeze path.
 
+## The ready-made `Unroll`
+
+The proving example declares its own stub - the kernel is keyed off the
+attribute, never the stub's name, so any stub works. For the common case Augur
+injects ready-made stubs instead, and the example needs no declaration:
+
+```csharp
+using System;
+using Augur;
+using static Augur.Unrolls;
+
+namespace Cases;
+
+public static partial class Program
+{
+    [CompileTime]
+    public static int[] Seeds() => [1, 2, 3];
+
+    public static void Run()
+    {
+        var total = 0;
+        Unroll(Seeds(), value => total += value);
+        Console.WriteLine(total); // prints 6; Run's body is unrolled
+    }
+}
+```
+
+`Augur.Unrolls` ships both shapes under distinct names - `Unroll` for
+statements and `UnrollTable` for a comptime lookup table. The table is the
+call site's value, so assign the call:
+
+```csharp
+char[] letters = Unrolls.UnrollTable(Codes(), code => (char)code);
+```
+
+The shapes are not overloads of one name: an expression-bodied lambda prefers
+`Func<T, N>`, so a statement-shaped call would bind to the table shape and
+splice a collection into statement position. Distinct names keep every
+declared-stub example's call shape working as written - and a declared stub
+still works alongside: a member of the receiver shadows the imported type, so
+`Program.Unroll` and `Unrolls.Unroll` never collide.
+
 ## Which calls reach the rewritten body
 
 The carrier is a separate method, not a replacement for `Run`: only direct

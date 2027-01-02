@@ -78,13 +78,14 @@ can hold, and at most 4096 values; anything else is reported by `AUGUR011`.
 
 Freezing replaces a call with a value. Rewriting replaces _syntax_: a stub
 attributed `[CompileTimeRewrite]` unfolds its call sites over a frozen domain,
-and the containing method is re-emitted with the calls replaced. `Unroll` is
-the proving example - an `Action<T>` template unrolls into statements, a
-`Func<T, N>` template into a comptime lookup table:
+and the containing method is re-emitted with the calls replaced. Augur injects
+the ready-made stubs - `Unroll` unrolls into statements, `UnrollTable` into a
+comptime lookup table - so the proving example runs with zero declaration:
 
 ```csharp
 using System;
 using Augur;
+using static Augur.Unrolls;
 
 namespace Cases;
 
@@ -92,13 +93,6 @@ public static partial class Program
 {
     [CompileTime]
     public static int[] Seeds() => [1, 2, 3];
-
-    static void Unroll<T>(
-        [CompileTimeRewrite(nameof(UnrollLoop))] T[] values,
-        Action<T> syntax
-    ) { }
-
-    static void UnrollLoop() { }
 
     public static void Run()
     {
@@ -108,6 +102,10 @@ public static partial class Program
     }
 }
 ```
+
+A declared stub still works, and stays the way to a custom name or shape - the
+two coexist: a member of the receiver shadows the imported type, so
+`Program.Unroll` and `Unrolls.Unroll` never collide.
 
 Only direct calls reach the rewritten body: `Action run = Program.Run; run();`
 captures the method, not the call site, and prints `0` - the original method
