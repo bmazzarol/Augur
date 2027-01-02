@@ -50,12 +50,12 @@ public static partial class Program
         Action<T> syntax
     ) { }
 
-    // Template syntax and frozen values in, emitted syntax out. Augur.Unrolls
-    // carries a reference implementation of this shape.
+    // Template syntax and frozen values in, emitted syntax out. The body is the
+    // substitution: one copy of the template per frozen value.
     internal static BlockSyntax UnrollLoop(
         LambdaExpressionSyntax template,
         ImmutableArray<ExpressionSyntax> values
-    ) => Unrolls.UnrollLoop(template, values);
+    ) => Substitute(template, values);
 
     public static void Run()
     {
@@ -108,17 +108,18 @@ One rewriter per stub. The attribute names it, so a different body means a
 different stub and rewriter pair - there is no per-call-site lambda selecting
 between bodies.
 
-A rewriter is written against Roslyn, so the consumer must have Roslyn on its
-path. It will not compile until it does:
+A consumer-written rewriter is written against Roslyn, so such a consumer must
+have Roslyn on its path. It will not compile until it does:
 
 ```xml
 <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
 ```
 
-`Augur.Unrolls` ships both shapes ready to delegate to - `UnrollLoop` builds
-the statement block, `UnrollTableLoop` the collection expression - so a custom
-stub usually names one and reserves its own substitution for when the shape
-really differs.
+The built-in pair needs no such reference: `Unrolls`' stubs name rewriters that
+live in the generator - `UnrollLoop` builds the statement block,
+`UnrollTableLoop` the collection expression - so a consumer using only the
+ready-made unrolls installs Augur and nothing else. A consumer writes its own
+rewriter when its substitution differs from that pair's.
 
 ## The ready-made `Unroll`
 
@@ -167,7 +168,7 @@ any file of that namespace - duplicates the injected class. The namespace
 belongs to the injection; name a custom stub holder anything else.
 
 A project reference brings the second. A consumer that references another
-Augur-enabled library and grants it `InternalsVisibleTo` sees the referenced
+Augur-enabled library which grants it `InternalsVisibleTo` sees the referenced
 library's compiled internal `Unrolls` beside its own injected copy: both
 answer to `Augur.Unrolls`, so the compiler reports `CS0436` and keeps the
 injected one. A build that treats warnings as errors fails on it - suppress
@@ -228,7 +229,7 @@ public static partial class Program
     internal static ExpressionSyntax UpperLoop(
         LambdaExpressionSyntax template,
         ImmutableArray<ExpressionSyntax> values
-    ) => Unrolls.UnrollTableLoop(template, values);
+    ) => Collect(template, values);
 
     public static char[] MakeTable()
     {
