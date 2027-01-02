@@ -1933,10 +1933,7 @@ public partial class AugurTests
         );
     }
 
-    private static void AssertRewriteDiagnostic(
-        GeneratorDriverRunResult result,
-        string id
-    )
+    private static void AssertRewriteDiagnostic(GeneratorDriverRunResult result, string id)
     {
         Assert.Contains(
             result.Diagnostics,

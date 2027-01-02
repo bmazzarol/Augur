@@ -84,10 +84,7 @@ public partial class AugurTests
     private static CSharpCompilation CreateCompilation(string source, string? filePath = null)
     {
         var options = new CSharpParseOptions(LanguageVersion.Latest);
-        var trees = new List<SyntaxTree>
-        {
-            CSharpSyntaxTree.ParseText(source, options, filePath),
-        };
+        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(source, options, filePath) };
 
         // Only sources that delegate to the shared rewriter carry it: the ones
         // that do not gain nothing from it, and a compilation that cannot bind
@@ -751,7 +748,7 @@ public partial class AugurTests
             using Augur;
             using Cases;
             using System;
-    
+
             namespace Cases
             {
                 public static partial class Primes
@@ -806,7 +803,7 @@ public partial class AugurTests
             using Augur;
             using Cases;
             using System;
-    
+
             namespace Cases
             {
                 public static partial class Primes
@@ -843,7 +840,7 @@ public partial class AugurTests
         var source = """
             using Augur;
             using Cases;
-    
+
             namespace Cases
             {
                 public static partial class Lookup

@@ -355,12 +355,7 @@ public sealed partial class SourceGenerator
                 System.IO.Path.GetFileName(tree.FilePath),
                 UnrollsHintName,
                 StringComparison.Ordinal
-            )
-            && string.Equals(
-                tree.ToString(),
-                UnrollsSource.ToString(),
-                StringComparison.Ordinal
-            );
+            ) && string.Equals(tree.ToString(), UnrollsSource.ToString(), StringComparison.Ordinal);
     }
 
     // The located failures a failed result carries, empty for a success.
@@ -1380,10 +1375,11 @@ public sealed partial class SourceGenerator
             + "."
             // A keyword name such as @switch is a legal rewriter; the call has to
             // escape it or the wrapper does not parse.
-            + (SyntaxFacts.GetKeywordKind(operation.RewriterName)
-                != SyntaxKind.None
+            + (
+                SyntaxFacts.GetKeywordKind(operation.RewriterName) != SyntaxKind.None
                     ? "@"
-                    : string.Empty)
+                    : string.Empty
+            )
             + operation.RewriterName
             + "(template, values);"
             + Environment.NewLine
@@ -1435,11 +1431,7 @@ public sealed partial class SourceGenerator
         List<GenerationError> errors
     )
     {
-        var emitted = Rewriters.Invoke(
-            operation.RewriterName,
-            operation.Template,
-            literals
-        );
+        var emitted = Rewriters.Invoke(operation.RewriterName, operation.Template, literals);
 
         if (emitted is null)
         {

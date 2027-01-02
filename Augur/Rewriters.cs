@@ -97,14 +97,17 @@ internal static class Rewriters
         ExpressionSyntax literal
     ) =>
         (ExpressionSyntax)
-        new ParameterSubstitution(ParameterName(template), literal).Visit(template.Body)!;
+            new ParameterSubstitution(ParameterName(template), literal).Visit(template.Body)!;
 
     private static string ParameterName(LambdaExpressionSyntax template) =>
         template switch
         {
             SimpleLambdaExpressionSyntax simple => simple.Parameter.Identifier.ValueText,
-            ParenthesizedLambdaExpressionSyntax parenthesized =>
-                parenthesized.ParameterList.Parameters[0].Identifier.ValueText,
+            ParenthesizedLambdaExpressionSyntax parenthesized => parenthesized
+                .ParameterList
+                .Parameters[0]
+                .Identifier
+                .ValueText,
             _ => string.Empty,
         };
 
@@ -130,11 +133,13 @@ internal static class Rewriters
             {
                 case IdentifierNameSyntax identifier
                     when Matches(identifier.Identifier.ValueText, name)
-                    // A member's name and an argument's label only carry the text,
-                    // so those stay untouched and only real references are swapped.
-                    && identifier.Parent is not NameColonSyntax
-                    && (identifier.Parent is not MemberAccessExpressionSyntax access
-                        || ReferenceEquals(access.Name, identifier)):
+                        // A member's name and an argument's label only carry the text,
+                        // so those stay untouched and only real references are swapped.
+                        && identifier.Parent is not NameColonSyntax
+                        && (
+                            identifier.Parent is not MemberAccessExpressionSyntax access
+                            || ReferenceEquals(access.Name, identifier)
+                        ):
                     // The literal inherits the identifier's trivia, or the
                     // spacing around the substituted expression collapses.
                     return replacement
@@ -158,14 +163,16 @@ internal static class Rewriters
         private static bool ShadowsParameter(SyntaxNode node, string name) =>
             node switch
             {
-                SimpleLambdaExpressionSyntax simple =>
-                    Matches(simple.Parameter.Identifier.ValueText, name),
+                SimpleLambdaExpressionSyntax simple => Matches(
+                    simple.Parameter.Identifier.ValueText,
+                    name
+                ),
                 ParenthesizedLambdaExpressionSyntax parenthesized =>
-                    parenthesized.ParameterList.Parameters.Any(
-                        parameter => Matches(parameter.Identifier.ValueText, name)
+                    parenthesized.ParameterList.Parameters.Any(parameter =>
+                        Matches(parameter.Identifier.ValueText, name)
                     ),
-                VariableDeclarationSyntax declaration => declaration.Variables.Any(
-                    variable => Matches(variable.Identifier.ValueText, name)
+                VariableDeclarationSyntax declaration => declaration.Variables.Any(variable =>
+                    Matches(variable.Identifier.ValueText, name)
                 ),
                 _ => false,
             };
